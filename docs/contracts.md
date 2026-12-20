@@ -22,6 +22,7 @@
      | 'STORAGE'
      | 'CRYPTO'
      | 'CONFLICT'
+     | 'TIMEOUT'
      | 'INTERNAL';
 
    interface TransportError {

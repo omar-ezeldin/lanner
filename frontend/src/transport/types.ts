@@ -36,6 +36,7 @@ export type TransportErrorCode =
   | 'STORAGE'
   | 'CRYPTO'
   | 'CONFLICT'
+  | 'TIMEOUT'
   | 'INTERNAL';
 
 export interface TransportError {
