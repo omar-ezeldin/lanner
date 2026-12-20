@@ -1,0 +1,201 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="obsidian"] {
+  color-scheme: dark;
+
+  --color-canvas: #0f0f0e;
+  --color-rail: #1b1b18;
+  --color-sidebar: #1d1d1a;
+  --color-surface: #262622;
+  --color-surface-active: #2b2b26;
+  --color-surface-elevated: #2f2f2a;
+  --color-surface-hover: rgba(255, 255, 255, 0.06);
+  --color-quote-inset: rgba(0, 0, 0, 0.26);
+  --color-hairline: rgba(255, 255, 255, 0.08);
+  --color-hairline-strong: rgba(255, 255, 255, 0.14);
+  --color-text-primary: #f5f3ee;
+  --color-text-secondary: #b3aea5;
+  --color-text-muted: #a19b92;
+  --color-accent: #10b981;
+  --color-accent-solid: #047857;
+  --color-accent-bright: #34d399;
+  --color-accent-text: #34d399;
+  --color-accent-soft: rgba(16, 185, 129, 0.15);
+  --color-ochre: #d4a359;
+  --color-bubble-out: #153429;
+  --color-bubble-out-border: rgba(52, 211, 153, 0.2);
+  --color-bubble-out-meta: #89c7ad;
+  --color-bubble-in: #252521;
+  --color-bubble-in-specular: rgba(255, 255, 255, 0.045);
+  --color-warning: #fbbf24;
+  --color-danger: #f87171;
+  --color-glass: rgba(20, 20, 18, 0.92);
+  --color-glass-border: rgba(255, 255, 255, 0.09);
+  --color-glass-specular: rgba(255, 255, 255, 0.06);
+  --color-canvas-ambient: radial-gradient(
+    ellipse 80% 50% at 50% 0%,
+    rgba(212, 163, 89, 0.04),
+    transparent 60%
+  );
+  --color-scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --color-scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
+
+  --font-sans: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-arabic: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+[data-theme="alabaster"] {
+  color-scheme: light;
+
+  --color-canvas: #eeebe3;
+  --color-rail: #ddd8cc;
+  --color-sidebar: #f9f8f5;
+  --color-surface: #ffffff;
+  --color-surface-active: #eae6dc;
+  --color-surface-elevated: #ffffff;
+  --color-surface-hover: rgba(17, 17, 16, 0.045);
+  --color-quote-inset: rgba(26, 25, 23, 0.05);
+  --color-hairline: #dfdacf;
+  --color-hairline-strong: #cfc9bc;
+  --color-text-primary: #1a1917;
+  --color-text-secondary: #524e47;
+  --color-text-muted: #5b564e;
+  --color-accent: #10b981;
+  --color-accent-solid: #047857;
+  --color-accent-bright: #34d399;
+  --color-accent-text: #045e44;
+  --color-accent-soft: rgba(16, 185, 129, 0.13);
+  --color-ochre: #774c13;
+  --color-bubble-out: #d2e5da;
+  --color-bubble-out-border: #b6d2c2;
+  --color-bubble-out-meta: #21543f;
+  --color-bubble-in: #ffffff;
+  --color-bubble-in-specular: rgba(255, 255, 255, 0.85);
+  --color-warning: #92400e;
+  --color-danger: #b91c1c;
+  --color-glass: rgba(249, 248, 245, 0.93);
+  --color-glass-border: rgba(26, 25, 23, 0.09);
+  --color-glass-specular: rgba(255, 255, 255, 0.72);
+  --color-canvas-ambient: radial-gradient(
+    ellipse 85% 55% at 50% 0%,
+    rgba(212, 163, 89, 0.065),
+    transparent 62%
+  );
+  --color-scrollbar-thumb: rgba(26, 25, 23, 0.16);
+  --color-scrollbar-thumb-hover: rgba(26, 25, 23, 0.28);
+}
+
+@theme inline {
+  --color-canvas: var(--color-canvas);
+  --color-rail: var(--color-rail);
+  --color-sidebar: var(--color-sidebar);
+  --color-surface: var(--color-surface);
+  --color-surface-active: var(--color-surface-active);
+  --color-surface-elevated: var(--color-surface-elevated);
+  --color-surface-hover: var(--color-surface-hover);
+  --color-quote-inset: var(--color-quote-inset);
+  --color-hairline: var(--color-hairline);
+  --color-hairline-strong: var(--color-hairline-strong);
+  --color-primary: var(--color-text-primary);
+  --color-secondary: var(--color-text-secondary);
+  --color-muted: var(--color-text-muted);
+  --color-text-primary: var(--color-text-primary);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-text-muted: var(--color-text-muted);
+  --color-accent: var(--color-accent);
+  --color-accent-solid: var(--color-accent-solid);
+  --color-accent-bright: var(--color-accent-bright);
+  --color-accent-text: var(--color-accent-text);
+  --color-accent-soft: var(--color-accent-soft);
+  --color-ochre: var(--color-ochre);
+  --color-bubble-out: var(--color-bubble-out);
+  --color-bubble-out-border: var(--color-bubble-out-border);
+  --color-bubble-out-meta: var(--color-bubble-out-meta);
+  --color-bubble-in: var(--color-bubble-in);
+  --color-warning: var(--color-warning);
+  --color-danger: var(--color-danger);
+  --color-glass: var(--color-glass);
+  --color-glass-border: var(--color-glass-border);
+
+  --font-sans: var(--font-sans);
+  --font-arabic: var(--font-arabic);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    letter-spacing: 0;
+    word-spacing: normal;
+    background-color: var(--color-canvas);
+    color: var(--color-text-primary);
+    caret-color: var(--color-accent-text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  [lang="ar"] {
+    font-family: var(--font-arabic);
+    letter-spacing: 0;
+  }
+
+  ::selection {
+    background-color: var(--color-accent-soft);
+    color: var(--color-text-primary);
+  }
+
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  @media (pointer: fine) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
+
+  * {
+    border-color: var(--color-hairline);
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-scrollbar-thumb) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--color-scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-scrollbar-thumb-hover);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.bidi-auto {
+  unicode-bidi: plaintext;
+  text-align: start;
+}

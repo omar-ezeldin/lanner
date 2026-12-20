@@ -1,0 +1,108 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.pnp.*
+.yarn/
+
+# Frontend build & caches
+frontend/dist/
+frontend/dist-ssr/
+frontend/.vite/
+frontend/*.local
+*.tsbuildinfo
+dist/
+build/
+
+# Testing & Playwright
+coverage/
+frontend/coverage/
+playwright-report/
+test-results/
+frontend/playwright-report/
+frontend/test-results/
+blob-report/
+playwright/.cache/
+
+# Go backend & binaries
+backend/bin/
+backend/dist/
+backend/coverage.out
+backend/coverage.html
+backend/tmp/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+go.work
+go.work.sum
+
+# Desktop / Wails v3 build artifacts
+desktop/bin/
+desktop/build/bin/
+desktop/build/windows/installer/*.exe
+desktop/build/darwin/*.dmg
+desktop/build/darwin/*.app/
+desktop/build/darwin/*.tar.gz
+desktop/build/linux/*.AppImage
+desktop/build/linux/*.deb
+desktop/frontend/dist/
+desktop/tmp/
+
+# SQLite databases, WAL/SHM journals, and local account data
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+accounts/
+local-data/
+
+# Local media cache & backups
+media/
+thumbnails/
+backups/
+exports/
+*.lanner-backup
+*.lanner-export.zip
+
+# Secrets & environment variables
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.age
+!*.pub
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editor & IDE files
+.agents/skills/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+.idea/
+*.swp
+*.swo
+*~
+
+# OS metadata
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini

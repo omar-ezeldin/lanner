@@ -1,0 +1,329 @@
+name: Release (Desktop — Phase 3)
+
+# Triggered by semantic version tags:
+#   Stable: vX.Y.Z           -> app "Lanner"        (com.lanner.stable)
+#   Canary: vX.Y.Z-canary.N  -> app "Lanner Canary" (com.lanner.canary)
+#
+# Safely gated until Phase 3 desktop/ Wails v3 configuration exists.
+# See docs/release-and-updates.md for signing keys, secrets, and manifest format.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel to build"
+        required: true
+        type: choice
+        options:
+          - canary
+          - stable
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Detect channel & check Phase 3 readiness
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+      channel: ${{ steps.meta.outputs.channel }}
+      version: ${{ steps.meta.outputs.version }}
+      app_name: ${{ steps.meta.outputs.app_name }}
+      app_id: ${{ steps.meta.outputs.app_id }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check if Phase 3 desktop shell exists
+        id: check
+        run: |
+          if [ -f desktop/build/config.yml ] || [ -f desktop/wails.json ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Phase 3 Wails v3 config not found under desktop/. Skipping release builds."
+          fi
+
+      - name: Determine release channel and metadata
+        id: meta
+        run: |
+          REF_NAME="${GITHUB_REF_NAME}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            CHANNEL="${{ inputs.channel }}"
+            VERSION="0.0.0-${CHANNEL}.${GITHUB_RUN_NUMBER}"
+          elif echo "$REF_NAME" | grep -q -- "-canary"; then
+            CHANNEL="canary"
+            VERSION="${REF_NAME#v}"
+          else
+            CHANNEL="stable"
+            VERSION="${REF_NAME#v}"
+          fi
+
+          if [ "$CHANNEL" = "canary" ]; then
+            APP_NAME="Lanner Canary"
+            APP_ID="com.lanner.canary"
+            IS_PRE="true"
+          else
+            APP_NAME="Lanner"
+            APP_ID="com.lanner.stable"
+            IS_PRE="false"
+          fi
+
+          {
+            echo "channel=$CHANNEL"
+            echo "version=$VERSION"
+            echo "app_name=$APP_NAME"
+            echo "app_id=$APP_ID"
+            echo "is_prerelease=$IS_PRE"
+          } >> "$GITHUB_OUTPUT"
+
+  build-desktop:
+    name: Build (${{ matrix.platform }})
+    needs: prepare
+    if: needs.prepare.outputs.ready == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-amd64
+            os: windows-latest
+            goos: windows
+            goarch: amd64
+            artifacts: "desktop/build/bin/*-setup.exe desktop/build/bin/*.exe"
+          - platform: darwin-arm64
+            os: macos-latest
+            goos: darwin
+            goarch: arm64
+            artifacts: "desktop/build/bin/*.dmg desktop/build/bin/*.tar.gz"
+          - platform: darwin-amd64
+            os: macos-15-intel # Intel runner (replaces retired macos-13)
+            goos: darwin
+            goarch: amd64
+            artifacts: "desktop/build/bin/*.dmg desktop/build/bin/*.tar.gz"
+          - platform: linux-amd64
+            os: ubuntu-24.04
+            goos: linux
+            goarch: amd64
+            artifacts: "desktop/build/bin/*.deb desktop/build/bin/*.AppImage"
+
+    env:
+      LANNER_CHANNEL: ${{ needs.prepare.outputs.channel }}
+      LANNER_VERSION: ${{ needs.prepare.outputs.version }}
+      LANNER_APP_NAME: ${{ needs.prepare.outputs.app_name }}
+      LANNER_APP_ID: ${{ needs.prepare.outputs.app_id }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+
+      - name: Install Linux WebKitGTK & packaging dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+
+      - name: Install frontend dependencies & build SPA
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Install Wails v3 CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
+
+      - name: Build Wails v3 package (${{ matrix.platform }})
+        shell: bash
+        run: |
+          echo "Building ${LANNER_APP_NAME} (${LANNER_APP_ID}) v${LANNER_VERSION} for ${{ matrix.platform }}"
+          # Phase 3: Replace with channel-aware packaging flags (NSIS per-user /S on Windows,
+          # .app/.dmg/.tar.gz on macOS, .deb/.AppImage on Linux) as configured in desktop/.
+          cd desktop && wails3 task package
+
+      - name: Upload platform artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lanner-${{ matrix.platform }}-${{ needs.prepare.outputs.channel }}
+          path: ${{ matrix.artifacts }}
+          if-no-files-found: warn
+
+  publish-release:
+    name: Sign manifest.json & publish GitHub Release
+    needs: [prepare, build-desktop]
+    if: needs.prepare.outputs.ready == 'true' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+
+      - name: Generate SHA-256 checksums & manifest.json
+        env:
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          APP_ID: ${{ needs.prepare.outputs.app_id }}
+          TAG: ${{ github.ref_name }}
+          MIN_UPDATER_VERSION: "1.0.0"
+        run: |
+          mkdir -p dist-release
+          python3 - <<'PY'
+          import datetime
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import re
+          import shutil
+          import subprocess
+
+          release_assets = pathlib.Path("release-assets")
+          dist_release = pathlib.Path("dist-release")
+          dist_release.mkdir(exist_ok=True)
+
+          def detect_os_arch(path: pathlib.Path) -> tuple[str, str]:
+              # Prefer artifact directory name: lanner-<os>-<arch>-<channel>
+              rel_parts = path.relative_to(release_assets).parts
+              if len(rel_parts) >= 2:
+                  m = re.match(r"^lanner-(windows|darwin|linux)-(amd64|arm64)-", rel_parts[0])
+                  if m:
+                      return m.group(1), m.group(2)
+
+              name = path.name.lower()
+              detected_os = "unknown"
+              if "windows" in name or name.endswith(".exe"):
+                  detected_os = "windows"
+              elif "darwin" in name or "macos" in name or name.endswith((".dmg", ".tar.gz")):
+                  detected_os = "darwin"
+              elif "linux" in name or name.endswith((".deb", ".appimage")):
+                  detected_os = "linux"
+
+              detected_arch = "arm64" if ("arm64" in name or "aarch64" in name) else "amd64"
+              return detected_os, detected_arch
+
+          def detect_kind(filename: str) -> str:
+              lower = filename.lower()
+              if lower.endswith("-setup.exe"):
+                  return "nsis"
+              if lower.endswith(".exe"):
+                  return "portable"
+              if lower.endswith(".dmg"):
+                  return "dmg"
+              if lower.endswith(".tar.gz"):
+                  return "tar.gz"
+              if lower.endswith(".appimage"):
+                  return "appimage"
+              if lower.endswith(".deb"):
+                  return "deb"
+              return "binary"
+
+          def build_notes_markdown() -> str:
+              notes_env = os.environ.get("RELEASE_NOTES", "").strip()
+              if notes_env:
+                  return notes_env
+              tag = os.environ["TAG"]
+              channel = os.environ["CHANNEL"]
+              try:
+                  prev_tag = subprocess.check_output(
+                      ["git", "describe", "--tags", "--abbrev=0", f"{tag}^"],
+                      stderr=subprocess.DEVNULL,
+                      text=True,
+                  ).strip()
+                  log = subprocess.check_output(
+                      ["git", "log", f"{prev_tag}..HEAD", "--pretty=format:- %s"],
+                      stderr=subprocess.DEVNULL,
+                      text=True,
+                  ).strip()
+                  if log:
+                      return f"### Changes\n{log}"
+              except Exception:
+                  pass
+              return f"### Release {tag}\n- Channel: `{channel}`"
+
+          assets = []
+          checksum_lines = []
+          for src in sorted(p for p in release_assets.rglob("*") if p.is_file()):
+              if src.name in {"SHA256SUMS.txt", "manifest.json", "manifest.json.sig"}:
+                  continue
+              dest = dist_release / src.name
+              shutil.copy2(src, dest)
+              digest = hashlib.sha256(dest.read_bytes()).hexdigest()
+              asset_os, asset_arch = detect_os_arch(src)
+              assets.append({
+                  "file": dest.name,
+                  "os": asset_os,
+                  "arch": asset_arch,
+                  "kind": detect_kind(dest.name),
+                  "size": dest.stat().st_size,
+                  "sha256": digest,
+              })
+              checksum_lines.append(f"{digest}  {dest.name}")
+
+          (dist_release / "SHA256SUMS.txt").write_text(
+              "\n".join(checksum_lines) + ("\n" if checksum_lines else "")
+          )
+
+          manifest = {
+              "schemaVersion": 1,
+              "appId": os.environ["APP_ID"],
+              "channel": os.environ["CHANNEL"],
+              "version": os.environ["VERSION"],
+              "tag": os.environ["TAG"],
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+              "minUpdaterVersion": os.environ["MIN_UPDATER_VERSION"],
+              "notesMarkdown": build_notes_markdown(),
+              "assets": assets,
+          }
+          (dist_release / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          PY
+
+      - name: Sign manifest.json with Ed25519 key
+        env:
+          ED25519_PRIVATE_KEY_PEM: ${{ secrets.LANNER_UPDATER_ED25519_KEY }}
+        run: |
+          if [ -z "$ED25519_PRIVATE_KEY_PEM" ]; then
+            echo "::warning::LANNER_UPDATER_ED25519_KEY secret is not configured; manifest.json will be unsigned."
+            exit 0
+          fi
+          printf '%s\n' "$ED25519_PRIVATE_KEY_PEM" > /tmp/lanner_ed25519.pem
+          openssl pkeyutl -sign -inkey /tmp/lanner_ed25519.pem \
+            -rawin -in dist-release/manifest.json -out dist-release/manifest.json.sig
+          shred -u /tmp/lanner_ed25519.pem 2>/dev/null || rm -f /tmp/lanner_ed25519.pem
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "${{ needs.prepare.outputs.app_name }} v${{ needs.prepare.outputs.version }}"
+          prerelease: ${{ needs.prepare.outputs.is_prerelease }}
+          generate_release_notes: true
+          files: |
+            dist-release/*

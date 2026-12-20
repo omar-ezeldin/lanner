@@ -1,0 +1,14 @@
+{
+  "name": "lanner",
+  "private": true,
+  "packageManager": "pnpm@11.14.0",
+  "scripts": {
+    "dev": "pnpm --dir frontend dev",
+    "build": "pnpm --dir frontend build",
+    "preview": "pnpm --dir frontend preview",
+    "typecheck": "pnpm --dir frontend typecheck",
+    "test": "pnpm --dir frontend test",
+    "test:watch": "pnpm --dir frontend test:watch",
+    "lint": "pnpm --dir frontend lint"
+  }
+}

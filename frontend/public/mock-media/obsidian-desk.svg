@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#111110" />
+      <stop offset="55%" stop-color="#181816" />
+      <stop offset="100%" stop-color="#131311" />
+    </linearGradient>
+    <radialGradient id="lampGlow" cx="78%" cy="28%" r="48%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.28" />
+      <stop offset="45%" stop-color="#D97706" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#111110" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="screenGlow" cx="44%" cy="46%" r="36%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="deskTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#21211E" />
+      <stop offset="100%" stop-color="#161614" />
+    </linearGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="rgba(255,255,255,0.06)" />
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="800" fill="url(#wall)" />
+  <rect width="1200" height="800" fill="url(#dots)" />
+  <rect width="1200" height="800" fill="url(#lampGlow)" />
+  <rect width="1200" height="800" fill="url(#screenGlow)" />
+
+  <!-- Minimalist desk surface -->
+  <path d="M0 578 L1200 578 L1200 800 L0 800 Z" fill="url(#deskTop)" />
+  <line x1="0" y1="578" x2="1200" y2="578" stroke="rgba(255,255,255,0.09)" stroke-width="1.5" />
+
+  <!-- Desk mat -->
+  <rect x="190" y="616" width="670" height="128" rx="18" fill="#141412" stroke="rgba(255,255,255,0.07)" />
+
+  <!-- Studio monitor / laptop display showing Lanner Warm Obsidian UI -->
+  <g transform="translate(216, 174)">
+    <!-- Stand -->
+    <path d="M242 362 L338 362 L354 414 L226 414 Z" fill="#1C1C19" stroke="rgba(255,255,255,0.08)" />
+    <rect x="206" y="410" width="168" height="8" rx="4" fill="#2A2A26" />
+    <!-- Monitor bezel -->
+    <rect x="0" y="0" width="580" height="366" rx="18" fill="#141413" stroke="rgba(255,255,255,0.14)" stroke-width="2" />
+    <!-- Screen area -->
+    <rect x="14" y="14" width="552" height="338" rx="10" fill="#111110" />
+    <!-- Lanner rail -->
+    <rect x="14" y="14" width="44" height="338" rx="10" fill="#151513" />
+    <circle cx="36" cy="46" r="11" fill="#10B981" opacity="0.24" stroke="#34D399" stroke-width="1.5" />
+    <circle cx="36" cy="80" r="11" fill="#F59E0B" opacity="0.18" stroke="rgba(255,255,255,0.16)" stroke-width="1.2" />
+    <!-- Lanner sidebar -->
+    <rect x="58" y="14" width="154" height="338" fill="#181816" />
+    <line x1="212" y1="14" x2="212" y2="352" stroke="rgba(255,255,255,0.07)" />
+    <rect x="72" y="30" width="126" height="22" rx="6" fill="#21211E" />
+    <rect x="72" y="68" width="126" height="44" rx="8" fill="#21211E" stroke="rgba(52,211,153,0.22)" />
+    <rect x="84" y="80" width="66" height="7" rx="3.5" fill="#F5F3EE" opacity="0.85" />
+    <rect x="84" y="94" width="96" height="5" rx="2.5" fill="#A8A49C" opacity="0.5" />
+    <rect x="72" y="122" width="126" height="38" rx="8" fill="rgba(255,255,255,0.025)" />
+    <rect x="84" y="134" width="76" height="6" rx="3" fill="#F5F3EE" opacity="0.6" />
+    <rect x="72" y="170" width="126" height="38" rx="8" fill="rgba(255,255,255,0.025)" />
+    <rect x="84" y="182" width="58" height="6" rx="3" fill="#F5F3EE" opacity="0.55" />
+    <!-- Chat bubbles -->
+    <rect x="234" y="54" width="184" height="44" rx="12" fill="#21211E" stroke="rgba(255,255,255,0.06)" />
+    <rect x="248" y="68" width="136" height="6" rx="3" fill="#F5F3EE" opacity="0.72" />
+    <rect x="248" y="81" width="94" height="5" rx="2.5" fill="#A8A49C" opacity="0.45" />
+
+    <rect x="332" y="114" width="212" height="50" rx="12" fill="#162922" stroke="rgba(52,211,153,0.24)" />
+    <rect x="348" y="128" width="154" height="6" rx="3" fill="#F5F3EE" opacity="0.88" />
+    <rect x="348" y="142" width="112" height="5" rx="2.5" fill="#34D399" opacity="0.65" />
+
+    <rect x="234" y="180" width="198" height="56" rx="12" fill="#21211E" stroke="rgba(255,255,255,0.06)" />
+    <!-- Voice waveform bars -->
+    <g fill="#34D399" opacity="0.82">
+      <rect x="252" y="203" width="4" height="12" rx="2" />
+      <rect x="261" y="196" width="4" height="24" rx="2" />
+      <rect x="270" y="191" width="4" height="32" rx="2" />
+      <rect x="279" y="198" width="4" height="18" rx="2" />
+      <rect x="288" y="193" width="4" height="28" rx="2" />
+      <rect x="297" y="201" width="4" height="14" rx="2" />
+      <rect x="306" y="195" width="4" height="26" rx="2" />
+      <rect x="315" y="199" width="4" height="16" rx="2" />
+    </g>
+    <g fill="#75716A" opacity="0.45">
+      <rect x="324" y="195" width="4" height="24" rx="2" />
+      <rect x="333" y="200" width="4" height="14" rx="2" />
+      <rect x="342" y="194" width="4" height="26" rx="2" />
+      <rect x="351" y="198" width="4" height="18" rx="2" />
+      <rect x="360" y="202" width="4" height="10" rx="2" />
+    </g>
+
+    <!-- Composer pill -->
+    <rect x="232" y="302" width="314" height="34" rx="17" fill="#181816" stroke="rgba(255,255,255,0.09)" />
+    <circle cx="528" cy="319" r="10" fill="#10B981" />
+  </g>
+
+  <!-- Mechanical keyboard silhouette -->
+  <g transform="translate(310, 646)">
+    <rect width="364" height="72" rx="12" fill="#21211E" stroke="rgba(255,255,255,0.1)" />
+    <g fill="#2A2A26">
+      <rect x="14" y="12" width="336" height="12" rx="3" />
+      <rect x="14" y="30" width="336" height="12" rx="3" />
+      <rect x="14" y="48" width="90" height="12" rx="3" />
+      <rect x="112" y="48" width="140" height="12" rx="3" fill="#162922" stroke="rgba(52,211,153,0.28)" />
+      <rect x="260" y="48" width="90" height="12" rx="3" />
+    </g>
+  </g>
+
+  <!-- Architect desk lamp -->
+  <g stroke="#3A3834" stroke-linecap="round" fill="none">
+    <path d="M980 578 L1018 358 L916 254" stroke-width="8" />
+    <ellipse cx="980" cy="578" rx="46" ry="10" fill="#242320" stroke="rgba(255,255,255,0.12)" stroke-width="1.5" />
+  </g>
+  <path d="M876 266 L938 232 L958 268 L896 302 Z" fill="#292824" stroke="rgba(245,158,11,0.35)" stroke-width="1.5" />
+
+  <!-- Ceramic coffee mug -->
+  <g transform="translate(904, 628)">
+    <rect x="0" y="0" width="76" height="84" rx="16" fill="#24221E" stroke="rgba(255,255,255,0.12)" />
+    <path d="M76 20 C98 20 98 62 76 62" fill="none" stroke="#24221E" stroke-width="10" />
+    <ellipse cx="38" cy="10" rx="28" ry="6" fill="#3B2418" />
+  </g>
+
+  <!-- Subtle inner frame -->
+  <rect x="28" y="28" width="1144" height="744" rx="16" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5" />
+</svg>

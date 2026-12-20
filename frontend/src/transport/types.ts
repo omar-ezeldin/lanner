@@ -1,0 +1,554 @@
+export type AccountId = string;
+export type ChatId = string;
+export type MessageId = string;
+export type Unsubscribe = () => void;
+
+export type TextDirection = 'ltr' | 'rtl';
+export type ChatFilter = 'all' | 'unread' | 'groups' | 'pinned' | 'archived';
+export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
+export type OutboundPresenceState = 'composing' | 'recording' | 'paused';
+export type ConnectionState =
+  | 'connected'
+  | 'connecting'
+  | 'reconnecting'
+  | 'qr_required'
+  | 'disconnected';
+export type UpdateChannel = 'stable' | 'canary';
+
+export type MessageKind =
+  | 'text'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'voice'
+  | 'document'
+  | 'sticker'
+  | 'poll'
+  | 'location'
+  | 'system';
+
+export type TransportErrorCode =
+  | 'NOT_FOUND'
+  | 'UNAUTHORIZED'
+  | 'DISCONNECTED'
+  | 'RATE_LIMITED'
+  | 'VALIDATION'
+  | 'STORAGE'
+  | 'CRYPTO'
+  | 'CONFLICT'
+  | 'INTERNAL';
+
+export interface TransportError {
+  code: TransportErrorCode;
+  message: string;
+  retryable: boolean;
+  details?: Record<string, unknown>;
+}
+
+export class LannerTransportError extends Error implements TransportError {
+  readonly code: TransportErrorCode;
+  readonly retryable: boolean;
+  readonly details?: Record<string, unknown>;
+
+  constructor(error: TransportError) {
+    super(error.message);
+    this.name = 'LannerTransportError';
+    this.code = error.code;
+    this.retryable = error.retryable;
+    this.details = error.details;
+  }
+}
+
+export interface AccountSummary {
+  id: AccountId;
+  label: string;
+  displayName: string;
+  phoneNumber: string;
+  accentColor: string;
+  avatarColor: string;
+  avatarUrl?: string;
+  connectionState: ConnectionState;
+  unreadTotal: number;
+  lastSyncedAt?: string;
+}
+
+export interface ChatSummary {
+  id: ChatId;
+  accountId: AccountId;
+  title: string;
+  subtitle?: string;
+  isGroup: boolean;
+  isSelfChat?: boolean;
+  avatarColor: string;
+  avatarUrl?: string;
+  unreadCount: number;
+  isPinned: boolean;
+  isArchived: boolean;
+  isMuted: boolean;
+  mutedUntil?: string | null;
+  lastMessage?: MessageRecord;
+  lastActivityAt: string;
+  draftText?: string;
+  presence?: 'online' | 'typing' | 'recording' | 'offline';
+  lastSeenAt?: string;
+}
+
+export interface ChatParticipant {
+  id: string;
+  displayName: string;
+  phoneNumber?: string;
+  avatarColor: string;
+  avatarUrl?: string;
+  role?: 'admin' | 'member';
+}
+
+export interface ChatDetails extends ChatSummary {
+  description?: string;
+  phoneNumber?: string;
+  participants: ChatParticipant[];
+  starredCount: number;
+  mediaCount: number;
+  createdAt?: string;
+}
+
+export interface Reaction {
+  emoji: string;
+  senderId: string;
+  senderName?: string;
+  fromMe: boolean;
+  updatedAt: string;
+}
+
+export interface PollOption {
+  id: string;
+  label: string;
+  voterIds: string[];
+  votedByMe: boolean;
+}
+
+export interface PollData {
+  question: string;
+  multiSelect: boolean;
+  options: PollOption[];
+  totalVotes: number;
+}
+
+export interface VoiceNote {
+  mediaId: string;
+  url: string;
+  mimeType: string;
+  durationMs: number;
+  waveform: number[];
+  listened?: boolean;
+}
+
+export interface MediaAttachment {
+  mediaId: string;
+  kind: 'image' | 'video' | 'audio' | 'document' | 'sticker';
+  mimeType: string;
+  fileName?: string;
+  caption?: string;
+  sizeBytes: number;
+  width?: number;
+  height?: number;
+  durationMs?: number;
+  thumbUrl?: string;
+  fullUrl?: string;
+}
+
+export interface MessageRecord {
+  id: MessageId;
+  chatId: ChatId;
+  accountId: AccountId;
+  senderId: string;
+  senderName?: string;
+  senderColor?: string;
+  fromMe: boolean;
+  kind: MessageKind;
+  body: string;
+  dir: TextDirection;
+  status: MessageStatus;
+  replyToMessageId?: MessageId;
+  reactions: Reaction[];
+  media?: MediaAttachment;
+  voiceNote?: VoiceNote;
+  poll?: PollData;
+  isStarred: boolean;
+  editedAt?: string;
+  deleted?: boolean;
+  deletedScope?: 'me' | 'everyone';
+  createdAt: string;
+}
+
+export interface SendMessageInput {
+  accountId: AccountId;
+  chatId: ChatId;
+  clientTempId?: string;
+  kind?: 'text' | 'image' | 'voice' | 'poll';
+  body: string;
+  replyToMessageId?: MessageId;
+  media?: Omit<MediaAttachment, 'mediaId'> & { mediaId?: string };
+  voiceNote?: Omit<VoiceNote, 'mediaId'> & { mediaId?: string };
+  poll?: {
+    question: string;
+    options: string[];
+    multiSelect: boolean;
+  };
+}
+
+export interface SearchHit {
+  messageId: MessageId;
+  chatId: ChatId;
+  chatTitle: string;
+  senderName?: string;
+  kind: MessageKind;
+  snippet: string;
+  dir: TextDirection;
+  createdAt: string;
+}
+
+export interface MediaItem {
+  mediaId: string;
+  messageId: MessageId;
+  chatId: ChatId;
+  category: 'media' | 'documents' | 'links';
+  kind: 'image' | 'video' | 'document' | 'audio' | 'link';
+  mimeType?: string;
+  fileName?: string;
+  url?: string;
+  thumbUrl?: string;
+  caption?: string;
+  sizeBytes?: number;
+  width?: number;
+  height?: number;
+  durationMs?: number;
+  senderName?: string;
+  createdAt: string;
+}
+
+export interface BackupInfo {
+  id: string;
+  accountId: AccountId;
+  accountName: string;
+  filePath: string;
+  sizeBytes: number;
+  messageCount: number;
+  mediaCount: number;
+  chatCount: number;
+  encrypted: boolean;
+  includesMedia: boolean;
+  sha256: string;
+  createdAt: string;
+}
+
+export type BackupPhase =
+  | 'idle'
+  | 'snapshotting'
+  | 'encrypting'
+  | 'verifying'
+  | 'done'
+  | 'error';
+
+export interface BackupProgressState {
+  accountId: AccountId;
+  jobId: string;
+  phase: BackupPhase;
+  progress: number;
+  error?: string;
+}
+
+export interface ExportResult {
+  outputPath: string;
+  fileName: string;
+  format: 'json' | 'html';
+  messageCount: number;
+  sizeBytes: number;
+  exportContent: string;
+  createdAt: string;
+}
+
+export interface UpdatePlatformAsset {
+  file: string;
+  os: 'windows' | 'macos' | 'linux';
+  arch: 'amd64' | 'arm64';
+  kind: 'nsis' | 'dmg' | 'tar.gz' | 'appimage' | 'deb';
+  sizeBytes: number;
+  sha256: string;
+}
+
+export interface UpdateInfo {
+  version: string;
+  channel: UpdateChannel;
+  tag: string;
+  publishedAt: string;
+  minUpdaterVersion: string;
+  notesMarkdown: string;
+  assetFile: string;
+  assetSizeBytes: number;
+  assetSha256: string;
+  signatureKeyId: string;
+  signatureAlgorithm: 'Ed25519';
+  signatureVerified: boolean;
+  assets: UpdatePlatformAsset[];
+}
+
+export type UpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'verifying'
+  | 'ready'
+  | 'restarting'
+  | 'up-to-date'
+  | 'error';
+
+export interface UpdateState {
+  currentVersion: string;
+  channel: UpdateChannel;
+  phase: UpdatePhase;
+  availableUpdate: UpdateInfo | null;
+  progress: number;
+  bytesDownloaded: number;
+  totalBytes: number;
+  lastCheckedAt?: string;
+  error?: string;
+}
+
+export interface BootstrapSnapshot {
+  accounts: AccountSummary[];
+  activeAccountId: AccountId | null;
+  appVersion: string;
+  channel: UpdateChannel;
+  lastSeq: number;
+}
+
+export type TransportEvent =
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'account.connection';
+      accountId: AccountId;
+      state: ConnectionState;
+      reason?: string;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'account.updated';
+      account: AccountSummary;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'chat.updated';
+      accountId: AccountId;
+      chat: ChatSummary;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'typing.changed';
+      accountId: AccountId;
+      chatId: ChatId;
+      participantId?: string;
+      participantName?: string;
+      state: 'online' | 'typing' | 'recording' | 'offline';
+      lastSeenAt?: string;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'message.created';
+      accountId: AccountId;
+      chatId: ChatId;
+      clientTempId?: string;
+      message: MessageRecord;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'message.updated';
+      accountId: AccountId;
+      chatId: ChatId;
+      message: MessageRecord;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'message.deleted';
+      accountId: AccountId;
+      chatId: ChatId;
+      messageId: MessageId;
+      scope: 'me' | 'everyone';
+      message: MessageRecord;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'message.status';
+      accountId: AccountId;
+      chatId: ChatId;
+      messageId: MessageId;
+      status: MessageStatus;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'backup.progress';
+      accountId: AccountId;
+      jobId: string;
+      phase: Exclude<BackupPhase, 'idle'>;
+      progress: number;
+      error?: string;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'backup.completed';
+      accountId: AccountId;
+      jobId: string;
+      backup: BackupInfo;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'update.available';
+      update: UpdateInfo;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'update.progress';
+      version: string;
+      phase: 'downloading' | 'verifying' | 'ready' | 'restarting' | 'up-to-date' | 'error';
+      progress: number;
+      bytesDownloaded: number;
+      totalBytes: number;
+      error?: string;
+    };
+
+export interface Transport {
+  // Lifecycle & Event Subscription
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
+  subscribe(listener: (event: TransportEvent) => void): Unsubscribe;
+  getBootstrapSnapshot(): Promise<BootstrapSnapshot>;
+  destroy(): void;
+
+  // Accounts
+  listAccounts(): Promise<AccountSummary[]>;
+
+  // Chats
+  listChats(input: {
+    accountId: AccountId;
+    filter?: ChatFilter;
+    cursor?: string;
+    limit?: number;
+  }): Promise<{ items: ChatSummary[]; nextCursor?: string }>;
+  getChat(input: { accountId: AccountId; chatId: ChatId }): Promise<ChatDetails>;
+  togglePin(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    pinned?: boolean;
+  }): Promise<ChatSummary>;
+  toggleArchive(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    archived?: boolean;
+  }): Promise<ChatSummary>;
+  toggleMute(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    muted?: boolean;
+    mutedUntil?: string | null;
+  }): Promise<ChatSummary>;
+  markRead(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    upToMessageId?: MessageId;
+  }): Promise<void>;
+  saveDraft(input: { accountId: AccountId; chatId: ChatId; text: string }): Promise<void>;
+  sendPresence(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    state: OutboundPresenceState;
+  }): Promise<void>;
+
+  // Messages
+  listMessages(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    beforeCursor?: string;
+    afterCursor?: string;
+    limit?: number;
+  }): Promise<{ items: MessageRecord[]; prevCursor?: string; nextCursor?: string }>;
+  sendMessage(input: SendMessageInput): Promise<MessageRecord>;
+  editMessage(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+    text: string;
+  }): Promise<MessageRecord>;
+  deleteMessage(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+    scope?: 'me' | 'everyone';
+  }): Promise<MessageRecord>;
+  toggleReaction(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+    emoji: string;
+  }): Promise<MessageRecord>;
+  starMessage(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+    starred: boolean;
+  }): Promise<MessageRecord>;
+  votePoll(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+    optionId: string;
+  }): Promise<MessageRecord>;
+
+  // Search
+  searchMessages(input: {
+    accountId: AccountId;
+    query: string;
+    chatId?: ChatId;
+    kind?: MessageKind;
+    limit?: number;
+  }): Promise<{ items: SearchHit[]; tookMs: number }>;
+
+  // Media
+  listMedia(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    category?: 'media' | 'documents' | 'links';
+  }): Promise<{ items: MediaItem[] }>;
+
+  // Local Backups & Portable Exports
+  listBackups(input?: { accountId?: AccountId }): Promise<BackupInfo[]>;
+  createBackup(input: {
+    accountId: AccountId;
+    encrypted?: boolean;
+    includesMedia?: boolean;
+    passphrase?: string;
+  }): Promise<BackupInfo>;
+  exportChat(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    format: 'json' | 'html';
+    includeMedia?: boolean;
+  }): Promise<ExportResult>;
+
+  // Updater
+  getUpdateState(): Promise<UpdateState>;
+  checkForUpdates(input?: { includeCanary?: boolean }): Promise<UpdateInfo | null>;
+  downloadUpdate(input?: { version?: string }): Promise<UpdateState>;
+  applyUpdate(): Promise<UpdateState>;
+}

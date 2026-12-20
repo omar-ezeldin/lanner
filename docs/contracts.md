@@ -1,0 +1,576 @@
+# Transport Contract
+
+`frontend/src/transport/` is the **single contract boundary** between React/Zustand and whatever engine powers Lanner (`MockEngine` in Phase 1, Go HTTP+WS in Phase 2, Wails v3 IPC in Phase 3).
+
+> Any change to an RPC signature, payload shape, or event union **must** be updated here, in `frontend/src/transport/types.ts`, and in the Go engine structs (Phase 2+).
+
+---
+
+## 1. Conventions & Parity Rules
+
+1. **JSON-serializable only:** No `Date` objects, `Map`, `Set`, functions, or class instances across the boundary. Use **ISO 8601 UTC strings** for timestamps (`*At`) and integer `durationMs` for media durations.
+2. **CamelCase field names:** Go structs carry exact `json:"camelCase"` tags matching TypeScript interfaces 1:1.
+3. **Explicit nullability:** Optional fields use `?` in TS and `omitempty` / pointer types in Go. Do not rely on `undefined` vs `null` semantics differing between engines.
+4. **Structured errors:** Every rejected RPC throws/returns a `TransportError`:
+   ```ts
+   type TransportErrorCode =
+     | 'NOT_FOUND'
+     | 'UNAUTHORIZED'
+     | 'DISCONNECTED'
+     | 'RATE_LIMITED'
+     | 'VALIDATION'
+     | 'STORAGE'
+     | 'CRYPTO'
+     | 'CONFLICT'
+     | 'INTERNAL';
+
+   interface TransportError {
+     code: TransportErrorCode;
+     message: string;
+     retryable: boolean;
+     details?: Record<string, unknown>;
+   }
+   ```
+5. **Account scoping:** Account-specific RPCs accept `accountId: AccountId` explicitly (never rely solely on implicit "current account" server state).
+6. **Monotonic event sequence:** Every `TransportEvent` carries a monotonic `seq: number` so the frontend can detect gaps after sleep/reconnect and re-sync cleanly.
+
+---
+
+## 2. Core Domain Types
+
+```ts
+type AccountId = string;
+type ChatId = string;      // e.g. WhatsApp JID string
+type MessageId = string;
+type Unsubscribe = () => void;
+
+type TextDirection = 'ltr' | 'rtl';
+type ChatFilter = 'all' | 'unread' | 'groups' | 'pinned' | 'archived';
+type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
+type OutboundPresenceState = 'composing' | 'recording' | 'paused';
+type ConnectionState = 'connected' | 'connecting' | 'reconnecting' | 'qr_required' | 'disconnected';
+type UpdateChannel = 'stable' | 'canary';
+
+type MessageKind =
+  | 'text'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'voice'
+  | 'document'
+  | 'sticker'
+  | 'poll'
+  | 'location'
+  | 'system';
+
+interface AccountSummary {
+  id: AccountId;
+  label: string;           // Short workspace label (e.g. "Personal", "Work")
+  displayName: string;
+  phoneNumber: string;
+  accentColor: string;     // Per-account dot token (hex)
+  avatarColor: string;     // Warm avatar surface tint
+  avatarUrl?: string;
+  connectionState: ConnectionState;
+  unreadTotal: number;
+  lastSyncedAt?: string;
+}
+
+interface ChatSummary {
+  id: ChatId;
+  accountId: AccountId;
+  title: string;
+  subtitle?: string;
+  isGroup: boolean;
+  isSelfChat?: boolean;
+  avatarColor: string;
+  avatarUrl?: string;
+  unreadCount: number;
+  isPinned: boolean;
+  isArchived: boolean;
+  isMuted: boolean;
+  mutedUntil?: string | null; // ISO timestamp or null if unmuted
+  lastMessage?: MessageRecord;
+  lastActivityAt: string;
+  draftText?: string;
+  presence?: 'online' | 'typing' | 'recording' | 'offline';
+  lastSeenAt?: string;
+}
+
+interface ChatParticipant {
+  id: string;
+  displayName: string;
+  phoneNumber?: string;
+  avatarColor: string;
+  avatarUrl?: string;
+  role?: 'admin' | 'member';
+}
+
+interface ChatDetails extends ChatSummary {
+  description?: string;
+  phoneNumber?: string;
+  participants: ChatParticipant[];
+  starredCount: number;
+  mediaCount: number;
+  createdAt?: string;
+}
+
+interface Reaction {
+  emoji: string;
+  senderId: string;
+  senderName?: string;
+  fromMe: boolean;
+  updatedAt: string;
+}
+
+interface PollOption {
+  id: string;
+  label: string;
+  voterIds: string[];
+  votedByMe: boolean;
+}
+
+interface PollData {
+  question: string;
+  multiSelect: boolean;
+  options: PollOption[];
+  totalVotes: number;
+}
+
+interface VoiceNote {
+  mediaId: string;
+  url: string;
+  mimeType: string;
+  durationMs: number;
+  waveform: number[];      // Normalized 0..1 amplitude samples
+  listened?: boolean;
+}
+
+interface MediaAttachment {
+  mediaId: string;
+  kind: 'image' | 'video' | 'audio' | 'document' | 'sticker';
+  mimeType: string;
+  fileName?: string;
+  caption?: string;
+  sizeBytes: number;
+  width?: number;
+  height?: number;
+  durationMs?: number;
+  thumbUrl?: string;
+  fullUrl?: string;
+}
+
+interface MessageRecord {
+  id: MessageId;
+  chatId: ChatId;
+  accountId: AccountId;
+  senderId: string;
+  senderName?: string;
+  senderColor?: string;
+  fromMe: boolean;
+  kind: MessageKind;
+  body: string;            // Message text or media caption
+  dir: TextDirection;      // Precomputed per-message bidi direction
+  status: MessageStatus;
+  replyToMessageId?: MessageId;
+  reactions: Reaction[];
+  media?: MediaAttachment;
+  voiceNote?: VoiceNote;
+  poll?: PollData;
+  isStarred: boolean;
+  editedAt?: string;
+  deleted?: boolean;
+  deletedScope?: 'me' | 'everyone';
+  createdAt: string;
+}
+
+interface SendMessageInput {
+  accountId: AccountId;
+  chatId: ChatId;
+  clientTempId?: string;
+  kind?: 'text' | 'image' | 'voice' | 'poll';
+  body: string;
+  replyToMessageId?: MessageId;
+  media?: Omit<MediaAttachment, 'mediaId'> & { mediaId?: string };
+  voiceNote?: Omit<VoiceNote, 'mediaId'> & { mediaId?: string };
+  poll?: {
+    question: string;
+    options: string[];
+    multiSelect: boolean;
+  };
+}
+
+interface SearchHit {
+  messageId: MessageId;
+  chatId: ChatId;
+  chatTitle: string;
+  senderName?: string;
+  kind: MessageKind;
+  snippet: string;         // Contextual excerpt around match
+  dir: TextDirection;
+  createdAt: string;
+}
+
+interface MediaItem {
+  mediaId: string;
+  messageId: MessageId;
+  chatId: ChatId;
+  category: 'media' | 'documents' | 'links';
+  kind: 'image' | 'video' | 'document' | 'audio' | 'link';
+  mimeType?: string;
+  fileName?: string;
+  url?: string;
+  thumbUrl?: string;
+  caption?: string;
+  sizeBytes?: number;
+  width?: number;
+  height?: number;
+  durationMs?: number;
+  senderName?: string;
+  createdAt: string;
+}
+
+interface BackupInfo {
+  id: string;
+  accountId: AccountId;
+  accountName: string;
+  filePath: string;
+  sizeBytes: number;
+  messageCount: number;
+  mediaCount: number;
+  chatCount: number;
+  encrypted: boolean;
+  includesMedia: boolean;
+  sha256: string;
+  createdAt: string;
+}
+
+type BackupPhase = 'idle' | 'snapshotting' | 'encrypting' | 'verifying' | 'done' | 'error';
+
+interface BackupProgressState {
+  accountId: AccountId;
+  jobId: string;
+  phase: BackupPhase;
+  progress: number;        // 0..100
+  error?: string;
+}
+
+interface ExportResult {
+  outputPath: string;
+  fileName: string;
+  format: 'json' | 'html';
+  messageCount: number;
+  sizeBytes: number;
+  exportContent: string;   // Standalone portable JSON or HTML payload
+  createdAt: string;
+}
+
+interface UpdatePlatformAsset {
+  file: string;
+  os: 'windows' | 'macos' | 'linux';
+  arch: 'amd64' | 'arm64';
+  kind: 'nsis' | 'dmg' | 'tar.gz' | 'appimage' | 'deb';
+  sizeBytes: number;
+  sha256: string;
+}
+
+interface UpdateInfo {
+  version: string;
+  channel: UpdateChannel;
+  tag: string;
+  publishedAt: string;
+  minUpdaterVersion: string;
+  notesMarkdown: string;
+  assetFile: string;
+  assetSizeBytes: number;
+  assetSha256: string;
+  signatureKeyId: string;
+  signatureAlgorithm: 'Ed25519';
+  signatureVerified: boolean;
+  assets: UpdatePlatformAsset[];
+}
+
+type UpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'verifying'
+  | 'ready'
+  | 'restarting'
+  | 'up-to-date'
+  | 'error';
+
+interface UpdateState {
+  currentVersion: string;
+  channel: UpdateChannel;
+  phase: UpdatePhase;
+  availableUpdate: UpdateInfo | null;
+  progress: number;        // 0..100
+  bytesDownloaded: number;
+  totalBytes: number;
+  lastCheckedAt?: string;
+  error?: string;
+}
+
+interface BootstrapSnapshot {
+  accounts: AccountSummary[];
+  activeAccountId: AccountId | null;
+  appVersion: string;
+  channel: UpdateChannel;
+  lastSeq: number;
+}
+```
+
+---
+
+## 3. `Transport` RPC Interface
+
+```ts
+export interface Transport {
+  // Lifecycle & Event Subscription
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
+  subscribe(listener: (event: TransportEvent) => void): Unsubscribe;
+  getBootstrapSnapshot(): Promise<BootstrapSnapshot>;
+  destroy(): void;
+
+  // Accounts
+  listAccounts(): Promise<AccountSummary[]>;
+
+  // Chats
+  listChats(input: {
+    accountId: AccountId;
+    filter?: ChatFilter;
+    cursor?: string;
+    limit?: number;
+  }): Promise<{ items: ChatSummary[]; nextCursor?: string }>;
+  getChat(input: { accountId: AccountId; chatId: ChatId }): Promise<ChatDetails>;
+  togglePin(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    pinned?: boolean;
+  }): Promise<ChatSummary>;
+  toggleArchive(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    archived?: boolean;
+  }): Promise<ChatSummary>;
+  toggleMute(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    muted?: boolean;
+    mutedUntil?: string | null;
+  }): Promise<ChatSummary>;
+  markRead(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    upToMessageId?: MessageId;
+  }): Promise<void>;
+  saveDraft(input: { accountId: AccountId; chatId: ChatId; text: string }): Promise<void>;
+  sendPresence(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    state: OutboundPresenceState;
+  }): Promise<void>;
+
+  // Messages
+  listMessages(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    beforeCursor?: string;
+    afterCursor?: string;
+    limit?: number;
+  }): Promise<{ items: MessageRecord[]; prevCursor?: string; nextCursor?: string }>;
+  sendMessage(input: SendMessageInput): Promise<MessageRecord>;
+  editMessage(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+    text: string;
+  }): Promise<MessageRecord>;
+  deleteMessage(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+    scope?: 'me' | 'everyone';
+  }): Promise<MessageRecord>;
+  toggleReaction(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+    emoji: string;
+  }): Promise<MessageRecord>;
+  starMessage(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+    starred: boolean;
+  }): Promise<MessageRecord>;
+  votePoll(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+    optionId: string;
+  }): Promise<MessageRecord>;
+
+  // Search (FTS5 on Go backend)
+  searchMessages(input: {
+    accountId: AccountId;
+    query: string;
+    chatId?: ChatId;
+    kind?: MessageKind;
+    limit?: number;
+  }): Promise<{ items: SearchHit[]; tookMs: number }>;
+
+  // Media & Attachments
+  listMedia(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    category?: 'media' | 'documents' | 'links';
+  }): Promise<{ items: MediaItem[] }>;
+
+  // Local Backups & Portable Exports
+  listBackups(input?: { accountId?: AccountId }): Promise<BackupInfo[]>;
+  createBackup(input: {
+    accountId: AccountId;
+    encrypted?: boolean;
+    includesMedia?: boolean;
+    passphrase?: string;
+  }): Promise<BackupInfo>;
+  exportChat(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    format: 'json' | 'html';
+    includeMedia?: boolean;
+  }): Promise<ExportResult>;
+
+  // Updater (Phase 3 desktop shell; simulated in Phase 1)
+  getUpdateState(): Promise<UpdateState>;
+  checkForUpdates(input?: { includeCanary?: boolean }): Promise<UpdateInfo | null>;
+  downloadUpdate(input?: { version?: string }): Promise<UpdateState>;
+  applyUpdate(): Promise<UpdateState>;
+}
+```
+
+---
+
+## 4. Real-Time `TransportEvent` Union
+
+Every event includes `seq: number` and `emittedAt: string` (ISO 8601 UTC).
+
+```ts
+export type TransportEvent =
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'account.connection';
+      accountId: AccountId;
+      state: ConnectionState;
+      reason?: string;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'account.updated';
+      account: AccountSummary;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'chat.updated';
+      accountId: AccountId;
+      chat: ChatSummary;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'typing.changed';
+      accountId: AccountId;
+      chatId: ChatId;
+      participantId?: string;
+      participantName?: string;
+      state: 'online' | 'typing' | 'recording' | 'offline';
+      lastSeenAt?: string;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'message.created';
+      accountId: AccountId;
+      chatId: ChatId;
+      clientTempId?: string;
+      message: MessageRecord;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'message.updated';
+      accountId: AccountId;
+      chatId: ChatId;
+      message: MessageRecord;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'message.deleted';
+      accountId: AccountId;
+      chatId: ChatId;
+      messageId: MessageId;
+      scope: 'me' | 'everyone';
+      message: MessageRecord;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'message.status';
+      accountId: AccountId;
+      chatId: ChatId;
+      messageId: MessageId;
+      status: MessageStatus;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'backup.progress';
+      accountId: AccountId;
+      jobId: string;
+      phase: 'snapshotting' | 'encrypting' | 'verifying' | 'done' | 'error';
+      progress: number;      // 0..100
+      error?: string;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'backup.completed';
+      accountId: AccountId;
+      jobId: string;
+      backup: BackupInfo;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'update.available';
+      update: UpdateInfo;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'update.progress';
+      version: string;
+      phase: 'downloading' | 'verifying' | 'ready' | 'restarting' | 'up-to-date' | 'error';
+      progress: number;      // 0..100
+      bytesDownloaded: number;
+      totalBytes: number;
+      error?: string;
+    };
+```
+
+---
+
+## 5. TypeScript ↔ Go Parity Verification
+
+Once `backend/` is initialized in Phase 2:
+- Define canonical Go request/response structs in `backend/internal/transport/types.go` with matching JSON tags.
+- Add golden JSON fixture tests shared between `frontend/src/transport/` and `backend/internal/transport/` to catch field renames or nullability drift in CI.
+- Any breaking change increments a contract version field and updates both sides in a single PR.

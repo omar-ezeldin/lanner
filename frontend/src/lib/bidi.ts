@@ -1,0 +1,86 @@
+export type BidiDirection = 'rtl' | 'ltr';
+
+export interface BidiProps {
+  dir: BidiDirection;
+  lang?: 'ar';
+}
+
+const LEADING_NOISE_PATTERNS = [
+  /^\s+/,
+  /^(?:https?:\/\/|www\.)[^\s<>)"']+/i,
+  /^@[\p{L}\p{N}_.-]+/u,
+  /^[^\p{L}@]+/u,
+  /^@(?![\p{L}\p{N}_.-])/u,
+];
+
+const LETTER_REGEX = /\p{L}/u;
+const RTL_RANGE_REGEX =
+  /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFE\u{1EE00}-\u{1EEFF}]/u;
+const ARABIC_CHAR_REGEX =
+  /[\u0600-\u06FF\u0750-\u077F\u0870-\u08FF\uFB50-\uFDFF\uFE70-\uFEFE\u{1EE00}-\u{1EEFF}]/u;
+
+/**
+ * Strips leading whitespace, URLs, and `@mentions` so directional detection
+ * inspects the actual semantic prose of a message rather than prefixes.
+ */
+function stripLeadingPrefixes(input: string): string {
+  let rest = input;
+  let changed = true;
+
+  while (changed && rest.length > 0) {
+    changed = false;
+    for (const pattern of LEADING_NOISE_PATTERNS) {
+      const match = rest.match(pattern);
+      if (match && match[0].length > 0) {
+        rest = rest.slice(match[0].length);
+        changed = true;
+      }
+    }
+  }
+
+  return rest;
+}
+
+/**
+ * Detects natural reading direction (`'rtl'` or `'ltr'`) using the first strong
+ * directional letter after skipping leading whitespace, URLs, `@mentions`,
+ * numbers, emoji, and punctuation.
+ */
+export function detectTextDirection(text: string): BidiDirection {
+  if (!text) {
+    return 'ltr';
+  }
+
+  const candidate = stripLeadingPrefixes(text);
+
+  for (const ch of candidate) {
+    if (!LETTER_REGEX.test(ch)) {
+      continue;
+    }
+    return RTL_RANGE_REGEX.test(ch) ? 'rtl' : 'ltr';
+  }
+
+  return 'ltr';
+}
+
+/**
+ * Returns true if the text contains any Arabic script character.
+ */
+export function containsArabic(text: string): boolean {
+  if (!text) {
+    return false;
+  }
+  return ARABIC_CHAR_REGEX.test(text);
+}
+
+/**
+ * Returns HTML attributes (`dir` and optional `lang="ar"`) appropriate for
+ * rendering a message body, caption, quote preview, or search snippet.
+ */
+export function getBidiProps(text: string): BidiProps {
+  const dir = detectTextDirection(text);
+  if (dir === 'rtl' && containsArabic(text)) {
+    return { dir, lang: 'ar' };
+  }
+  return { dir };
+}

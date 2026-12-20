@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#111110" />
+      <stop offset="100%" stop-color="#171715" />
+    </linearGradient>
+    <linearGradient id="accentCard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#162922" />
+      <stop offset="100%" stop-color="#13201B" />
+    </linearGradient>
+    <pattern id="techGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="800" fill="url(#bg)" />
+  <rect width="1200" height="800" fill="url(#techGrid)" />
+  <rect x="28" y="28" width="1144" height="744" rx="18" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5" />
+
+  <!-- Title -->
+  <text x="72" y="96" fill="#34D399" font-family="ui-monospace, monospace" font-size="14" font-weight="600" letter-spacing="2">LANNER ARCHITECTURE • SPEC 01</text>
+  <text x="72" y="138" fill="#F5F3EE" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="700">Strict Transport Boundary &amp; Account Isolation</text>
+
+  <!-- Layer 1: React + Motion UI -->
+  <g transform="translate(72, 200)">
+    <rect width="1056" height="128" rx="18" fill="#1B1B18" stroke="rgba(255,255,255,0.1)" stroke-width="1.5" />
+    <text x="32" y="42" fill="#A8A49C" font-family="ui-monospace, monospace" font-size="13" letter-spacing="1.4">01 / FRONTEND SHELL (REACT 19 + MOTION + VIRTUAL TIMELINE)</text>
+    <g transform="translate(32, 62)">
+      <rect width="224" height="44" rx="10" fill="#21211E" stroke="rgba(255,255,255,0.08)" />
+      <text x="112" y="27" text-anchor="middle" fill="#F5F3EE" font-family="system-ui, sans-serif" font-size="14" font-weight="600">Account Rail &amp; Sidebar</text>
+
+      <rect x="248" width="240" height="44" rx="10" fill="#21211E" stroke="rgba(255,255,255,0.08)" />
+      <text x="368" y="27" text-anchor="middle" fill="#F5F3EE" font-family="system-ui, sans-serif" font-size="14" font-weight="600">Bidi Timeline + Composer</text>
+
+      <rect x="512" width="228" height="44" rx="10" fill="#21211E" stroke="rgba(255,255,255,0.08)" />
+      <text x="626" y="27" text-anchor="middle" fill="#F5F3EE" font-family="system-ui, sans-serif" font-size="14" font-weight="600">Command Palette (⌘K)</text>
+
+      <rect x="764" width="228" height="44" rx="10" fill="#21211E" stroke="rgba(52,211,153,0.28)" />
+      <text x="878" y="27" text-anchor="middle" fill="#34D399" font-family="system-ui, sans-serif" font-size="14" font-weight="600">Zustand Store</text>
+    </g>
+  </g>
+
+  <!-- Connectors 1 -> 2 -->
+  <g stroke="#34D399" stroke-width="2" fill="none">
+    <line x1="600" y1="328" x2="600" y2="386" />
+    <polygon points="593,378 600,390 607,378" fill="#34D399" />
+  </g>
+
+  <!-- Layer 2: Transport Contract -->
+  <g transform="translate(72, 392)">
+    <rect width="1056" height="114" rx="18" fill="url(#accentCard)" stroke="rgba(52,211,153,0.36)" stroke-width="1.5" />
+    <text x="32" y="42" fill="#34D399" font-family="ui-monospace, monospace" font-size="13" letter-spacing="1.4">02 / SINGLE CONTRACT BOUNDARY — frontend/src/transport/</text>
+    <text x="32" y="78" fill="#F5F3EE" font-family="system-ui, sans-serif" font-size="18" font-weight="600">Typed JSON-Serializable RPCs + Monotonic Real-Time TransportEvent Stream</text>
+    <rect x="860" y="34" width="164" height="44" rx="22" fill="rgba(16,185,129,0.16)" stroke="#34D399" />
+    <text x="942" y="61" text-anchor="middle" fill="#34D399" font-family="ui-monospace, monospace" font-size="13" font-weight="600">TS ↔ Go 1:1</text>
+  </g>
+
+  <!-- Connectors 2 -> 3 -->
+  <g stroke="rgba(245,243,238,0.4)" stroke-width="1.8" fill="none">
+    <line x1="256" y1="506" x2="256" y2="564" />
+    <line x1="600" y1="506" x2="600" y2="564" />
+    <line x1="944" y1="506" x2="944" y2="564" />
+  </g>
+
+  <!-- Layer 3: Pluggable Engines -->
+  <g transform="translate(72, 566)">
+    <rect width="332" height="142" rx="16" fill="#1B1B18" stroke="rgba(16,185,129,0.42)" stroke-width="1.5" />
+    <text x="24" y="38" fill="#34D399" font-family="ui-monospace, monospace" font-size="12">PHASE 1 • ACTIVE</text>
+    <text x="24" y="72" fill="#F5F3EE" font-family="system-ui, sans-serif" font-size="20" font-weight="700">MockEngine</text>
+    <text x="24" y="102" fill="#A8A49C" font-family="system-ui, sans-serif" font-size="14">Deterministic 2-account fixtures,</text>
+    <text x="24" y="122" fill="#A8A49C" font-family="system-ui, sans-serif" font-size="14">Arabic RTL, backups &amp; updater.</text>
+
+    <rect x="362" width="332" height="142" rx="16" fill="#1B1B18" stroke="rgba(255,255,255,0.1)" stroke-width="1.5" />
+    <text x="386" y="38" fill="#F59E0B" font-family="ui-monospace, monospace" font-size="12">PHASE 2 • ENGINE</text>
+    <text x="386" y="72" fill="#F5F3EE" font-family="system-ui, sans-serif" font-size="20" font-weight="700">Go + whatsmeow</text>
+    <text x="386" y="102" fill="#A8A49C" font-family="system-ui, sans-serif" font-size="14">Per-account SQLite WAL + FTS5,</text>
+    <text x="386" y="122" fill="#A8A49C" font-family="system-ui, sans-serif" font-size="14">VACUUM INTO + AES-256-GCM.</text>
+
+    <rect x="724" width="332" height="142" rx="16" fill="#1B1B18" stroke="rgba(255,255,255,0.1)" stroke-width="1.5" />
+    <text x="748" y="38" fill="#A8A49C" font-family="ui-monospace, monospace" font-size="12">PHASE 3 • DESKTOP</text>
+    <text x="748" y="72" fill="#F5F3EE" font-family="system-ui, sans-serif" font-size="20" font-weight="700">Wails v3 Shell</text>
+    <text x="748" y="102" fill="#A8A49C" font-family="system-ui, sans-serif" font-size="14">Tray Sleep (&lt;40 MB RAM), native</text>
+    <text x="748" y="122" fill="#A8A49C" font-family="system-ui, sans-serif" font-size="14">notifications, Ed25519 updater.</text>
+  </g>
+</svg>

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8F7F4" />
+      <stop offset="100%" stop-color="#EFECE4" />
+    </linearGradient>
+    <linearGradient id="brew" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9C5221" />
+      <stop offset="45%" stop-color="#5B2D17" />
+      <stop offset="100%" stop-color="#2D160C" />
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#E5DDD1" stop-opacity="0.52" />
+    </linearGradient>
+    <pattern id="paperGrid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="rgba(26,25,23,0.045)" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="800" fill="url(#paper)" />
+  <rect width="1200" height="800" fill="url(#paperGrid)" />
+  <rect x="28" y="28" width="1144" height="744" rx="18" fill="none" stroke="#E2DDD3" stroke-width="1.5" />
+
+  <!-- Warm ambient backdrop circle -->
+  <circle cx="468" cy="410" r="248" fill="#E8DFD1" opacity="0.62" />
+
+  <!-- Rising steam arcs -->
+  <g fill="none" stroke="#C5B9A6" stroke-width="4" stroke-linecap="round" opacity="0.75">
+    <path d="M422 224 C404 188 438 158 424 126" />
+    <path d="M468 214 C450 174 488 148 470 110" />
+    <path d="M512 228 C498 194 528 166 514 134" />
+  </g>
+
+  <!-- V60 Ceramic Dripper -->
+  <g transform="translate(362, 232)">
+    <polygon points="20,0 192,0 132,126 80,126" fill="#FFFFFF" stroke="#D5CEC2" stroke-width="2.5" />
+    <path d="M46 18 L96 112 M82 14 L106 112 M120 14 L112 112 M156 18 L120 112" stroke="#EDE8DF" stroke-width="2.5" />
+    <rect x="38" y="122" width="136" height="16" rx="8" fill="#FFFFFF" stroke="#D5CEC2" stroke-width="2" />
+    <!-- Dripper handle -->
+    <path d="M178 18 C222 18 220 96 154 96" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" />
+    <path d="M178 18 C222 18 220 96 154 96" fill="none" stroke="#D5CEC2" stroke-width="2" />
+  </g>
+
+  <!-- Coffee drip stream -->
+  <line x1="468" y1="370" x2="468" y2="486" stroke="#7A3B1B" stroke-width="4" stroke-linecap="round" />
+
+  <!-- Glass Server / Carafe -->
+  <g transform="translate(350, 368)">
+    <path d="M62 0 L174 0 L224 218 Q232 252 196 252 L40 252 Q4 252 12 218 Z" fill="url(#glass)" stroke="#C8C0B2" stroke-width="2.5" />
+    <!-- Coffee liquid inside -->
+    <path d="M35 128 L201 128 L220 214 Q227 244 194 244 L42 244 Q9 244 16 214 Z" fill="url(#brew)" />
+    <ellipse cx="118" cy="128" rx="83" ry="11" fill="#B5652C" opacity="0.82" />
+    <!-- Server handle -->
+    <path d="M188 38 C258 38 266 190 212 198" fill="none" stroke="#C8C0B2" stroke-width="10" stroke-linecap="round" />
+  </g>
+
+  <!-- Editorial tasting notes card -->
+  <g transform="translate(744, 210)">
+    <rect width="360" height="376" rx="20" fill="#FFFFFF" stroke="#E5E0D7" stroke-width="1.5" />
+    <text x="32" y="50" fill="#10B981" font-family="ui-monospace, monospace" font-size="13" font-weight="600" letter-spacing="1.6">MORNING POUR • V60</text>
+    <text x="32" y="96" fill="#1A1917" font-family="system-ui, sans-serif" font-size="30" font-weight="700">Yirgacheffe</text>
+    <text x="32" y="128" fill="#5C5852" font-family="system-ui, sans-serif" font-size="16">Washed • Light-Medium Roast</text>
+    <line x1="32" y1="158" x2="328" y2="158" stroke="#E9E6DF" />
+
+    <text x="32" y="196" fill="#8A857D" font-family="ui-monospace, monospace" font-size="12" letter-spacing="1.2">RECIPE</text>
+    <text x="32" y="226" fill="#1A1917" font-family="ui-monospace, monospace" font-size="18" font-weight="600">18g  →  300ml  •  93°C</text>
+
+    <text x="32" y="274" fill="#8A857D" font-family="ui-monospace, monospace" font-size="12" letter-spacing="1.2">NOTES</text>
+    <g transform="translate(32, 292)">
+      <rect width="92" height="32" rx="16" fill="#F8F7F4" stroke="#E5E0D7" />
+      <text x="46" y="21" text-anchor="middle" fill="#5C5852" font-family="system-ui, sans-serif" font-size="13" font-weight="500">Bergamot</text>
+
+      <rect x="102" width="84" height="32" rx="16" fill="#F8F7F4" stroke="#E5E0D7" />
+      <text x="144" y="21" text-anchor="middle" fill="#5C5852" font-family="system-ui, sans-serif" font-size="13" font-weight="500">Jasmine</text>
+
+      <rect x="196" width="96" height="32" rx="16" fill="#E6F4EE" stroke="rgba(16,185,129,0.28)" />
+      <text x="244" y="21" text-anchor="middle" fill="#0F766E" font-family="system-ui, sans-serif" font-size="13" font-weight="600">02:45</text>
+    </g>
+  </g>
+</svg>

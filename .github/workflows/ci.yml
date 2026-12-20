@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend (typecheck, test, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check if root package.json exists
+        id: check_fe
+        run: |
+          if [ -f package.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Root package.json not present yet; skipping frontend checks."
+          fi
+
+      - name: Setup pnpm
+        if: steps.check_fe.outputs.exists == 'true'
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        if: steps.check_fe.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        if: steps.check_fe.outputs.exists == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Type-check
+        if: steps.check_fe.outputs.exists == 'true'
+        run: pnpm typecheck
+
+      - name: Unit & component tests
+        if: steps.check_fe.outputs.exists == 'true'
+        run: pnpm test
+
+      - name: Production build
+        if: steps.check_fe.outputs.exists == 'true'
+        run: pnpm build
+
+  backend-go:
+    name: Backend Go (Phase 2 — gated on backend/go.mod)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check if backend/go.mod exists
+        id: check_go
+        working-directory: .
+        run: |
+          if [ -f backend/go.mod ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Phase 2 backend/go.mod not present yet; skipping Go checks."
+          fi
+
+      - name: Setup Go
+        if: steps.check_go.outputs.exists == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Go vet
+        if: steps.check_go.outputs.exists == 'true'
+        run: go vet ./...
+
+      - name: Go test
+        if: steps.check_go.outputs.exists == 'true'
+        run: go test -race -count=1 ./...
+
+      - name: Go build
+        if: steps.check_go.outputs.exists == 'true'
+        run: go build ./...

@@ -1,0 +1,446 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MotionConfig } from 'motion/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppShell } from '@/components/AppShell';
+import { initStore, resetStore, useLannerStore } from '@/store/useLannerStore';
+import { createTransport, type Transport } from '@/transport';
+
+class MockResizeObserver {
+  private cb: ResizeObserverCallback;
+  constructor(cb: ResizeObserverCallback) {
+    this.cb = cb;
+  }
+  observe(target: Element) {
+    const isItem = target.hasAttribute('data-index');
+    const height = isItem ? 64 : 640;
+    this.cb(
+      [
+        {
+          target,
+          contentRect: {
+            width: 820,
+            height,
+            top: 0,
+            left: 0,
+            bottom: height,
+            right: 820,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          },
+          borderBoxSize: [{ inlineSize: 820, blockSize: height }],
+          contentBoxSize: [{ inlineSize: 820, blockSize: height }],
+          devicePixelContentBoxSize: [{ inlineSize: 820, blockSize: height }],
+        } as unknown as ResizeObserverEntry,
+      ],
+      this as unknown as ResizeObserver,
+    );
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+beforeAll(() => {
+  globalThis.ResizeObserver =
+    MockResizeObserver as unknown as typeof ResizeObserver;
+
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+    configurable: true,
+    get() {
+      return this.hasAttribute('data-index') ? 64 : 640;
+    },
+  });
+
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() {
+      return 820;
+    },
+  });
+
+  Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+    configurable: true,
+    get() {
+      const child = this.firstElementChild as HTMLElement | null;
+      const inlineHeight = child?.style?.height
+        ? Number.parseFloat(child.style.height)
+        : Number.NaN;
+      if (!Number.isNaN(inlineHeight) && inlineHeight > 0) {
+        return inlineHeight;
+      }
+      return this.clientHeight;
+    },
+  });
+
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    const isItem = this.hasAttribute('data-index');
+    const height = isItem ? 64 : 640;
+    const width = 820;
+    return {
+      width,
+      height,
+      top: 0,
+      left: 0,
+      bottom: height,
+      right: width,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    };
+  };
+
+  HTMLElement.prototype.scrollTo = function scrollTo(
+    arg1?: ScrollToOptions | number,
+    arg2?: number,
+  ) {
+    const top =
+      typeof arg1 === 'number'
+        ? (arg2 ?? 0)
+        : (arg1?.top ?? this.scrollTop);
+    this.scrollTop = top;
+    this.dispatchEvent(new Event('scroll'));
+  };
+});
+
+describe('AppShell', () => {
+  let activeTransport: Transport;
+
+  beforeEach(async () => {
+    resetStore();
+    activeTransport = createTransport({
+      fastTimers: true,
+      disableAutoReply: true,
+    });
+    await initStore(activeTransport);
+  });
+
+  afterEach(() => {
+    cleanup();
+    resetStore();
+  });
+
+  function renderShell() {
+    return render(
+      <MotionConfig reducedMotion="always">
+        <AppShell />
+      </MotionConfig>,
+    );
+  }
+
+  it('renders the three-pane workspace with rail, sidebar, timeline, and composer', async () => {
+    renderShell();
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Personal' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('textbox', { name: /write a message/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('log', { name: /message history/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+
+  it('switches accounts cleanly between Personal and Work', async () => {
+    const user = userEvent.setup();
+    renderShell();
+
+    const workButton = screen.getByRole('button', {
+      name: /work account/i,
+    });
+    await user.click(workButton);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Work' }),
+      ).toBeInTheDocument();
+    });
+    expect(workButton).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('toggles theme between Warm Obsidian and Warm Alabaster', async () => {
+    const user = userEvent.setup();
+    renderShell();
+
+    expect(document.documentElement.dataset.theme).toBe('obsidian');
+
+    const themeButton = screen.getByRole('button', {
+      name: /switch to warm alabaster/i,
+    });
+    await user.click(themeButton);
+
+    expect(document.documentElement.dataset.theme).toBe('alabaster');
+    expect(
+      screen.getByRole('button', { name: /switch to warm obsidian/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('sends a new message and renders it in the timeline', async () => {
+    const user = userEvent.setup();
+    renderShell();
+
+    const timeline = screen.getByRole('log', { name: /message history/i });
+    const composer = screen.getByRole('textbox', { name: /write a message/i });
+    await user.type(composer, 'Ship the warm minimal shell!{Enter}');
+
+    await waitFor(() => {
+      expect(
+        within(timeline).getByText('Ship the warm minimal shell!'),
+      ).toBeInTheDocument();
+    });
+    expect(composer).toHaveValue('');
+  });
+
+  it('renders Arabic messages with automatic dir="rtl" and lang="ar" while keeping timestamps LTR', async () => {
+    const user = userEvent.setup();
+    renderShell();
+
+    const timeline = screen.getByRole('log', { name: /message history/i });
+    const arabicText = 'السلام عليكم، التصميم الجديد مريح جداً للعين';
+    const composer = screen.getByRole('textbox', { name: /write a message/i });
+    await user.type(composer, `${arabicText}{Enter}`);
+
+    const messageNode = await within(timeline).findByText(arabicText);
+    expect(messageNode).toHaveAttribute('dir', 'rtl');
+    expect(messageNode).toHaveAttribute('lang', 'ar');
+
+    const article = messageNode.closest('article');
+    expect(article).not.toBeNull();
+    const timeEl = article?.querySelector('time');
+    expect(timeEl?.parentElement).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('opens the right drawer and toggles the 0.25x slow-mo inspector via command palette', async () => {
+    const user = userEvent.setup();
+    renderShell();
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /open conversation info and media drawer/i,
+      }),
+    );
+
+    expect(
+      screen.getByRole('complementary', { name: /conversation details drawer/i }),
+    ).toBeInTheDocument();
+
+    // Gauge icon is hidden from the AccountRail while slowMo is inactive
+    expect(
+      screen.queryByRole('button', { name: /motion inspector/i }),
+    ).not.toBeInTheDocument();
+
+    // Open Quick Command Palette via the embedded ⌘K trigger and enable 0.25x slow-mo
+    await user.click(
+      screen.getByRole('button', {
+        name: /open quick search and command palette/i,
+      }),
+    );
+    await user.click(
+      screen.getByRole('option', { name: /enable 0\.25× motion inspector/i }),
+    );
+
+    expect(screen.getByText('Motion 0.25×')).toBeInTheDocument();
+    // Once active, the rail exposes the active slow-mo indicator button
+    expect(
+      screen.getByRole('button', { name: /disable 0\.25x motion inspector/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('prioritizes Escape to clear composer reply mode before closing the right drawer', async () => {
+    const user = userEvent.setup();
+    renderShell();
+
+    // Open right drawer
+    await user.click(
+      screen.getByRole('button', {
+        name: /open conversation info and media drawer/i,
+      }),
+    );
+    expect(
+      screen.getByRole('complementary', { name: /conversation details drawer/i }),
+    ).toBeInTheDocument();
+
+    // Enter reply mode on a visible message
+    const replyButtons = screen.getAllByRole('button', {
+      name: /reply to message/i,
+    });
+    await user.click(replyButtons[replyButtons.length - 1]!);
+    expect(screen.getByText(/replying to/i)).toBeInTheDocument();
+
+    // First Escape clears reply mode while keeping right drawer open
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByText(/replying to/i)).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('complementary', { name: /conversation details drawer/i }),
+    ).toBeInTheDocument();
+
+    // Second Escape closes the right drawer
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('complementary', {
+          name: /conversation details drawer/i,
+        }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it('supports Ctrl+K with Arabic keyboard key via physical e.code KeyK', async () => {
+    renderShell();
+
+    // Simulate Arabic layout pressing Ctrl+K (e.key === 'ن', e.code === 'KeyK')
+    fireEvent.keyDown(window, { key: 'ن', code: 'KeyK', ctrlKey: true });
+
+    expect(
+      await screen.findByRole('dialog', {
+        name: /quick search and commands/i,
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', {
+          name: /quick search and commands/i,
+        }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it('navigates visible chats with J/K and enters reply mode on latest message with R', async () => {
+    renderShell();
+
+    const initialChatId = useLannerStore.getState().activeChatId;
+    expect(initialChatId).toBeTruthy();
+
+    fireEvent.keyDown(document.body, { key: 'j', code: 'KeyJ' });
+    await waitFor(() => {
+      expect(useLannerStore.getState().activeChatId).not.toBe(initialChatId);
+    });
+
+    fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK' });
+    await waitFor(() => {
+      expect(useLannerStore.getState().activeChatId).toBe(initialChatId);
+    });
+
+    fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' });
+    expect(await screen.findByText(/replying to/i)).toBeInTheDocument();
+  });
+
+  it('emits outbound sendPresence signals while typing and recording voice notes', async () => {
+    const user = userEvent.setup();
+    const presenceSpy = vi.spyOn(activeTransport, 'sendPresence');
+    renderShell();
+
+    const activeChatId = useLannerStore.getState().activeChatId!;
+    const composer = screen.getByRole('textbox', { name: /write a message/i });
+    await user.type(composer, 'Hi');
+
+    expect(presenceSpy).toHaveBeenCalledWith({
+      accountId: expect.any(String),
+      chatId: activeChatId,
+      state: 'composing',
+    });
+
+    // Clearing the draft emits paused
+    await user.clear(composer);
+    expect(presenceSpy).toHaveBeenCalledWith({
+      accountId: expect.any(String),
+      chatId: activeChatId,
+      state: 'paused',
+    });
+
+    // Entering voice recording emits recording; discarding emits paused
+    await user.click(
+      screen.getByRole('button', { name: /record voice note/i }),
+    );
+    expect(presenceSpy).toHaveBeenCalledWith({
+      accountId: expect.any(String),
+      chatId: activeChatId,
+      state: 'recording',
+    });
+
+    const discardBtn = await screen.findByRole('button', {
+      name: /discard voice recording/i,
+    });
+    await user.click(discardBtn);
+    expect(presenceSpy).toHaveBeenCalledWith({
+      accountId: expect.any(String),
+      chatId: activeChatId,
+      state: 'paused',
+    });
+  });
+
+  it('opens the right-click context menu on a message bubble and closes on Escape', async () => {
+    const user = userEvent.setup();
+    renderShell();
+
+    const timeline = screen.getByRole('log', { name: /message history/i });
+    const composer = screen.getByRole('textbox', { name: /write a message/i });
+    await user.type(composer, 'Context menu check{Enter}');
+
+    const msgNode = await within(timeline).findByText('Context menu check');
+    const article = msgNode.closest('article')!;
+    fireEvent.contextMenu(article, { clientX: 240, clientY: 220 });
+
+    const menu = await screen.findByRole('menu', {
+      name: /message context menu/i,
+    });
+    expect(within(menu).getByRole('menuitem', { name: /^reply$/i })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: /^copy text$/i })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('menu', { name: /message context menu/i }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it('renders voice-note seek slider and cycles playback speed cleanly', async () => {
+    const user = userEvent.setup();
+    renderShell();
+
+    // Send a short voice note so a voice card is guaranteed visible in the active chat
+    await user.click(
+      screen.getByRole('button', { name: /record voice note/i }),
+    );
+    const sendVoiceBtn = await screen.findByRole('button', {
+      name: /send voice note/i,
+    });
+    await user.click(sendVoiceBtn);
+
+    const sliders = await screen.findAllByRole('slider', {
+      name: /seek voice note/i,
+    });
+    const slider = sliders[sliders.length - 1]!;
+    expect(slider).toHaveAttribute('aria-valuemin', '0');
+    expect(slider).toHaveAttribute('aria-valuemax', '100');
+
+    const speedBtns = screen.getAllByRole('button', {
+      name: /change playback speed, currently 1x/i,
+    });
+    await user.click(speedBtns[speedBtns.length - 1]!);
+    expect(
+      (
+        await screen.findAllByRole('button', {
+          name: /change playback speed, currently 1\.5x/i,
+        })
+      ).length,
+    ).toBeGreaterThan(0);
+
+    // Keyboard seek updates slider aria-valuenow
+    slider.focus();
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    await waitFor(() => {
+      expect(Number(slider.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
+    });
+  });
+});
