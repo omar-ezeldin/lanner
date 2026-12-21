@@ -614,10 +614,10 @@ export const MessageTimeline = memo(function MessageTimeline({
         {rows.length === 0 && loading ? null : rows.length === 0 ? (
           <div className="flex h-full min-h-[280px] flex-col items-center justify-center px-6 text-center">
             <p className="text-balance font-serif text-[18px] italic text-secondary">
-              Begin the conversation
+              No messages yet
             </p>
             <p className="mt-1 text-[12.5px] text-muted">
-              Messages you send here appear immediately with per-message bidi support.
+              Write the first one below.
             </p>
           </div>
         ) : (

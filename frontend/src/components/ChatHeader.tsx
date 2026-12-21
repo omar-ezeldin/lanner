@@ -1,5 +1,4 @@
 import {
-  Download,
   PanelRight,
   Search,
   X,
@@ -143,8 +142,7 @@ export function ChatHeader({
     );
   }
 
-  const isInfoOrMediaOpen = rightDrawer === 'info' || rightDrawer === 'media';
-  const isBackupDrawerOpen = rightDrawer === 'backup';
+  const isDrawerOpen = rightDrawer !== null;
 
   return (
     <header
@@ -190,7 +188,7 @@ export function ChatHeader({
           </div>
         </button>
 
-        {/* Right: At most 3 crisp icon buttons */}
+        {/* Right: search, details */}
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
@@ -213,49 +211,25 @@ export function ChatHeader({
           <button
             type="button"
             onClick={() =>
-              setRightDrawer(isInfoOrMediaOpen ? null : 'info')
+              setRightDrawer(isDrawerOpen ? null : 'info')
             }
             aria-label={
-              isInfoOrMediaOpen
+              isDrawerOpen
                 ? 'Close conversation info drawer'
                 : 'Open conversation info and media drawer'
             }
-            aria-pressed={isInfoOrMediaOpen}
+            aria-pressed={isDrawerOpen}
             title="Conversation info & media"
             className={cn(
               'press',
               'flex h-9 w-9 items-center justify-center rounded-[10px] transition-colors',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
-              isInfoOrMediaOpen
+              isDrawerOpen
                 ? 'border border-hairline bg-surface text-accent-text'
                 : 'text-secondary hover:bg-surface-hover hover:text-primary',
             )}
           >
             <PanelRight size={17} strokeWidth={1.65} aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setRightDrawer(isBackupDrawerOpen ? null : 'backup')
-            }
-            aria-label={
-              isBackupDrawerOpen
-                ? 'Close backup and export drawer'
-                : 'Open backup and export drawer'
-            }
-            aria-pressed={isBackupDrawerOpen}
-            title="Backup & export"
-            className={cn(
-              'press',
-              'flex h-9 w-9 items-center justify-center rounded-[10px] transition-colors',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
-              isBackupDrawerOpen
-                ? 'border border-hairline bg-surface text-accent-text'
-                : 'text-secondary hover:bg-surface-hover hover:text-primary',
-            )}
-          >
-            <Download size={17} strokeWidth={1.65} aria-hidden="true" />
           </button>
         </div>
       </div>

@@ -195,8 +195,8 @@ export function CommandPalette({ onJumpToMessage }: CommandPaletteProps) {
         command: '/theme',
         label:
           theme === 'obsidian'
-            ? 'Switch to Warm Alabaster'
-            : 'Switch to Warm Obsidian',
+            ? 'Switch to light theme'
+            : 'Switch to dark theme',
         icon:
           theme === 'obsidian' ? (
             <Sun size={15} strokeWidth={1.65} aria-hidden="true" />
@@ -211,7 +211,7 @@ export function CommandPalette({ onJumpToMessage }: CommandPaletteProps) {
       {
         id: 'action-backup',
         command: '/backup',
-        label: 'Open backup manager',
+        label: 'Backups',
         icon: <HardDrive size={15} strokeWidth={1.65} aria-hidden="true" />,
         run: () => {
           close();
@@ -231,7 +231,7 @@ export function CommandPalette({ onJumpToMessage }: CommandPaletteProps) {
       {
         id: 'action-unread',
         command: '/unread',
-        label: 'Show unread conversations',
+        label: 'Show unread chats',
         icon: <Filter size={15} strokeWidth={1.65} aria-hidden="true" />,
         run: () => {
           void setChatFilter('unread');
@@ -245,8 +245,8 @@ export function CommandPalette({ onJumpToMessage }: CommandPaletteProps) {
         id: 'action-mute',
         command: '/mute',
         label: activeChat?.isMuted
-          ? 'Unmute active conversation'
-          : 'Mute active conversation',
+          ? 'Unmute this chat'
+          : 'Mute this chat',
         icon: activeChat?.isMuted ? (
           <Bell size={15} strokeWidth={1.65} aria-hidden="true" />
         ) : (
@@ -565,7 +565,7 @@ export function CommandPalette({ onJumpToMessage }: CommandPaletteProps) {
                 {matchedChats.length > 0 && (
                   <div>
                     <p className="px-2.5 pb-1 text-[12px] font-medium text-secondary">
-                      Conversations
+                      Chats
                     </p>
                     <div className="space-y-0.5">
                       {matchedChats.map((chat) => {

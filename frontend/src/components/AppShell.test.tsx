@@ -170,13 +170,13 @@ describe('AppShell', () => {
     expect(document.documentElement.dataset.theme).toBe('obsidian');
 
     const themeButton = screen.getByRole('button', {
-      name: /switch to warm alabaster/i,
+      name: /switch to light theme/i,
     });
     await user.click(themeButton);
 
     expect(document.documentElement.dataset.theme).toBe('alabaster');
     expect(
-      screen.getByRole('button', { name: /switch to warm obsidian/i }),
+      screen.getByRole('button', { name: /switch to dark theme/i }),
     ).toBeInTheDocument();
   });
 

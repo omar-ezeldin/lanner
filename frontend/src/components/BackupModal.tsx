@@ -24,13 +24,13 @@ import type { BackupPhase } from '@/transport';
 function getBackupStageLabel(phase: BackupPhase): string {
   switch (phase) {
     case 'snapshotting':
-      return 'Creating atomic snapshot…';
+      return 'Copying…';
     case 'encrypting':
-      return 'Encrypting archive…';
+      return 'Encrypting…';
     case 'verifying':
-      return 'Verifying integrity…';
+      return 'Checking…';
     case 'done':
-      return 'Verified';
+      return 'Backed up';
     case 'error':
       return 'Backup failed';
     case 'idle':
@@ -164,7 +164,7 @@ export function BackupModal() {
   const handleCreate = async () => {
     setActionError(null);
     if (encrypted && !passphrase.trim()) {
-      setPassphraseError('Enter a passphrase to encrypt this snapshot.');
+      setPassphraseError('Enter a passphrase to encrypt this backup.');
       return;
     }
     setPassphraseError(null);
@@ -179,7 +179,7 @@ export function BackupModal() {
       setActionError(
         err instanceof Error
           ? err.message
-          : 'Could not create snapshot. Check available disk space and try again.',
+          : 'The backup didn’t work. Check your free disk space and try again.',
       );
     } finally {
       setBusy(false);
@@ -220,7 +220,7 @@ export function BackupModal() {
           key="backup-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Local backup manager"
+          aria-label="Backups"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: leave }}
@@ -246,13 +246,13 @@ export function BackupModal() {
                   className="text-accent-text"
                 />
                 <h2 className="text-[16px] font-semibold text-primary">
-                  Local backups
+                  Backups
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={close}
-                aria-label="Close backup manager"
+                aria-label="Close backups"
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
               >
                 <X size={16} strokeWidth={1.65} aria-hidden="true" />
@@ -265,7 +265,7 @@ export function BackupModal() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-4">
                   <p className="text-[13px] leading-[1.45] text-secondary">
-                    Saves a safe local copy without interrupting your chats.
+                    A copy of your chats, kept on this computer.
                   </p>
                   <button
                     type="button"
@@ -273,21 +273,21 @@ export function BackupModal() {
                     onClick={() => void handleCreate()}
                     className="shrink-0 rounded-xl bg-accent-solid px-3.5 py-2 text-[13px] font-semibold text-[#FFFFFF] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright disabled:opacity-50"
                   >
-                    {busy ? 'Creating snapshot…' : 'Create snapshot'}
+                    {busy ? 'Backing up…' : 'Back up now'}
                   </button>
                 </div>
 
                 <div className="pt-1">
                   <SwitchRow
                     id="backup-include-media"
-                    label="Include media"
+                    label="Include photos and voice notes"
                     checked={includesMedia}
                     disabled={busy}
                     onChange={setIncludesMedia}
                   />
                   <SwitchRow
                     id="backup-encrypt-aes"
-                    label="Encrypt with AES-256-GCM"
+                    label="Encrypt with a passphrase"
                     checked={encrypted}
                     disabled={busy}
                     onChange={(next) => {
@@ -415,10 +415,10 @@ export function BackupModal() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-[13px] font-semibold text-primary">
-                      Export active conversation
+                      Save this chat
                     </h3>
                     <p className="truncate text-[12px] text-secondary">
-                      {activeChat ? activeChat.title : 'Select a conversation first'}
+                      {activeChat ? activeChat.title : 'Open a chat first'}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -472,12 +472,12 @@ export function BackupModal() {
               {/* Snapshot history */}
               <div className="border-t border-hairline pt-4">
                 <h3 className="pb-2 text-[13px] font-semibold text-primary">
-                  Snapshot history
+                  Earlier backups
                 </h3>
                 <div className="max-h-56 divide-y divide-hairline overflow-y-auto overscroll-contain">
                   {backups.length === 0 ? (
                     <p className="py-6 text-center text-[13px] text-secondary">
-                      No snapshots yet.
+                      No backups yet.
                     </p>
                   ) : (
                     backups.map((item) => (

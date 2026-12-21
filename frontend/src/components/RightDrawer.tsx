@@ -518,14 +518,14 @@ export function RightDrawer({ chat, details }: RightDrawerProps) {
                   className="text-accent-text"
                 />
                 <h4 className="text-[14px] font-semibold text-primary">
-                  Local encrypted vault
+                  Backup
                 </h4>
               </div>
 
               {latestBackup ? (
                 <div className="space-y-1 text-[12.5px] text-secondary tabular-nums">
                   <p>
-                    Latest snapshot:{' '}
+                    Last backup:{' '}
                     <span className="font-semibold text-primary">
                       {formatSidebarTime(latestBackup.createdAt)}
                     </span>
@@ -537,13 +537,13 @@ export function RightDrawer({ chat, details }: RightDrawerProps) {
                   {latestBackup.encrypted && (
                     <p className="inline-flex items-center gap-1 pt-0.5 text-[11px] leading-none text-accent-text">
                       <Lock size={11} strokeWidth={1.65} aria-hidden="true" />
-                      <span>AES-256-GCM verified</span>
+                      <span>Encrypted</span>
                     </p>
                   )}
                 </div>
               ) : (
                 <p className="text-[12.5px] text-secondary">
-                  No local snapshots recorded yet for this account.
+                  This account has no backup yet.
                 </p>
               )}
 
@@ -552,10 +552,10 @@ export function RightDrawer({ chat, details }: RightDrawerProps) {
                   <div className="flex justify-between text-[11px] leading-none text-secondary tabular-nums">
                     <span>
                       {backupProgress.phase === 'snapshotting'
-                        ? 'Snapshotting…'
+                        ? 'Copying…'
                         : backupProgress.phase === 'encrypting'
                           ? 'Encrypting…'
-                          : 'Verifying…'}
+                          : 'Checking…'}
                     </span>
                     <span>{backupProgress.progress}%</span>
                   </div>
@@ -578,24 +578,24 @@ export function RightDrawer({ chat, details }: RightDrawerProps) {
                   onClick={() => void handleQuickBackup()}
                   className="w-full rounded-lg bg-accent-solid px-3 py-2 text-[12.5px] font-semibold text-[#ffffff] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright disabled:opacity-50"
                 >
-                  {creatingBackup ? 'Creating snapshot…' : 'Create snapshot now'}
+                  {creatingBackup ? 'Backing up…' : 'Back up now'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setBackupModalOpen(true)}
                   className="w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-[12.5px] font-normal text-primary transition-colors hover:border-hairline-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
                 >
-                  Open backup manager
+                  Options and earlier backups
                 </button>
               </div>
             </div>
 
             <div className="border-t border-hairline pt-4">
               <h4 className="text-[14px] font-semibold text-primary">
-                Portable export
+                Save this chat
               </h4>
               <p className="mt-1 text-[12.5px] leading-[1.45] text-secondary">
-                Save this conversation locally in an open, human-readable format.
+                A copy you can read without Lanner.
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <button

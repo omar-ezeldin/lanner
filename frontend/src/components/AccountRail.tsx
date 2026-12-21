@@ -173,8 +173,8 @@ export function AccountRail() {
         <button
           type="button"
           onClick={() => setBackupModalOpen(true)}
-          aria-label="Backup health and local exports"
-          title="Backup health"
+          aria-label="Backups"
+          title="Backups"
           className={cn(
             'press',
             'relative flex h-9 w-9 items-center justify-center rounded-[10px] text-secondary transition-colors',
@@ -217,13 +217,13 @@ export function AccountRail() {
           onClick={toggleTheme}
           aria-label={
             theme === 'obsidian'
-              ? 'Switch to Warm Alabaster light theme'
-              : 'Switch to Warm Obsidian dark theme'
+              ? 'Switch to light theme'
+              : 'Switch to dark theme'
           }
           title={
             theme === 'obsidian'
-              ? 'Switch to Warm Alabaster'
-              : 'Switch to Warm Obsidian'
+              ? 'Light theme'
+              : 'Dark theme'
           }
           className={cn(
             'press',

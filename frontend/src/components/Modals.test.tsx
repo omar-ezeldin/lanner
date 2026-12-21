@@ -35,16 +35,16 @@ describe('Milestone 4 & 5 Modals', () => {
       wrapMotion(<CommandPalette />);
 
       expect(
-        screen.getByRole('option', { name: /switch to warm alabaster/i }),
+        screen.getByRole('option', { name: /switch to light theme/i }),
       ).toBeInTheDocument();
       expect(
-        screen.getByRole('option', { name: /open backup manager/i }),
+        screen.getByRole('option', { name: /backups/i }),
       ).toBeInTheDocument();
       expect(
         screen.getByRole('option', { name: /check for updates/i }),
       ).toBeInTheDocument();
       expect(
-        screen.getByRole('option', { name: /show unread conversations/i }),
+        screen.getByRole('option', { name: /show unread chats/i }),
       ).toBeInTheDocument();
     });
 
@@ -105,7 +105,7 @@ describe('Milestone 4 & 5 Modals', () => {
       const input = screen.getByRole('searchbox');
       await user.type(input, '/theme');
       await user.click(
-        screen.getByRole('option', { name: /switch to warm alabaster/i }),
+        screen.getByRole('option', { name: /switch to light theme/i }),
       );
       expect(useLannerStore.getState().theme).toBe('alabaster');
       expect(useLannerStore.getState().commandPaletteOpen).toBe(false);
@@ -117,7 +117,7 @@ describe('Milestone 4 & 5 Modals', () => {
       const input2 = await screen.findByRole('searchbox');
       await user.type(input2, '/backup');
       await user.click(
-        screen.getByRole('option', { name: /open backup manager/i }),
+        screen.getByRole('option', { name: /backups/i }),
       );
       expect(useLannerStore.getState().backupModalOpen).toBe(true);
       expect(useLannerStore.getState().commandPaletteOpen).toBe(false);
@@ -284,13 +284,13 @@ describe('Milestone 4 & 5 Modals', () => {
       wrapMotion(<BackupModal />);
 
       const encryptSwitch = screen.getByRole('switch', {
-        name: /encrypt with aes-256-gcm/i,
+        name: /encrypt with a passphrase/i,
       });
       expect(encryptSwitch).toHaveAttribute('aria-checked', 'true');
 
       // Submitting without passphrase shows inline validation error
       await user.click(
-        screen.getByRole('button', { name: /create snapshot/i }),
+        screen.getByRole('button', { name: /back up now/i }),
       );
       expect(screen.getByRole('alert')).toHaveTextContent(
         /enter a passphrase/i,
@@ -300,7 +300,7 @@ describe('Milestone 4 & 5 Modals', () => {
       const passphraseInput = screen.getByLabelText(/^passphrase$/i);
       await user.type(passphraseInput, 'correct-horse-battery');
       await user.click(
-        screen.getByRole('button', { name: /create snapshot/i }),
+        screen.getByRole('button', { name: /back up now/i }),
       );
 
       await waitFor(() => {
@@ -308,7 +308,7 @@ describe('Milestone 4 & 5 Modals', () => {
           initialBackupCount + 1,
         );
       });
-      expect(screen.getByText(/verified/i)).toBeInTheDocument();
+      expect(screen.getByText(/backed up/i)).toBeInTheDocument();
 
       // Export JSON triggers Blob download cleanly
       await user.click(screen.getByRole('button', { name: /export json/i }));

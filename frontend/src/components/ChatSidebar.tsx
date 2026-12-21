@@ -356,12 +356,12 @@ export function ChatSidebar() {
         {visibleChats.length === 0 ? (
           <div className="flex h-48 flex-col items-center justify-center px-6 text-center">
             <p className="text-balance font-serif text-[18px] italic text-secondary">
-              Quiet on this shelf
+              No chats found
             </p>
             <p className="mt-1 text-[12.5px] text-muted">
               {chatSearchQuery
-                ? `No conversations match “${chatSearchQuery}”.`
-                : 'No conversations match this filter.'}
+                ? `Nothing matches “${chatSearchQuery}”.`
+                : 'Nothing here yet.'}
             </p>
             {(chatSearchQuery || chatFilter !== 'all') && (
               <button
