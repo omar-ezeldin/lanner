@@ -205,7 +205,7 @@ function BubbleTail({ fromMe }: { fromMe: boolean }) {
       height="16"
       viewBox="0 0 16 16"
       className={cn(
-        'pointer-events-none absolute -bottom-px h-4 w-4 select-none',
+        'bubble-tail pointer-events-none absolute -bottom-px h-4 w-4 select-none',
         fromMe ? '-right-[7px]' : '-left-[7px] -scale-x-100',
       )}
     >
@@ -1305,8 +1305,7 @@ export const MessageBubble = memo(function MessageBubble({
             message.fromMe
               ? 'border-bubble-out-border bg-bubble-out'
               : 'border-hairline bg-bubble-in shadow-[inset_0_1px_0_var(--color-bubble-in-specular)]',
-            highlighted &&
-              'ring-2 ring-accent-bright ring-offset-1 ring-offset-canvas',
+            highlighted && 'bubble-lit',
           )}
         >
           {/* Subtle crafted SVG corner tail on single / last bubble in cluster */}

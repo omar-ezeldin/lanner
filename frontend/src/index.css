@@ -37,6 +37,8 @@
   --color-bubble-out-meta: #89c7ad;
   --color-bubble-in: #252521;
   --color-bubble-in-specular: rgba(255, 255, 255, 0.045);
+  --color-bubble-out-lit: #1d5a45;
+  --color-bubble-in-lit: #24483a;
   --color-warning: #fbbf24;
   --color-danger: #f87171;
   --color-glass: #1d1d1a;
@@ -83,6 +85,8 @@
   --color-bubble-out-meta: #21543f;
   --color-bubble-in: #ffffff;
   --color-bubble-in-specular: rgba(255, 255, 255, 0.85);
+  --color-bubble-out-lit: #a5d6be;
+  --color-bubble-in-lit: #c3e6d5;
   --color-warning: #92400e;
   --color-danger: #b91c1c;
   --color-glass: rgb(249, 248, 245);
@@ -286,6 +290,18 @@
     animation: message-arrive calc(240ms * var(--slow, 1))
       cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
+}
+
+/* The message you were taken to. Bubble and tail share these colours. */
+.bubble-lit {
+  --color-bubble-out: var(--color-bubble-out-lit);
+  --color-bubble-in: var(--color-bubble-in-lit);
+}
+
+.bubble-tail path {
+  transition:
+    fill 150ms cubic-bezier(0.4, 0, 0.2, 1),
+    stroke 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* A press gives way at once. Unlayered, so it wins over `transition-colors`. */

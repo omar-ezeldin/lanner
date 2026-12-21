@@ -119,7 +119,7 @@ export function MediaLightbox() {
           exit={{ opacity: 0, transition: leave }}
           transition={gentle}
           onClick={close}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-between overscroll-contain bg-[#0B0B0A]/90 p-5 sm:p-6"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-between overscroll-contain bg-[#0B0B0A]/[0.97] p-5 sm:p-6"
         >
           {/* Top toolbar — stays dark-consistent in both Obsidian & Alabaster */}
           <div

@@ -421,6 +421,8 @@ const ChatRow = memo(function ChatRow({
 }: ChatRowProps) {
   const draft =
     useLannerStore((s) => s.composer.draftByChat[chat.id]) ?? chat.draftText;
+  // In the open chat the text is in plain sight, and it may be an edit
+  const draftShown = !isActive && Boolean(draft?.trim());
   const typing = useLannerStore((s) => s.typingByChat[chat.id] ?? null);
   const selectChat = useLannerStore((s) => s.selectChat);
   const togglePin = useLannerStore((s) => s.togglePin);
@@ -440,9 +442,9 @@ const ChatRow = memo(function ChatRow({
   const combinedPreview = hasGroupSender
     ? `${lastMsg!.senderName}: ${previewText}`
     : previewText;
-  const previewBidi = getBidiProps(draft?.trim() ? draft : previewText);
+  const previewBidi = getBidiProps(draftShown ? draft! : previewText);
   const timeLabel = formatSidebarTime(chat.lastActivityAt);
-  const rowTooltip = draft?.trim() ? `Draft: ${draft}` : combinedPreview;
+  const rowTooltip = draftShown ? `Draft: ${draft}` : combinedPreview;
 
   return (
     <div
@@ -522,7 +524,7 @@ const ChatRow = memo(function ChatRow({
                         ? `${typing.participantName} is typing…`
                         : 'typing…'}
                   </span>
-                ) : draft?.trim() ? (
+                ) : draftShown ? (
                   <span className="flex min-w-0 flex-1 items-baseline gap-1">
                     <span className="shrink-0 font-semibold text-warning">
                       Draft:
@@ -537,7 +539,7 @@ const ChatRow = memo(function ChatRow({
                           : 'leading-[1.4]',
                       )}
                     >
-                      {renderPreviewTextWithLtrTimes(draft)}
+                      {renderPreviewTextWithLtrTimes(draft!)}
                     </span>
                   </span>
                 ) : lastMsg ? (
