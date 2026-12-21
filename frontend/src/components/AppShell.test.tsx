@@ -266,10 +266,18 @@ describe('AppShell', () => {
     ).toBeInTheDocument();
 
     // Enter reply mode on a visible message
-    const replyButtons = screen.getAllByRole('button', {
-      name: /reply to message/i,
-    });
-    await user.click(replyButtons[replyButtons.length - 1]!);
+    const timeline = screen.getByRole('log', { name: /message history/i });
+    const bubbles = within(timeline).getAllByRole('article');
+    // The actions exist only for the message being hovered or focused
+    expect(
+      screen.queryByRole('button', { name: /reply to message/i }),
+    ).not.toBeInTheDocument();
+    await user.hover(bubbles[bubbles.length - 1]!);
+    // fireEvent, because user.click moves the pointer without a relatedTarget
+    // and React reads that as leaving the message
+    fireEvent.click(
+      await screen.findByRole('button', { name: /reply to message/i }),
+    );
     expect(screen.getByText(/replying to/i)).toBeInTheDocument();
 
     // First Escape clears reply mode while keeping right drawer open

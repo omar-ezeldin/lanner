@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockEngine } from '@/transport/mockEngine';
 import type { Transport } from '@/transport';
-import { initStore, resetStore, useLannerStore } from './useLannerStore';
+import {
+  DRAFT_SAVE_DELAY_MS,
+  initStore,
+  resetStore,
+  useLannerStore,
+} from './useLannerStore';
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -455,9 +460,13 @@ describe('useLannerStore', () => {
   it('persists drafts via saveDraft, preserves/restores unsent draft across edit cancel, and handles updater check edge cases', async () => {
     await useLannerStore.getState().selectChat('chat-ziad');
 
-    // setDraft syncs draftText on ChatSummary via transport.saveDraft
+    // setDraft syncs draftText on ChatSummary once typing pauses, not per letter
+    const chatsBeforeTyping = useLannerStore.getState().chats;
+    useLannerStore.getState().setDraft('chat-ziad', 'My unsent');
     useLannerStore.getState().setDraft('chat-ziad', 'My unsent message');
     await wait(10);
+    expect(useLannerStore.getState().chats).toBe(chatsBeforeTyping);
+    await wait(DRAFT_SAVE_DELAY_MS + 50);
     expect(
       useLannerStore.getState().chats.find((c) => c.id === 'chat-ziad')?.draftText,
     ).toBe('My unsent message');

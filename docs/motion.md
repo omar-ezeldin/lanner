@@ -16,7 +16,8 @@ Lanner uses **`motion/react`** with calm, physical springs tuned for daily deskt
 2. **GPU-composited properties only:** Animate exclusively `transform` (`x`, `y`, `scale`, `rotate`), `opacity`, and (sparingly) `clip-path`.
    - **Never** animate `width`, `height`, `top`, `left`, `margin`, `padding`, or live `filter: blur()` during continuous scroll or list transitions.
    - Use `layout` / `layoutId` carefully on small chrome elements (pills, dots, thumbnails), never across hundreds of virtualized rows.
-3. **Centralized spring tokens:** Every spring config lives in `frontend/src/motion/springs.ts`. Do **not** hardcode inline `{ stiffness, damping, mass }` objects in feature components.
+3. **CSS keyframes for message rows:** Anything repeated per message (toolbar, arrival) uses the keyframes in `frontend/src/index.css`, not `motion` components: they cost nothing until they run and play on the compositor. Durations are multiplied by `--slow`, which the Motion Inspector sets to 4.
+4. **Centralized spring tokens:** Every spring config lives in `frontend/src/motion/springs.ts`. Do **not** hardcode inline `{ stiffness, damping, mass }` objects in feature components.
 
 ---
 
@@ -63,8 +64,9 @@ Every `layoutId` in the codebase **must** be registered in this table. Update th
 
 ## 4. Signature Interactions
 
-- **Send-flight:** Pressing Enter/Send pops the outgoing bubble into the bottom of the timeline from a subtle offset toward the composer (`y: +14 → 0`, `scale: 0.96 → 1`, `opacity: 0 → 1`) using `SPRING_FLUID`, while the composer Send icon morphs smoothly back to the Mic button.
-- **Reaction bar stagger:** Hovering/right-clicking a message reveals the quick emoji pill bar with a crisp per-item stagger (`~18–25ms` delay, `scale: 0.7 → 1`, `opacity: 0 → 1`) powered by `SPRING_SNAPPY`.
+- **Send-flight:** The list is scrolled to its end in the layout phase, before the first paint, then the whole list glides from its old place to the new one (`transform` on the list's content, 260 ms) while the new bubble fades and grows in from its own corner (`message-arrive`). Only a message that arrives now moves: opening or switching chats is complete and still.
+- **Message toolbar:** Mounted only for the message being hovered (after 60 ms) or focused, never for every row. It slides in 6 px from the bubble's side and the quick reactions follow with an 18 ms stagger (`toolbar-in`, `toolbar-emoji-in`). It leaves at once.
+- **Right-click menu:** Opens and closes at once, like the system's own.
 - **Command palette reveal (`Cmd/Ctrl+K`):** Backdrop fades in smoothly (`opacity: 0 → 1`) while the palette card drops from `y: -8`, `scale: 0.97` with `SPRING_FLUID` and exits cleanly without sluggish overhang.
 - **Slide-out right drawer:** Translates horizontally via `transform: translateX(...)` with `SPRING_FLUID` and subtle hairline border separation — never animating panel width on every frame during heavy message lists.
 - **Update Pill:** When a verified update is available, a restrained floating Jade/Amber pill enters from the top or bottom rail with `SPRING_GENTLE` and opens the changelog modal on click.

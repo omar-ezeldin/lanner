@@ -199,3 +199,58 @@
   unicode-bidi: plaintext;
   text-align: start;
 }
+
+/*
+ * Message motion. Plain CSS animations of transform and opacity, so they run on
+ * the compositor and stay smooth while the main thread lays out the list.
+ * `--slow` is set to 4 by the 0.25x Motion Inspector.
+ */
+@keyframes toolbar-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from-x, 0));
+  }
+}
+
+@keyframes toolbar-emoji-in {
+  from {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+}
+
+@keyframes message-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.toolbar-in,
+.message-arrive {
+  animation: fade-in calc(120ms * var(--slow, 1)) ease-out backwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toolbar-in {
+    animation: toolbar-in calc(140ms * var(--slow, 1))
+      cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .toolbar-emoji {
+    animation: toolbar-emoji-in calc(160ms * var(--slow, 1))
+      cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 18ms * var(--slow, 1))
+      backwards;
+  }
+
+  .message-arrive {
+    animation: message-arrive calc(240ms * var(--slow, 1))
+      cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+}

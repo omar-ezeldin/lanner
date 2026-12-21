@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useMemo, useRef } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
@@ -131,17 +131,11 @@ export function ChatSidebar() {
   const activeChatId = useLannerStore((s) => s.activeChatId);
   const chatFilter = useLannerStore((s) => s.chatFilter);
   const chatSearchQuery = useLannerStore((s) => s.chatSearchQuery);
-  const typingByChat = useLannerStore((s) => s.typingByChat);
-  const draftByChat = useLannerStore((s) => s.composer.draftByChat);
   const slowMo = useLannerStore((s) => s.slowMo);
 
-  const selectChat = useLannerStore((s) => s.selectChat);
   const setChatFilter = useLannerStore((s) => s.setChatFilter);
   const setChatSearchQuery = useLannerStore((s) => s.setChatSearchQuery);
   const setCommandPaletteOpen = useLannerStore((s) => s.setCommandPaletteOpen);
-  const togglePin = useLannerStore((s) => s.togglePin);
-  const toggleMute = useLannerStore((s) => s.toggleMute);
-  const toggleArchive = useLannerStore((s) => s.toggleArchive);
 
   const listRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -401,12 +395,6 @@ export function ChatSidebar() {
                   top={virtualRow.start}
                   height={virtualRow.size}
                   isActive={chat.id === activeChatId}
-                  draft={draftByChat[chat.id] ?? chat.draftText}
-                  typing={typingByChat[chat.id] ?? null}
-                  onSelect={() => void selectChat(chat.id)}
-                  onPin={() => void togglePin(chat.id)}
-                  onMute={() => void toggleMute(chat.id)}
-                  onArchive={() => void toggleArchive(chat.id)}
                 />
               );
             })}
@@ -422,26 +410,23 @@ interface ChatRowProps {
   top: number;
   height: number;
   isActive: boolean;
-  draft?: string;
-  typing: { participantName?: string; state: 'typing' | 'recording' } | null;
-  onSelect: () => void;
-  onPin: () => void;
-  onMute: () => void;
-  onArchive: () => void;
 }
 
-function ChatRow({
+// Each row reads its own draft and typing state, so typing re-renders one row
+const ChatRow = memo(function ChatRow({
   chat,
   top,
   height,
   isActive,
-  draft,
-  typing,
-  onSelect,
-  onPin,
-  onMute,
-  onArchive,
 }: ChatRowProps) {
+  const draft =
+    useLannerStore((s) => s.composer.draftByChat[chat.id]) ?? chat.draftText;
+  const typing = useLannerStore((s) => s.typingByChat[chat.id] ?? null);
+  const selectChat = useLannerStore((s) => s.selectChat);
+  const togglePin = useLannerStore((s) => s.togglePin);
+  const toggleMute = useLannerStore((s) => s.toggleMute);
+  const toggleArchive = useLannerStore((s) => s.toggleArchive);
+
   const titleBidi = getBidiProps(chat.title);
   const lastMsg = chat.lastMessage;
   const previewText = lastMsg ? getMessagePreviewText(lastMsg) : '';
@@ -471,7 +456,7 @@ function ChatRow({
       <div className="group relative flex h-full w-full items-center py-0.5">
         <button
           type="button"
-          onClick={onSelect}
+          onClick={() => void selectChat(chat.id)}
           aria-current={isActive ? 'true' : undefined}
           className={cn(
             'relative z-10 flex h-full w-full min-w-0 items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-start transition-colors',
@@ -632,7 +617,7 @@ function ChatRow({
         >
           <button
             type="button"
-            onClick={onPin}
+            onClick={() => void togglePin(chat.id)}
             aria-label={chat.isPinned ? `Unpin ${chat.title}` : `Pin ${chat.title}`}
             title={chat.isPinned ? 'Unpin chat' : 'Pin chat'}
             className="flex h-6 w-6 items-center justify-center rounded-md text-secondary transition-colors hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
@@ -645,7 +630,7 @@ function ChatRow({
           </button>
           <button
             type="button"
-            onClick={onMute}
+            onClick={() => void toggleMute(chat.id)}
             aria-label={chat.isMuted ? `Unmute ${chat.title}` : `Mute ${chat.title}`}
             title={chat.isMuted ? 'Unmute chat' : 'Mute chat'}
             className="flex h-6 w-6 items-center justify-center rounded-md text-secondary transition-colors hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
@@ -658,7 +643,7 @@ function ChatRow({
           </button>
           <button
             type="button"
-            onClick={onArchive}
+            onClick={() => void toggleArchive(chat.id)}
             aria-label={
               chat.isArchived
                 ? `Unarchive ${chat.title}`
@@ -677,4 +662,4 @@ function ChatRow({
       </div>
     </div>
   );
-}
+});

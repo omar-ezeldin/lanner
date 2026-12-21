@@ -204,6 +204,65 @@ let chatLoadSeq = 0;
 const draftsByAccount = new Map<AccountId, Record<string, string>>();
 const savedDraftBeforeEdit = new Map<string, string | undefined>();
 
+/**
+ * Drafts are saved once typing pauses, not on every letter. Each save comes
+ * back as a `chat.updated` event that replaces the chat in the store, so saving
+ * per keystroke re-rendered the shell and the message list per keystroke.
+ */
+export const DRAFT_SAVE_DELAY_MS = 400;
+
+interface PendingDraftSave {
+  accountId: AccountId;
+  chatId: ChatId;
+  text: string;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+let pendingDraftSave: PendingDraftSave | null = null;
+
+function takePendingDraftSave(): PendingDraftSave | null {
+  const pending = pendingDraftSave;
+  if (pending) {
+    clearTimeout(pending.timer);
+    pendingDraftSave = null;
+  }
+  return pending;
+}
+
+function flushDraftSave(): void {
+  const pending = takePendingDraftSave();
+  if (!pending || !activeTransport) return;
+  const { accountId, chatId, text } = pending;
+  void activeTransport.saveDraft({ accountId, chatId, text }).catch(() => {});
+}
+
+function scheduleDraftSave(
+  accountId: AccountId,
+  chatId: ChatId,
+  text: string,
+): void {
+  if (
+    pendingDraftSave &&
+    (pendingDraftSave.accountId !== accountId ||
+      pendingDraftSave.chatId !== chatId)
+  ) {
+    flushDraftSave();
+  } else {
+    takePendingDraftSave();
+  }
+  pendingDraftSave = {
+    accountId,
+    chatId,
+    text,
+    timer: setTimeout(flushDraftSave, DRAFT_SAVE_DELAY_MS),
+  };
+}
+
+// Closing the window must not lose the last few letters
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushDraftSave);
+}
+
 function editDraftKey(accountId: AccountId, chatId: ChatId): string {
   return `${accountId}:${chatId}`;
 }
@@ -712,6 +771,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
     },
 
     switchAccount: async (accountId: AccountId) => {
+      flushDraftSave();
       const reqAccountSeq = ++accountSwitchSeq;
       filterSeq += 1;
       chatLoadSeq += 1;
@@ -791,6 +851,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
     },
 
     selectChat: async (chatId: ChatId) => {
+      flushDraftSave();
       const { activeAccountId, composer } = get();
       if (!activeAccountId) return;
 
@@ -924,16 +985,30 @@ export const useLannerStore = create<LannerState>((set, get) => {
         options?.replyToMessageId ??
         (composer.mode === 'reply' ? composer.targetMessage?.id : undefined);
 
-      const sent = await transport.sendMessage({
-        accountId: activeAccountId,
-        chatId: activeChatId,
-        body,
-        kind: options?.kind,
-        media: options?.media,
-        voiceNote: options?.voiceNote,
-        poll: options?.poll,
-        replyToMessageId,
-      });
+      // A save still waiting would put the sent text back as a draft
+      const heldDraft = takePendingDraftSave();
+      let sent: MessageRecord;
+      try {
+        sent = await transport.sendMessage({
+          accountId: activeAccountId,
+          chatId: activeChatId,
+          body,
+          kind: options?.kind,
+          media: options?.media,
+          voiceNote: options?.voiceNote,
+          poll: options?.poll,
+          replyToMessageId,
+        });
+      } catch (error) {
+        if (heldDraft && !pendingDraftSave) {
+          scheduleDraftSave(
+            heldDraft.accountId,
+            heldDraft.chatId,
+            heldDraft.text,
+          );
+        }
+        throw error;
+      }
 
       if (get().activeAccountId === activeAccountId) {
         set((prev) => {
@@ -1142,9 +1217,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       });
 
       if (activeAccountId && !isEditingThisChat && activeTransport) {
-        void activeTransport
-          .saveDraft({ accountId: activeAccountId, chatId, text })
-          .catch(() => {});
+        scheduleDraftSave(activeAccountId, chatId, text);
       }
     },
 
@@ -1350,6 +1423,7 @@ export function resetStore(): void {
   accountSwitchSeq = 0;
   filterSeq = 0;
   chatLoadSeq = 0;
+  takePendingDraftSave();
   if (activeUnsubscribe) {
     activeUnsubscribe();
     activeUnsubscribe = null;

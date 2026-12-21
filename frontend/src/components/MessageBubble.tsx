@@ -14,6 +14,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Fragment,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -30,6 +31,7 @@ import {
   formatMessageTime,
 } from '@/lib/format';
 import {
+  SLOW_MO_FACTOR,
   SPRING_BOUNCE,
   SPRING_FLUID,
   SPRING_SNAPPY,
@@ -40,6 +42,7 @@ import type { MessageRecord, Reaction } from '@/transport';
 
 export type ClusterPosition = 'single' | 'first' | 'middle' | 'last';
 
+const TOOLBAR_HOVER_DELAY_MS = 60;
 const QUICK_REACTIONS = ['👍', '❤️', '🔥'] as const;
 const INLINE_TOKEN_REGEX =
   /(`[^`]+`|https?:\/\/[^\s<>)"']+|\b\d+(?:\.\d+)?[×x](?![\p{L}\p{N}]))/gu;
@@ -673,6 +676,346 @@ function VoiceNoteCard({
   );
 }
 
+interface MessageToolbarProps {
+  message: MessageRecord;
+}
+
+/**
+ * Quick actions beside one message. Mounted only while that message is hovered
+ * or focused: building it for every row was the largest cost while scrolling.
+ * It enters with CSS animations, which run off the main thread.
+ */
+function MessageToolbar({ message }: MessageToolbarProps) {
+  const toggleReaction = useLannerStore((s) => s.toggleReaction);
+  const starMessage = useLannerStore((s) => s.starMessage);
+  const deleteMessage = useLannerStore((s) => s.deleteMessage);
+  const setComposerMode = useLannerStore((s) => s.setComposerMode);
+  const slowMo = useLannerStore((s) => s.slowMo);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  return (
+    <div
+      role="toolbar"
+      aria-label="Message actions"
+      style={
+        {
+          '--from-x': message.fromMe ? '6px' : '-6px',
+          '--slow': slowMo ? SLOW_MO_FACTOR : 1,
+        } as React.CSSProperties
+      }
+      className={cn(
+        'absolute bottom-full z-30 pb-1.5 @[620px]:inset-y-0 @[620px]:bottom-auto @[620px]:flex @[620px]:items-center @[620px]:pb-0',
+        message.fromMe
+          ? 'right-0 @[620px]:left-auto @[620px]:right-full @[620px]:pe-2'
+          : 'left-0 @[620px]:right-auto @[620px]:left-full @[620px]:ps-2',
+      )}
+    >
+      <div className="toolbar-in flex items-center gap-0.5 rounded-lg border border-hairline-strong bg-surface-elevated p-0.5">
+        {QUICK_REACTIONS.map((emoji, idx) => (
+          <button
+            key={emoji}
+            type="button"
+            style={{ '--i': idx } as React.CSSProperties}
+            onClick={() =>
+              void toggleReaction(message.chatId, message.id, emoji)
+            }
+            aria-label={`React with ${emoji}`}
+            className="toolbar-emoji flex h-7 w-7 items-center justify-center rounded-md text-[14px] transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+          >
+            {emoji}
+          </button>
+        ))}
+
+        <span
+          className="mx-0.5 h-3.5 w-px bg-hairline-strong"
+          aria-hidden="true"
+        />
+
+        <button
+          type="button"
+          onClick={() => setComposerMode('reply', message)}
+          aria-label="Reply to message"
+          title="Reply"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-secondary transition-colors hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+        >
+          <CornerUpLeft size={14} strokeWidth={1.65} aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            void starMessage(message.chatId, message.id, !message.isStarred)
+          }
+          aria-label={
+            message.isStarred ? 'Unstar message' : 'Star message'
+          }
+          title={message.isStarred ? 'Unstar' : 'Star'}
+          className={cn(
+            'flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
+            message.isStarred
+              ? 'text-ochre'
+              : 'text-secondary hover:text-primary',
+          )}
+        >
+          <Star
+            size={14}
+            strokeWidth={1.65}
+            fill={message.isStarred ? 'currentColor' : 'none'}
+            aria-hidden="true"
+          />
+        </button>
+
+        {message.fromMe && message.kind === 'text' && (
+          <button
+            type="button"
+            onClick={() => setComposerMode('edit', message)}
+            aria-label="Edit message"
+            title="Edit"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-secondary transition-colors hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+          >
+            <Pencil size={14} strokeWidth={1.65} aria-hidden="true" />
+          </button>
+        )}
+
+        {message.fromMe && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!confirmingDelete) {
+                setConfirmingDelete(true);
+              } else {
+                setConfirmingDelete(false);
+                void deleteMessage(message.chatId, message.id, 'everyone');
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && confirmingDelete) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.nativeEvent.stopImmediatePropagation();
+                setConfirmingDelete(false);
+              }
+            }}
+            aria-label={
+              confirmingDelete
+                ? 'Confirm delete message'
+                : 'Delete message'
+            }
+            title={confirmingDelete ? 'Click again to delete' : 'Delete'}
+            className={cn(
+              'flex h-7 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
+              confirmingDelete
+                ? 'bg-danger/15 px-2 text-[11px] font-semibold text-danger hover:bg-danger/25'
+                : 'w-7 text-secondary hover:bg-surface-hover hover:text-danger',
+            )}
+          >
+            {confirmingDelete ? (
+              <span>Delete?</span>
+            ) : (
+              <Trash2 size={14} strokeWidth={1.65} aria-hidden="true" />
+            )}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface MessageContextMenuProps {
+  message: MessageRecord;
+  x: number;
+  y: number;
+  onClose: () => void;
+}
+
+/** Right-click menu. Opens at once, like the system's own context menus. */
+function MessageContextMenu({
+  message,
+  x,
+  y,
+  onClose,
+}: MessageContextMenuProps) {
+  const toggleReaction = useLannerStore((s) => s.toggleReaction);
+  const starMessage = useLannerStore((s) => s.starMessage);
+  const deleteMessage = useLannerStore((s) => s.deleteMessage);
+  const setComposerMode = useLannerStore((s) => s.setComposerMode);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close on Escape or a press outside
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuRef.current?.contains(e.target as Node)) return;
+      onClose();
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [onClose]);
+
+  const copyText = () => {
+    const textToCopy = message.body || message.media?.caption || '';
+    if (textToCopy && typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(textToCopy).catch(() => {});
+    }
+    onClose();
+  };
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      role="menu"
+      aria-label="Message context menu"
+      style={{ left: x, top: y }}
+      className="fixed z-50 w-[204px] overflow-hidden rounded-xl border border-hairline-strong bg-surface-elevated p-1.5"
+    >
+      <div className="mb-1 flex items-center justify-around border-b border-hairline pb-1.5">
+        {QUICK_REACTIONS.map((emoji) => (
+          <button
+            key={emoji}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              void toggleReaction(message.chatId, message.id, emoji);
+              onClose();
+            }}
+            aria-label={`React with ${emoji}`}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[16px] transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+          >
+            {emoji}
+          </button>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          setComposerMode('reply', message);
+          onClose();
+        }}
+        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[12.5px] text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+      >
+        <CornerUpLeft
+          size={14}
+          strokeWidth={1.65}
+          aria-hidden="true"
+          className="text-secondary"
+        />
+        <span>Reply</span>
+      </button>
+
+      {message.fromMe && message.kind === 'text' && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setComposerMode('edit', message);
+            onClose();
+          }}
+          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[12.5px] text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+        >
+          <Pencil
+            size={14}
+            strokeWidth={1.65}
+            aria-hidden="true"
+            className="text-secondary"
+          />
+          <span>Edit</span>
+        </button>
+      )}
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          void starMessage(
+            message.chatId,
+            message.id,
+            !message.isStarred,
+          );
+          onClose();
+        }}
+        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[12.5px] text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+      >
+        <Star
+          size={14}
+          strokeWidth={1.65}
+          fill={message.isStarred ? 'currentColor' : 'none'}
+          aria-hidden="true"
+          className={
+            message.isStarred ? 'text-ochre' : 'text-secondary'
+          }
+        />
+        <span>{message.isStarred ? 'Unstar' : 'Star'}</span>
+      </button>
+
+      {Boolean(message.body || message.media?.caption) && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={copyText}
+          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[12.5px] text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+        >
+          <Copy
+            size={14}
+            strokeWidth={1.65}
+            aria-hidden="true"
+            className="text-secondary"
+          />
+          <span>Copy text</span>
+        </button>
+      )}
+
+      {message.fromMe && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            if (!confirmDelete) {
+              setConfirmDelete(true);
+            } else {
+              onClose();
+              void deleteMessage(
+                message.chatId,
+                message.id,
+                'everyone',
+              );
+            }
+          }}
+          className={cn(
+            'mt-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
+            confirmDelete
+              ? 'bg-danger/15 font-semibold text-danger'
+              : 'text-danger hover:bg-danger/10',
+          )}
+        >
+          <Trash2
+            size={14}
+            strokeWidth={1.65}
+            aria-hidden="true"
+          />
+          <span>
+            {confirmDelete ? 'Confirm delete' : 'Delete'}
+          </span>
+        </button>
+      )}
+    </div>,
+    document.body,
+  );
+}
+
 interface MessageBubbleProps {
   message: MessageRecord;
   isGroup: boolean;
@@ -689,7 +1032,7 @@ interface ContextMenuState {
   y: number;
 }
 
-export function MessageBubble({
+export const MessageBubble = memo(function MessageBubble({
   message,
   isGroup,
   clusterPosition,
@@ -701,13 +1044,27 @@ export function MessageBubble({
 }: MessageBubbleProps) {
   const theme = useLannerStore((s) => s.theme);
   const slowMo = useLannerStore((s) => s.slowMo);
-  const voicePlayback = useLannerStore((s) => s.voicePlayback);
+
+  // Plain values for THIS message: another note playing must not re-render it
+  const isVoiceActive = useLannerStore(
+    (s) => s.voicePlayback.activeMessageId === message.id,
+  );
+  const isVoicePlaying = useLannerStore(
+    (s) =>
+      s.voicePlayback.activeMessageId === message.id &&
+      s.voicePlayback.isPlaying,
+  );
+  const voiceProgress = useLannerStore((s) =>
+    s.voicePlayback.activeMessageId === message.id
+      ? s.voicePlayback.progress
+      : 0,
+  );
+  const displayedVoiceSpeed = useLannerStore((s) =>
+    s.voicePlayback.activeMessageId === message.id ? s.voicePlayback.speed : 1,
+  );
 
   const toggleReaction = useLannerStore((s) => s.toggleReaction);
-  const starMessage = useLannerStore((s) => s.starMessage);
-  const deleteMessage = useLannerStore((s) => s.deleteMessage);
   const votePoll = useLannerStore((s) => s.votePoll);
-  const setComposerMode = useLannerStore((s) => s.setComposerMode);
   const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
   const toggleVoicePlayback = useLannerStore((s) => s.toggleVoicePlayback);
   const playVoiceNote = useLannerStore((s) => s.playVoiceNote);
@@ -720,10 +1077,19 @@ export function MessageBubble({
   const bounce = scaleTransitionForSlowMo(SPRING_BOUNCE, slowMo);
 
   const [toolbarOpen, setToolbarOpen] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  const [menuConfirmDelete, setMenuConfirmDelete] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+
+  // A short wait, so messages passing under a resting pointer while the list
+  // scrolls never build a toolbar
+  const hoverTimerRef = useRef<number | null>(null);
+  const cancelHover = useCallback(() => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  }, []);
+  useEffect(() => cancelHover, [cancelHover]);
 
   const groupedReactions = useMemo(
     () => groupReactions(message.reactions),
@@ -735,34 +1101,6 @@ export function MessageBubble({
       message.voiceNote ? resampleWaveform(message.voiceNote.waveform, 34) : [],
     [message.voiceNote],
   );
-
-  // Close right-click context menu on Escape or outside pointerdown
-  useEffect(() => {
-    if (!contextMenu) return;
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        setContextMenu(null);
-        setMenuConfirmDelete(false);
-      }
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      if (menuRef.current && menuRef.current.contains(e.target as Node)) {
-        return;
-      }
-      setContextMenu(null);
-      setMenuConfirmDelete(false);
-    };
-
-    window.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('pointerdown', onPointerDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('pointerdown', onPointerDown);
-    };
-  }, [contextMenu]);
 
   // System messages
   if (message.kind === 'system') {
@@ -785,10 +1123,6 @@ export function MessageBubble({
 
   const bodyBidi = getBidiProps(message.body);
   const isArabicBody = bodyBidi.dir === 'rtl';
-  const isVoiceActive = voicePlayback.activeMessageId === message.id;
-  const isVoicePlaying = isVoiceActive && voicePlayback.isPlaying;
-  const voiceProgress = isVoiceActive ? voicePlayback.progress : 0;
-  const displayedVoiceSpeed = isVoiceActive ? voicePlayback.speed : 1;
 
   const showCaptionText =
     !message.deleted &&
@@ -870,17 +1204,9 @@ export function MessageBubble({
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
     const x = Math.max(8, Math.min(e.clientX, vw - menuWidth - 8));
     const y = Math.max(8, Math.min(e.clientY, vh - menuHeight - 8));
+    cancelHover();
     setToolbarOpen(false);
-    setMenuConfirmDelete(false);
     setContextMenu({ x, y });
-  };
-
-  const handleCopyText = () => {
-    const textToCopy = message.body || message.media?.caption || '';
-    if (textToCopy && typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(textToCopy).catch(() => {});
-    }
-    setContextMenu(null);
   };
 
   const metadataCluster = (
@@ -915,184 +1241,51 @@ export function MessageBubble({
   );
 
   return (
-    <motion.div
-      initial={animateEntrance ? { opacity: 0, y: 6, scale: 0.985 } : false}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={fluid}
-      onAnimationComplete={() => {
-        if (animateEntrance) {
+    <div
+      onAnimationEnd={(e) => {
+        if (animateEntrance && e.target === e.currentTarget) {
           onEntranceComplete?.(message.id);
         }
       }}
       data-message-id={message.id}
-      onMouseEnter={() => setToolbarOpen(true)}
+      style={
+        animateEntrance && slowMo
+          ? ({ '--slow': SLOW_MO_FACTOR } as React.CSSProperties)
+          : undefined
+      }
+      onMouseEnter={() => {
+        cancelHover();
+        hoverTimerRef.current = window.setTimeout(
+          () => setToolbarOpen(true),
+          TOOLBAR_HOVER_DELAY_MS,
+        );
+      }}
       onMouseLeave={() => {
+        cancelHover();
         setToolbarOpen(false);
-        setConfirmingDelete(false);
       }}
       onFocus={() => setToolbarOpen(true)}
       onBlur={(e: React.FocusEvent<HTMLDivElement>) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
           setToolbarOpen(false);
-          setConfirmingDelete(false);
         }
       }}
       className={cn(
         'group relative flex w-full flex-col',
         message.fromMe ? 'items-end' : 'items-start',
+        animateEntrance && 'message-arrive',
+        animateEntrance && (message.fromMe ? 'origin-bottom-right' : 'origin-bottom-left'),
       )}
     >
       {/* Message Bubble Wrapper (relative anchor for side-floating toolbar) */}
       <div className="relative flex max-w-[min(68ch,76%)] items-center">
-        {/* Side-Anchored Hover / Focus Toolbar (ZERO overlap with previous bubble or ChatHeader) */}
-        {!message.deleted && (
-          <motion.div
-            role="toolbar"
-            aria-label="Message actions"
-            initial="closed"
-            animate={toolbarOpen && !contextMenu ? 'open' : 'closed'}
-            variants={{
-              closed: {
-                opacity: 0,
-                x: message.fromMe ? 6 : -6,
-                scale: 0.95,
-              },
-              open: { opacity: 1, x: 0, scale: 1 },
-            }}
-            transition={snappy}
-            className={cn(
-              'absolute bottom-full z-30 mb-1.5 @[620px]:top-1/2 @[620px]:bottom-auto @[620px]:mb-0 @[620px]:-translate-y-1/2',
-              message.fromMe
-                ? 'right-0 @[620px]:left-auto @[620px]:right-full @[620px]:pe-2'
-                : 'left-0 @[620px]:right-auto @[620px]:left-full @[620px]:ps-2',
-              toolbarOpen && !contextMenu
-                ? 'pointer-events-auto'
-                : 'pointer-events-none focus-within:pointer-events-auto',
-            )}
-          >
-            <div className="flex items-center gap-0.5 rounded-lg border border-hairline-strong bg-surface-elevated p-0.5">
-              {QUICK_REACTIONS.map((emoji, idx) => (
-                <motion.button
-                  key={emoji}
-                  type="button"
-                  variants={{
-                    closed: { opacity: 0, scale: 0.75 },
-                    open: { opacity: 1, scale: 1 },
-                  }}
-                  whileTap={{ scale: 0.85 }}
-                  transition={scaleTransitionForSlowMo(
-                    { ...SPRING_SNAPPY, delay: toolbarOpen ? idx * 0.018 : 0 },
-                    slowMo,
-                  )}
-                  onClick={() =>
-                    void toggleReaction(message.chatId, message.id, emoji)
-                  }
-                  aria-label={`React with ${emoji}`}
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-[14px] transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
-                >
-                  {emoji}
-                </motion.button>
-              ))}
-
-              <span
-                className="mx-0.5 h-3.5 w-px bg-hairline-strong"
-                aria-hidden="true"
-              />
-
-              <button
-                type="button"
-                onClick={() => setComposerMode('reply', message)}
-                aria-label="Reply to message"
-                title="Reply"
-                className="flex h-7 w-7 items-center justify-center rounded-md text-secondary transition-colors hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
-              >
-                <CornerUpLeft size={14} strokeWidth={1.65} aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  void starMessage(message.chatId, message.id, !message.isStarred)
-                }
-                aria-label={
-                  message.isStarred ? 'Unstar message' : 'Star message'
-                }
-                title={message.isStarred ? 'Unstar' : 'Star'}
-                className={cn(
-                  'flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
-                  message.isStarred
-                    ? 'text-ochre'
-                    : 'text-secondary hover:text-primary',
-                )}
-              >
-                <Star
-                  size={14}
-                  strokeWidth={1.65}
-                  fill={message.isStarred ? 'currentColor' : 'none'}
-                  aria-hidden="true"
-                />
-              </button>
-
-              {message.fromMe && message.kind === 'text' && (
-                <button
-                  type="button"
-                  onClick={() => setComposerMode('edit', message)}
-                  aria-label="Edit message"
-                  title="Edit"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-secondary transition-colors hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
-                >
-                  <Pencil size={14} strokeWidth={1.65} aria-hidden="true" />
-                </button>
-              )}
-
-              {message.fromMe && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!confirmingDelete) {
-                      setConfirmingDelete(true);
-                    } else {
-                      setConfirmingDelete(false);
-                      void deleteMessage(message.chatId, message.id, 'everyone');
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape' && confirmingDelete) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      e.nativeEvent.stopImmediatePropagation();
-                      setConfirmingDelete(false);
-                    }
-                  }}
-                  aria-label={
-                    confirmingDelete
-                      ? 'Confirm delete message'
-                      : 'Delete message'
-                  }
-                  title={confirmingDelete ? 'Click again to delete' : 'Delete'}
-                  className={cn(
-                    'flex h-7 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
-                    confirmingDelete
-                      ? 'bg-danger/15 px-2 text-[11px] font-semibold text-danger hover:bg-danger/25'
-                      : 'w-7 text-secondary hover:bg-surface-hover hover:text-danger',
-                  )}
-                >
-                  {confirmingDelete ? (
-                    <span>Delete?</span>
-                  ) : (
-                    <Trash2 size={14} strokeWidth={1.65} aria-hidden="true" />
-                  )}
-                </button>
-              )}
-            </div>
-          </motion.div>
-        )}
-
         {/* Message Bubble Surface */}
         <article
+          tabIndex={message.deleted ? undefined : 0}
           onContextMenu={handleContextMenu}
           className={cn(
             'relative min-w-[92px] border transition-colors',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
             hasInsetMedia ? 'p-1.5' : 'px-3.5 py-2',
             bubbleRadius,
             message.fromMe
@@ -1430,6 +1623,11 @@ export function MessageBubble({
             </div>
           )}
         </article>
+
+        {/* After the bubble in the DOM, so Tab goes from the message to its actions */}
+        {toolbarOpen && !contextMenu && !message.deleted && (
+          <MessageToolbar message={message} />
+        )}
       </div>
 
       {/* Reactions Row (no layout prop inside virtualized rows — prevents scroll warping) */}
@@ -1473,159 +1671,14 @@ export function MessageBubble({
         </div>
       )}
 
-      {/* Right-click Context Menu (portal-mounted to escape virtualizer transform clipping) */}
-      {typeof document !== 'undefined' &&
-        createPortal(
-          <AnimatePresence>
-            {contextMenu && (
-              <motion.div
-                ref={menuRef}
-                role="menu"
-                aria-label="Message context menu"
-                initial={{ opacity: 0, scale: 0.96, y: -4 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, y: -4 }}
-                transition={snappy}
-                style={{ left: contextMenu.x, top: contextMenu.y }}
-                className="fixed z-50 w-[204px] overflow-hidden rounded-xl border border-hairline-strong bg-surface-elevated p-1.5"
-              >
-                <div className="mb-1 flex items-center justify-around border-b border-hairline pb-1.5">
-                  {QUICK_REACTIONS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        void toggleReaction(message.chatId, message.id, emoji);
-                        setContextMenu(null);
-                      }}
-                      aria-label={`React with ${emoji}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[16px] transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setComposerMode('reply', message);
-                    setContextMenu(null);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[12.5px] text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
-                >
-                  <CornerUpLeft
-                    size={14}
-                    strokeWidth={1.65}
-                    aria-hidden="true"
-                    className="text-secondary"
-                  />
-                  <span>Reply</span>
-                </button>
-
-                {message.fromMe && message.kind === 'text' && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setComposerMode('edit', message);
-                      setContextMenu(null);
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[12.5px] text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
-                  >
-                    <Pencil
-                      size={14}
-                      strokeWidth={1.65}
-                      aria-hidden="true"
-                      className="text-secondary"
-                    />
-                    <span>Edit</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    void starMessage(
-                      message.chatId,
-                      message.id,
-                      !message.isStarred,
-                    );
-                    setContextMenu(null);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[12.5px] text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
-                >
-                  <Star
-                    size={14}
-                    strokeWidth={1.65}
-                    fill={message.isStarred ? 'currentColor' : 'none'}
-                    aria-hidden="true"
-                    className={
-                      message.isStarred ? 'text-ochre' : 'text-secondary'
-                    }
-                  />
-                  <span>{message.isStarred ? 'Unstar' : 'Star'}</span>
-                </button>
-
-                {Boolean(message.body || message.media?.caption) && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleCopyText}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[12.5px] text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
-                  >
-                    <Copy
-                      size={14}
-                      strokeWidth={1.65}
-                      aria-hidden="true"
-                      className="text-secondary"
-                    />
-                    <span>Copy text</span>
-                  </button>
-                )}
-
-                {message.fromMe && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      if (!menuConfirmDelete) {
-                        setMenuConfirmDelete(true);
-                      } else {
-                        setContextMenu(null);
-                        setMenuConfirmDelete(false);
-                        void deleteMessage(
-                          message.chatId,
-                          message.id,
-                          'everyone',
-                        );
-                      }
-                    }}
-                    className={cn(
-                      'mt-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
-                      menuConfirmDelete
-                        ? 'bg-danger/15 font-semibold text-danger'
-                        : 'text-danger hover:bg-danger/10',
-                    )}
-                  >
-                    <Trash2
-                      size={14}
-                      strokeWidth={1.65}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {menuConfirmDelete ? 'Confirm delete' : 'Delete'}
-                    </span>
-                  </button>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>,
-          document.body,
-        )}
-    </motion.div>
+      {contextMenu && (
+        <MessageContextMenu
+          message={message}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={closeContextMenu}
+        />
+      )}
+    </div>
   );
-}
+});

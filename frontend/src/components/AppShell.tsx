@@ -1,6 +1,6 @@
 import { Gauge } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AccountRail } from '@/components/AccountRail';
 import { BackupModal } from '@/components/BackupModal';
 import { ChatHeader } from '@/components/ChatHeader';
@@ -28,10 +28,26 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 export function AppShell() {
   const initialized = useLannerStore((s) => s.initialized);
-  const chats = useLannerStore((s) => s.chats);
-  const activeChatId = useLannerStore((s) => s.activeChatId);
-  const messagesByChat = useLannerStore((s) => s.messagesByChat);
-  const chatDetailsById = useLannerStore((s) => s.chatDetailsById);
+  // Subscribe to the open chat only: this component is the message list's parent,
+  // so an update in any other chat must not re-render it.
+  const activeChat = useLannerStore((s) =>
+    s.activeChatId
+      ? (s.chats.find((c) => c.id === s.activeChatId) ??
+        s.chatDetailsById[s.activeChatId] ??
+        null)
+      : null,
+  );
+  const activeDetails = useLannerStore((s) =>
+    s.activeChatId ? s.chatDetailsById[s.activeChatId] : undefined,
+  );
+  const messagesLoading = useLannerStore((s) =>
+    s.activeChatId ? s.messagesByChat[s.activeChatId] === undefined : false,
+  );
+  const activeMessages = useLannerStore((s) =>
+    s.activeChatId
+      ? (s.messagesByChat[s.activeChatId] ?? EMPTY_MESSAGES)
+      : EMPTY_MESSAGES,
+  );
   const rightDrawer = useLannerStore((s) => s.rightDrawer);
   const theme = useLannerStore((s) => s.theme);
   const slowMo = useLannerStore((s) => s.slowMo);
@@ -49,24 +65,9 @@ export function AppShell() {
 
   const [jumpTarget, setJumpTarget] = useState<{
     messageId: string;
-    seq: number;
   } | null>(null);
   const [headerHeight, setHeaderHeight] = useState(88);
   const [dockHeight, setDockHeight] = useState(76);
-
-  const activeChat = useMemo(() => {
-    if (!activeChatId) return null;
-    return (
-      chats.find((c) => c.id === activeChatId) ??
-      chatDetailsById[activeChatId] ??
-      null
-    );
-  }, [activeChatId, chatDetailsById, chats]);
-
-  const activeDetails = activeChatId ? chatDetailsById[activeChatId] : undefined;
-  const activeMessages = activeChatId
-    ? (messagesByChat[activeChatId] ?? EMPTY_MESSAGES)
-    : EMPTY_MESSAGES;
 
   // Sync <meta name="theme-color"> when switching Obsidian ↔ Alabaster
   useEffect(() => {
@@ -200,8 +201,10 @@ export function AppShell() {
   ]);
 
   const handleJumpToMessage = useCallback((messageId: string) => {
-    setJumpTarget((prev) => ({ messageId, seq: (prev?.seq ?? 0) + 1 }));
+    setJumpTarget({ messageId });
   }, []);
+
+  const handleJumpHandled = useCallback(() => setJumpTarget(null), []);
 
   const handlePaletteJump = useCallback(
     (chatId: string, messageId: string) => {
@@ -252,10 +255,12 @@ export function AppShell() {
               onHeightChange={handleHeaderHeightChange}
             />
             <MessageTimeline
-              chatId={activeChat.id}
+              key={activeChat.id}
               isGroup={activeChat.isGroup}
               messages={activeMessages}
+              loading={messagesLoading}
               jumpTarget={jumpTarget}
+              onJumpHandled={handleJumpHandled}
               topInset={headerHeight + 4}
               bottomInset={dockHeight + 10}
             />
