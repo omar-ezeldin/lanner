@@ -1,3 +1,12 @@
+/* Fonts ship with the app: no request to Google, and they work offline */
+@import "@fontsource/plus-jakarta-sans/400.css";
+@import "@fontsource/plus-jakarta-sans/500.css";
+@import "@fontsource/plus-jakarta-sans/600.css";
+@import "@fontsource/ibm-plex-sans-arabic/400.css";
+@import "@fontsource/ibm-plex-sans-arabic/500.css";
+@import "@fontsource/ibm-plex-sans-arabic/600.css";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
 @import "tailwindcss";
 
 :root,
@@ -30,7 +39,7 @@
   --color-bubble-in-specular: rgba(255, 255, 255, 0.045);
   --color-warning: #fbbf24;
   --color-danger: #f87171;
-  --color-glass: rgba(20, 20, 18, 0.92);
+  --color-glass: rgb(20, 20, 18);
   --color-glass-border: rgba(255, 255, 255, 0.09);
   --color-glass-specular: rgba(255, 255, 255, 0.06);
   --color-canvas-ambient: radial-gradient(
@@ -76,7 +85,7 @@
   --color-bubble-in-specular: rgba(255, 255, 255, 0.85);
   --color-warning: #92400e;
   --color-danger: #b91c1c;
-  --color-glass: rgba(249, 248, 245, 0.93);
+  --color-glass: rgb(249, 248, 245);
   --color-glass-border: rgba(26, 25, 23, 0.09);
   --color-glass-specular: rgba(255, 255, 255, 0.72);
   --color-canvas-ambient: radial-gradient(
@@ -136,7 +145,9 @@
   body {
     font-family: var(--font-sans);
     letter-spacing: 0;
-    word-spacing: normal;
+    /* This font's space is only 0.17 of the text size (about 0.25 is usual), so
+       words ran together at small sizes. The Arabic and mono fonts are fine. */
+    word-spacing: 0.07rem;
     background-color: var(--color-canvas);
     color: var(--color-text-primary);
     caret-color: var(--color-accent-text);
@@ -148,6 +159,23 @@
   [lang="ar"] {
     font-family: var(--font-arabic);
     letter-spacing: 0;
+    word-spacing: normal;
+  }
+
+  /* Browsers reset this on controls */
+  button,
+  input,
+  textarea,
+  select {
+    word-spacing: inherit;
+  }
+
+  code,
+  kbd,
+  pre,
+  .font-mono,
+  .font-serif {
+    word-spacing: normal;
   }
 
   ::selection {

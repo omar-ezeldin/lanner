@@ -111,6 +111,8 @@ Keep dots small (`6px–8px`) and bordered by the rail surface color when overla
 
 - Load **Plus Jakarta Sans** (400, 500, 600, 700) for Latin UI & copy.
 - Load **IBM Plex Sans Arabic** (400, 500, 600, 700) for Arabic copy and mixed bidi harmony (visually balanced x-height and stroke weight alongside Plus Jakarta Sans).
+- Fonts ship with the app through `@fontsource/*`; nothing is loaded from Google.
+- Plus Jakarta Sans has a very narrow space (0.17 em), so `body` adds `word-spacing: 0.07rem`. Arabic, mono and serif text reset it.
 - Load **Instrument Serif** (regular & italic) sparingly for editorial timeline date separators and quiet empty-state moments.
 - Apply `font-variant-numeric: tabular-nums` to:
   - Message timestamps & day separators

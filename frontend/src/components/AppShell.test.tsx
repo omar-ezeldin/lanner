@@ -412,6 +412,32 @@ describe('AppShell', () => {
     });
   });
 
+  it('steps back through your own messages with Up, and forward and out with Down', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    const input = await screen.findByRole('textbox', { name: /write a message/i });
+    const own = useLannerStore
+      .getState()
+      .messagesByChat[useLannerStore.getState().activeChatId!]!.filter(
+        (m) => m.fromMe && m.kind === 'text' && !m.deleted && m.body,
+      );
+    const target = () => useLannerStore.getState().composer.targetMessage?.id;
+
+    await user.click(input);
+    await user.keyboard('{ArrowUp}');
+    expect(target()).toBe(own.at(-1)!.id);
+    await user.keyboard('{ArrowUp}');
+    expect(target()).toBe(own.at(-2)!.id);
+    await user.keyboard('{ArrowDown}');
+    expect(target()).toBe(own.at(-1)!.id);
+
+    // A changed text is not thrown away
+    await user.keyboard('!{ArrowUp}');
+    expect(target()).toBe(own.at(-1)!.id);
+    await user.keyboard('{Backspace}{ArrowDown}');
+    expect(useLannerStore.getState().composer.mode).toBe('idle');
+  });
+
   it('renders voice-note seek slider and cycles playback speed cleanly', async () => {
     const user = userEvent.setup();
     renderShell();

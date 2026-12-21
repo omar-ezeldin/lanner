@@ -121,7 +121,8 @@ interface MessageTimelineProps {
   messages: MessageRecord[];
   /** True until this chat's messages have been read for the first time */
   loading?: boolean;
-  jumpTarget?: { messageId: string } | null;
+  /** `still`: started by a key, so the list doesn't glide there. */
+  jumpTarget?: { messageId: string; still?: boolean } | null;
   onJumpHandled?: () => void;
   topInset?: number;
   bottomInset?: number;
@@ -481,22 +482,37 @@ export const MessageTimeline = memo(function MessageTimeline({
   }, [rows.length]);
 
   const jumpToMessage = useCallback(
-    (messageId: string) => {
+    (messageId: string, still = false) => {
       const idx = rowsRef.current.findIndex(
         (r) => r.type === 'message' && r.message.id === messageId,
       );
       if (idx === -1) return;
-      stickToBottomRef.current = false;
-      virtualizer.scrollToIndex(idx, { align: 'center', behavior: 'smooth' });
       setHighlightedId(messageId);
+      if (still) {
+        const list = scrollRef.current?.getBoundingClientRect();
+        const bubble = scrollRef.current
+          ?.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`)
+          ?.getBoundingClientRect();
+        const inView =
+          list &&
+          bubble &&
+          bubble.top >= list.top + topInset &&
+          bubble.bottom <= list.bottom - bottomInset;
+        if (inView) return;
+      }
+      stickToBottomRef.current = false;
+      virtualizer.scrollToIndex(idx, {
+        align: 'center',
+        behavior: still ? 'auto' : 'smooth',
+      });
     },
-    [virtualizer],
+    [bottomInset, topInset, virtualizer],
   );
 
   // Used once: kept, it would jump again the next time this chat is opened
   useEffect(() => {
     if (!jumpTarget?.messageId || loading) return;
-    jumpToMessage(jumpTarget.messageId);
+    jumpToMessage(jumpTarget.messageId, jumpTarget.still);
     onJumpHandled?.();
   }, [jumpTarget, jumpToMessage, loading, onJumpHandled]);
 
@@ -575,7 +591,7 @@ export const MessageTimeline = memo(function MessageTimeline({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4, transition: leave }}
               transition={snappy}
-              className="rounded-full border border-glass-border bg-glass px-3 py-1 font-serif text-[12.5px] italic leading-none tracking-[0.01em] text-secondary shadow-[inset_0_1px_0_var(--color-glass-specular)] backdrop-blur-xl tabular-nums"
+              className="rounded-full border border-glass-border bg-glass px-3 py-1 font-serif text-[12.5px] italic leading-none tracking-[0.01em] text-secondary shadow-[inset_0_1px_0_var(--color-glass-specular)] tabular-nums"
             >
               {stickyDateLabel}
             </motion.span>
@@ -684,7 +700,7 @@ export const MessageTimeline = memo(function MessageTimeline({
             onClick={() => scrollToLatest('smooth')}
             aria-label="Jump to latest messages"
             style={{ bottom: `${bottomInset + 8}px` }}
-            className="absolute right-6 z-30 inline-flex items-center gap-1.5 rounded-full border border-glass-border bg-glass px-3 py-1.5 text-[12.5px] font-semibold leading-none text-primary shadow-[inset_0_1px_0_var(--color-glass-specular)] backdrop-blur-xl transition-colors hover:border-hairline-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+            className="absolute right-6 z-30 inline-flex items-center gap-1.5 rounded-full border border-glass-border bg-glass px-3 py-1.5 text-[12.5px] font-semibold leading-none text-primary shadow-[inset_0_1px_0_var(--color-glass-specular)] transition-colors hover:border-hairline-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
           >
             <ArrowDown size={14} strokeWidth={1.65} aria-hidden="true" />
             <span className="leading-none">Latest</span>

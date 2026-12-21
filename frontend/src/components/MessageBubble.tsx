@@ -201,27 +201,23 @@ function BubbleTail({ fromMe }: { fromMe: boolean }) {
   return (
     <svg
       aria-hidden="true"
-      width="12"
-      height="14"
-      viewBox="0 0 12 14"
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
       className={cn(
-        'pointer-events-none absolute -bottom-[1px] h-[14px] w-[12px] select-none',
-        fromMe ? '-right-[7px]' : '-left-[7px] -scale-x-100',
+        'pointer-events-none absolute -bottom-px h-4 w-4 select-none',
+        fromMe ? '-right-[6px]' : '-left-[6px] -scale-x-100',
       )}
     >
-      {/* Seamless fill patch overlapping the bubble's 1px vertical corner border */}
+      {/* Covers the bubble's own corner, so the outline runs on without a seam */}
       <path
-        d="M0 0 L5.5 0 L5.5 2 C5.5 6.8 7.3 10.4 10.8 12.65 C11.25 12.95 11.1 13.5 10.5 13.5 L0 13.5 Z"
+        d="M0 0 H9.5 V4 C9.5 9 11.4 12.6 14.8 14.4 C15.3 14.7 15.1 15.4 14.5 15.45 C11.2 15.7 8.4 14.9 6.2 13.2 C4.6 14.7 2.4 15.5 0 15.5 Z"
         fill={fill}
       />
-      {/* Single continuous outer curve + bottom hairline (no vertical seam or whisker) */}
       <path
-        d="M5.5 0 L5.5 2 C5.5 6.8 7.3 10.4 10.8 12.65 C11.25 12.95 11.1 13.5 10.5 13.5 L0 13.5"
+        d="M9.5 0 V4 C9.5 9 11.4 12.6 14.8 14.4 C15.3 14.7 15.1 15.4 14.5 15.45 C11.2 15.7 8.4 14.9 6.2 13.2 C4.6 14.7 2.4 15.5 0 15.5"
         fill="none"
         stroke={stroke}
-        strokeWidth="1"
-        strokeLinejoin="round"
-        strokeLinecap="butt"
       />
     </svg>
   );
@@ -1157,17 +1153,6 @@ export const MessageBubble = memo(function MessageBubble({
         message.media?.kind === 'document',
     );
 
-  const isShortSingleLine =
-    showCaptionText &&
-    message.kind === 'text' &&
-    !quotedMessage &&
-    !message.media &&
-    !message.poll &&
-    !message.voiceNote &&
-    !showSenderName &&
-    !message.body.includes('\n') &&
-    message.body.trim().length <= 48;
-
   const quotePreviewText = quotedMessage
     ? quotedMessage.deleted
       ? 'Message deleted'
@@ -1593,43 +1578,34 @@ export const MessageBubble = memo(function MessageBubble({
 
               {/* Message Text Body */}
               {showCaptionText &&
-                (isShortSingleLine ? (
-                  <div
-                    dir={bodyBidi.dir}
-                    className="flex flex-wrap items-end justify-between gap-x-2.5 gap-y-0.5"
-                  >
-                    <p
-                      {...bodyBidi}
-                      className={cn(
-                        'whitespace-pre-wrap break-words text-primary',
-                        isArabicBody
-                          ? 'font-arabic text-[14.5px] leading-[1.65]'
-                          : 'text-[14px] leading-[1.5]',
-                      )}
-                    >
-                      {renderBidiTextTokens(message.body)}
-                    </p>
-                    <div className="ms-auto pb-[2px]">{metadataCluster}</div>
-                  </div>
-                ) : (
+                (
                   <p
                     {...bodyBidi}
                     className={cn(
-                      'whitespace-pre-wrap break-words text-primary',
-                      hasInsetMedia && 'px-2 pt-1.5',
+                      'flow-root whitespace-pre-wrap break-words text-primary',
+                      hasInsetMedia && 'px-2 pt-1.5 pb-0.5',
                       isArabicBody
                         ? 'font-arabic text-[14.5px] leading-[1.65]'
                         : 'text-[14px] leading-[1.5]',
                     )}
                   >
                     {renderBidiTextTokens(message.body)}
+                    {/* A float after the text sits on the last line if it fits there */}
+                    <span
+                      className={cn(
+                        'float-end ms-2.5 flex select-none',
+                        isArabicBody ? 'mt-[9px]' : 'mt-[7px]',
+                      )}
+                    >
+                      {metadataCluster}
+                    </span>
                   </p>
-                ))}
+                )}
             </>
           )}
 
           {/* Metadata Footer — logical end for RTL/LTR, inner cluster strictly LTR */}
-          {!message.deleted && !isShortSingleLine && !hasInlineVoiceMeta && (
+          {!message.deleted && !showCaptionText && !hasInlineVoiceMeta && (
             <div
               className={cn(
                 'mt-1 flex items-center',

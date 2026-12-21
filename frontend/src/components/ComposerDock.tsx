@@ -83,12 +83,18 @@ function ContextStrip({ children }: { children: React.ReactNode }) {
 interface ComposerDockProps {
   chatId: string;
   onHeightChange?: (height: number) => void;
+  /** Brings a message into view and marks it, without a moving scroll. */
+  onShowMessage?: (messageId: string) => void;
 }
 
 const PRESENCE_THROTTLE_MS = 3000;
 const PRESENCE_IDLE_MS = 3500;
 
-export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
+export function ComposerDock({
+  chatId,
+  onHeightChange,
+  onShowMessage,
+}: ComposerDockProps) {
   const composer = useLannerStore((s) => s.composer);
   const slowMo = useLannerStore((s) => s.slowMo);
   const setDraft = useLannerStore((s) => s.setDraft);
@@ -233,6 +239,30 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRecording, chatId]);
 
+  // Up in an empty box edits your last message; Up again goes further back, Down
+  // comes forward and then out. A changed text stays put: the arrows move the
+  // caret there, as usual.
+  const stepThroughOwnMessages = (step: -1 | 1): boolean => {
+    const target = isEditing ? composer.targetMessage : null;
+    if (target ? draft !== target.body : composer.mode !== 'idle' || draft) {
+      return false;
+    }
+    if (!target && step === 1) return false;
+    const own = (useLannerStore.getState().messagesByChat[chatId] ?? []).filter(
+      (m) => m.fromMe && m.kind === 'text' && !m.deleted && m.body,
+    );
+    const at = target ? own.findIndex((m) => m.id === target.id) : own.length;
+    if (at === -1) return false;
+    const next = own[at + step];
+    if (next) {
+      setComposerMode('edit', next);
+      onShowMessage?.(next.id);
+    } else if (step === 1) {
+      clearComposerTarget();
+    }
+    return true;
+  };
+
   const handleSubmit = async () => {
     const trimmed = draft.trim();
     if (!trimmed) return;
@@ -314,7 +344,7 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
             transition={fluid}
             role="dialog"
             aria-label="Attach photo"
-            className="pointer-events-auto w-full max-w-[920px] rounded-2xl border border-glass-border bg-glass p-2.5 shadow-[inset_0_1px_0_var(--color-glass-specular)] backdrop-blur-xl"
+            className="pointer-events-auto w-full max-w-[920px] rounded-2xl border border-glass-border bg-glass p-2.5 shadow-[inset_0_1px_0_var(--color-glass-specular)]"
           >
             <div className="mb-2 flex items-center justify-between px-1">
               <span className="text-[12.5px] font-normal text-secondary">
@@ -534,7 +564,17 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
                   }
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                  if (
+                    (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+                    !e.shiftKey &&
+                    !e.ctrlKey &&
+                    !e.altKey &&
+                    !e.metaKey &&
+                    !e.nativeEvent.isComposing &&
+                    stepThroughOwnMessages(e.key === 'ArrowUp' ? -1 : 1)
+                  ) {
+                    e.preventDefault();
+                  } else if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     void handleSubmit();
                   } else if (e.key === 'Escape') {

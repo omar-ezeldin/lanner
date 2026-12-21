@@ -149,9 +149,9 @@ export function ChatHeader({
   return (
     <header
       ref={headerRef}
-      className="pointer-events-none absolute top-0 inset-x-0 z-30 flex flex-col items-center gap-2 bg-gradient-to-b from-canvas from-40% via-canvas/95 via-75% to-transparent px-4 pt-3 pb-4"
+      className="pointer-events-none absolute top-0 inset-x-0 z-30 flex flex-col items-center gap-2 bg-[linear-gradient(to_bottom,var(--color-canvas)_24px,transparent_60px)] px-4 pt-3 pb-4"
     >
-      <div data-flip="box" className="pointer-events-auto flex h-14 w-full max-w-[920px] items-center justify-between gap-3 rounded-2xl border border-glass-border bg-glass px-3 shadow-[inset_0_1px_0_var(--color-glass-specular)] backdrop-blur-xl">
+      <div data-flip="box" className="pointer-events-auto flex h-14 w-full max-w-[920px] items-center justify-between gap-3 rounded-2xl border border-glass-border bg-glass px-3 shadow-[inset_0_1px_0_var(--color-glass-specular)]">
         {/* Left: Avatar + Title + Subtitle */}
         <button
           type="button"
@@ -268,7 +268,7 @@ export function ChatHeader({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.99, transition: leave }}
             transition={fluid}
-            className="pointer-events-auto w-full max-w-[920px] rounded-xl border border-glass-border bg-glass px-3 py-2 shadow-[inset_0_1px_0_var(--color-glass-specular)] backdrop-blur-xl"
+            className="pointer-events-auto w-full max-w-[920px] rounded-xl border border-glass-border bg-glass px-3 py-2 shadow-[inset_0_1px_0_var(--color-glass-specular)]"
           >
             <div className="flex items-center gap-2">
               <Search

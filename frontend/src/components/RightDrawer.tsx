@@ -313,7 +313,7 @@ export function RightDrawer({ chat, details }: RightDrawerProps) {
             </div>
 
             {/* Group members */}
-            {details && details.participants.length > 0 && (
+            {chat.isGroup && details && details.participants.length > 0 && (
               <div>
                 <h4 className="mb-2.5 text-[14px] font-semibold text-primary">
                   Members ({formatCount(details.participants.length)})

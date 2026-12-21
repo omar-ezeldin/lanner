@@ -71,6 +71,7 @@ export function AppShell() {
 
   const [jumpTarget, setJumpTarget] = useState<{
     messageId: string;
+    still?: boolean;
   } | null>(null);
   const [headerHeight, setHeaderHeight] = useState(88);
   const [dockHeight, setDockHeight] = useState(76);
@@ -210,6 +211,10 @@ export function AppShell() {
     setJumpTarget({ messageId });
   }, []);
 
+  const handleShowMessage = useCallback((messageId: string) => {
+    setJumpTarget({ messageId, still: true });
+  }, []);
+
   const handleJumpHandled = useCallback(() => setJumpTarget(null), []);
 
   const handlePaletteJump = useCallback(
@@ -281,6 +286,7 @@ export function AppShell() {
             <ComposerDock
               chatId={activeChat.id}
               onHeightChange={handleDockHeightChange}
+              onShowMessage={handleShowMessage}
             />
           </>
         ) : (
