@@ -577,7 +577,7 @@ function VoiceNoteCard({
               onSeek(1);
             }
           }}
-          className="relative flex h-11 min-w-0 flex-1 cursor-pointer touch-none select-none items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+          className="relative flex h-7 min-w-0 flex-1 cursor-pointer touch-none select-none items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
         >
           {/* Base unplayed bars */}
           <div
@@ -654,9 +654,9 @@ function VoiceNoteCard({
 
   // One time only: how long it is, then how far you are
   return (
-    <div dir="ltr" className="flex w-[320px] max-w-full items-start gap-3">
-      {/* Both buttons are centred on the bars, not on the bubble */}
-      <div className="flex h-11 shrink-0 items-center">{playButton}</div>
+    <div dir="ltr" className="flex w-[320px] max-w-full items-center gap-3">
+      {playButton}
+      {/* Bars and times together are as tall as the buttons, so nothing hangs below */}
       <div className="min-w-0 flex-1">
         <div className="flex">{track}</div>
         <div className={cn('mt-1 flex items-center justify-between', isRtl && 'flex-row-reverse')}>
@@ -672,7 +672,7 @@ function VoiceNoteCard({
           {metadata}
         </div>
       </div>
-      <div className="flex h-11 shrink-0 items-center">{speedButton}</div>
+      {speedButton}
     </div>
   );
 }
