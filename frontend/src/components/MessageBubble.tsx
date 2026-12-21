@@ -298,6 +298,9 @@ function DeliveryStatusIcon({
   }
 }
 
+const voiceTime = (ratio: number, durationMs: number) =>
+  formatDuration(ratio > 0 ? durationMs * ratio : durationMs);
+
 interface VoiceNoteCardProps {
   messageId: string;
   fromMe: boolean;
@@ -371,7 +374,7 @@ function VoiceNoteCard({
         playheadRef.current.style.transform = `translate3d(${clamped * 100}%, 0, 0)`;
       }
       if (timeRef.current) {
-        const label = formatDuration(durationMs * clamped);
+        const label = voiceTime(clamped, durationMs);
         // Once a second, not every frame: each write lays the text out again
         if (timeRef.current.textContent !== label) {
           timeRef.current.textContent = label;
@@ -574,7 +577,7 @@ function VoiceNoteCard({
               onSeek(1);
             }
           }}
-          className="relative flex h-8 min-w-0 flex-1 cursor-pointer touch-none select-none items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+          className="relative flex h-11 min-w-0 flex-1 cursor-pointer touch-none select-none items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
         >
           {/* Base unplayed bars */}
           <div
@@ -649,28 +652,26 @@ function VoiceNoteCard({
         </div>
   );
 
-  const tone = fromMe ? 'text-bubble-out-meta' : 'text-muted';
-
-  // Each time sits under the end of the bars it measures, a control on each side,
-  // and when it was sent is kept apart from how long it is
+  // One time only: how long it is, then how far you are
   return (
-    <div dir="ltr" className="flex w-[320px] max-w-full flex-col gap-1.5 py-0.5">
-      <div className="flex items-start gap-3">
-        {playButton}
-        <div className="min-w-0 flex-1">
-          <div className="flex">{track}</div>
-          <div className={cn('mt-1 flex justify-between text-[11px] leading-none tabular-nums', tone)}>
-            <span ref={timeRef}>{formatDuration(durationMs * initialRatio)}</span>
-            <span>{formatDuration(durationMs)}</span>
-          </div>
-        </div>
-        <div className="flex h-10 shrink-0 items-center">{speedButton}</div>
-      </div>
-      {metadata && (
-        <div className={cn('flex border-t border-hairline pt-1.5', isRtl ? 'justify-start' : 'justify-end')}>
+    <div dir="ltr" className="flex w-[320px] max-w-full items-center gap-3">
+      {playButton}
+      <div className="min-w-0 flex-1">
+        <div className="flex">{track}</div>
+        <div className={cn('mt-1 flex items-center justify-between', isRtl && 'flex-row-reverse')}>
+          <span
+            ref={timeRef}
+            className={cn(
+              'text-[13px] font-semibold leading-none tabular-nums',
+              fromMe ? 'text-bubble-out-meta' : 'text-secondary',
+            )}
+          >
+            {voiceTime(initialRatio, durationMs)}
+          </span>
           {metadata}
         </div>
-      )}
+      </div>
+      {speedButton}
     </div>
   );
 }
