@@ -1,0 +1,87 @@
+import { useLayoutEffect, useRef } from 'react';
+import { playGlide, prefersReducedMotion } from '@/motion/springs';
+import { useLannerStore } from '@/store/useLannerStore';
+
+/**
+ * Lets rows travel when one chat changes place, arrives or leaves: pin and
+ * unpin, archive and unarchive, a new message. Rows are found by `data-row-id`.
+ * A bigger change (another filter, a search, another account) stays instant.
+ */
+export function useListShift(
+  boxRef: React.RefObject<HTMLElement | null>,
+  ids: string[],
+  rowHeight: number,
+): void {
+  const last = useRef<{ ids: string[]; rows: Map<string, HTMLElement> }>({
+    ids: [],
+    rows: new Map(),
+  });
+
+  useLayoutEffect(() => {
+    const before = last.current;
+    const rows = new Map<string, HTMLElement>();
+    for (const el of boxRef.current?.querySelectorAll<HTMLElement>('[data-row-id]') ?? []) {
+      rows.set(el.dataset.rowId ?? '', el);
+    }
+    last.current = { ids, rows };
+
+    const gone = before.ids.filter((id) => !ids.includes(id));
+    const came = ids.filter((id) => !before.ids.includes(id));
+    const box = boxRef.current;
+    if (
+      !box ||
+      before.ids.length === 0 ||
+      gone.length + came.length > 1 ||
+      typeof box.animate !== 'function' ||
+      prefersReducedMotion() ||
+      ids.join() === before.ids.join()
+    ) {
+      return;
+    }
+    const { slowMo } = useLannerStore.getState();
+
+    for (const id of gone) {
+      const ghost = before.rows.get(id)?.cloneNode(true) as HTMLElement | undefined;
+      const row = box.firstElementChild;
+      if (!ghost || !row) continue;
+      ghost.removeAttribute('data-row-id');
+      ghost.inert = true;
+      row.append(ghost);
+      playGlide(ghost, [{ opacity: 1 }, { opacity: 0 }], slowMo).onfinish = () =>
+        ghost.remove();
+    }
+
+    let longest = 0;
+    let mover: HTMLElement | null = null;
+    for (const [id, el] of rows) {
+      const from = before.ids.indexOf(id);
+      const to = ids.indexOf(id);
+      if (from === -1) {
+        playGlide(el, [{ opacity: 0 }, { opacity: 1 }], slowMo);
+        continue;
+      }
+      if (from === to) continue;
+      const animation = playGlide(
+        el,
+        [
+          { transform: `translateY(${from * rowHeight}px)` },
+          { transform: `translateY(${to * rowHeight}px)` },
+        ],
+        slowMo,
+      );
+      if (Math.abs(from - to) > longest) {
+        longest = Math.abs(from - to);
+        mover = el;
+      }
+      animation.onfinish = () => {
+        el.style.zIndex = '';
+        el.style.backgroundColor = '';
+      };
+    }
+    // The one that jumped passes over the others, not through them
+    if (mover && longest > 1) {
+      mover.style.zIndex = '1';
+      mover.style.backgroundColor = 'var(--color-sidebar)';
+    }
+  }, [boxRef, ids, rowHeight]);
+}

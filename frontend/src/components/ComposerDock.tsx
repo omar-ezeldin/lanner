@@ -520,7 +520,7 @@ export function ComposerDock({
               key="composer-standard"
               className={cn(
                 'flex items-end gap-2 px-2.5 py-2',
-                hasRecordedRef.current && 'row-swap-in',
+                hasRecordedRef.current && 'row-swap-in row-swap-back',
               )}
             >
               {/* Attach Photo Toggle */}

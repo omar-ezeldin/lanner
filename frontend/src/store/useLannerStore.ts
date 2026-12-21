@@ -309,7 +309,10 @@ function switchThemeOnDocument(theme: ThemeMode): void {
     typeof document.startViewTransition === 'function' &&
     !prefersReducedMotion()
   ) {
-    document.startViewTransition(change).finished.catch(() => {});
+    const transition = document.startViewTransition(change);
+    // Switching again before it is done skips the first one, which is fine
+    transition.ready.catch(() => {});
+    transition.finished.catch(() => {});
   } else {
     change();
   }

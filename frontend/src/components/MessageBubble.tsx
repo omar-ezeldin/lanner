@@ -38,6 +38,7 @@ import {
   SPRING_SNAPPY,
   scaleTransitionForSlowMo,
 } from '@/motion/springs';
+import { usePopPresence } from '@/motion/usePopPresence';
 import { useLannerStore, type VoiceSpeed } from '@/store/useLannerStore';
 import type { MessageRecord, Reaction } from '@/transport';
 
@@ -700,7 +701,7 @@ interface MessageToolbarProps {
 /**
  * Quick actions beside one message. Mounted only while that message is hovered
  * or focused: building it for every row was the largest cost while scrolling.
- * It enters with CSS animations, which run off the main thread.
+ * It comes out from the bubble's side and goes back there.
  */
 function MessageToolbar({ message }: MessageToolbarProps) {
   const toggleReaction = useLannerStore((s) => s.toggleReaction);
@@ -709,14 +710,17 @@ function MessageToolbar({ message }: MessageToolbarProps) {
   const setComposerMode = useLannerStore((s) => s.setComposerMode);
   const slowMo = useLannerStore((s) => s.slowMo);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const { ref } = usePopPresence<HTMLDivElement>(
+    `translateX(${message.fromMe ? 6 : -6}px)`,
+  );
 
   return (
     <div
+      ref={ref}
       role="toolbar"
       aria-label="Message actions"
       style={
         {
-          '--from-x': message.fromMe ? '6px' : '-6px',
           '--slow': slowMo ? SLOW_MO_FACTOR : 1,
         } as React.CSSProperties
       }
@@ -727,7 +731,7 @@ function MessageToolbar({ message }: MessageToolbarProps) {
           : 'left-0 @[620px]:right-auto @[620px]:left-full @[620px]:ps-2',
       )}
     >
-      <div className="toolbar-in flex items-center gap-0.5 rounded-lg border border-hairline-strong bg-surface-elevated p-0.5">
+      <div className="flex items-center gap-0.5 rounded-lg border border-hairline-strong bg-surface-elevated p-0.5">
         {QUICK_REACTIONS.map((emoji, idx) => (
           <button
             key={emoji}
@@ -842,14 +846,17 @@ interface MessageContextMenuProps {
   message: MessageRecord;
   x: number;
   y: number;
+  /** The pointer, seen from the menu's corner. */
+  origin: string;
   onClose: () => void;
 }
 
-/** Right-click menu. Opens at once, like the system's own context menus. */
+/** Right-click menu. Grows from the pointer and shrinks back into it. */
 function MessageContextMenu({
   message,
   x,
   y,
+  origin,
   onClose,
 }: MessageContextMenuProps) {
   const toggleReaction = useLannerStore((s) => s.toggleReaction);
@@ -857,10 +864,11 @@ function MessageContextMenu({
   const deleteMessage = useLannerStore((s) => s.deleteMessage);
   const setComposerMode = useLannerStore((s) => s.setComposerMode);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const { ref: menuRef, isPresent } = usePopPresence<HTMLDivElement>('scale(0.94)');
 
   // Close on Escape or a press outside
   useEffect(() => {
+    if (!isPresent) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -879,7 +887,7 @@ function MessageContextMenu({
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [onClose]);
+  }, [isPresent, menuRef, onClose]);
 
   const copyText = () => {
     const textToCopy = message.body || message.media?.caption || '';
@@ -894,7 +902,7 @@ function MessageContextMenu({
       ref={menuRef}
       role="menu"
       aria-label="Message context menu"
-      style={{ left: x, top: y }}
+      style={{ left: x, top: y, transformOrigin: origin }}
       className="fixed z-50 w-[204px] overflow-hidden rounded-xl border border-hairline-strong bg-surface-elevated p-1.5"
     >
       <div className="mb-1 flex items-center justify-around border-b border-hairline pb-1.5">
@@ -1033,6 +1041,15 @@ function MessageContextMenu({
   );
 }
 
+/** Only a message being acted on pays for a star that can animate out. */
+function StarPresence({ live, children }: { live: boolean; children: React.ReactNode }) {
+  return live ? (
+    <AnimatePresence initial={false}>{children}</AnimatePresence>
+  ) : (
+    children
+  );
+}
+
 interface MessageBubbleProps {
   message: MessageRecord;
   isGroup: boolean;
@@ -1047,6 +1064,7 @@ interface MessageBubbleProps {
 interface ContextMenuState {
   x: number;
   y: number;
+  origin: string;
 }
 
 export const MessageBubble = memo(function MessageBubble({
@@ -1097,6 +1115,12 @@ export const MessageBubble = memo(function MessageBubble({
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
+
+  // Most messages are never pointed at; those that are keep what lets their
+  // toolbar, menu and star leave as they came
+  const actedRef = useRef(false);
+  if (toolbarOpen || contextMenu) actedRef.current = true;
+  const hasActed = actedRef.current;
 
   // A short wait, so messages passing under a resting pointer while the list
   // scrolls never build a toolbar
@@ -1213,7 +1237,7 @@ export const MessageBubble = memo(function MessageBubble({
     const y = Math.max(8, Math.min(e.clientY, vh - menuHeight - 8));
     cancelHover();
     setToolbarOpen(false);
-    setContextMenu({ x, y });
+    setContextMenu({ x, y, origin: `${e.clientX - x}px ${e.clientY - y}px` });
   };
 
   const metadataCluster = (
@@ -1224,17 +1248,26 @@ export const MessageBubble = memo(function MessageBubble({
         metaToneClass,
       )}
     >
-      {message.isStarred && !message.deleted && (
-        <span className="inline-flex items-center text-ochre">
-          <Star
-            size={11}
-            strokeWidth={1.65}
-            fill="currentColor"
-            aria-hidden="true"
-          />
-          <span className="sr-only">Starred</span>
-        </span>
-      )}
+      <StarPresence live={hasActed}>
+        {message.isStarred && !message.deleted && (
+          <motion.span
+            key="star"
+            initial={hasActed ? { opacity: 0, scale: 0.4 } : false}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.4, transition: leave }}
+            transition={bounce}
+            className="inline-flex items-center text-ochre"
+          >
+            <Star
+              size={11}
+              strokeWidth={1.65}
+              fill="currentColor"
+              aria-hidden="true"
+            />
+            <span className="sr-only">Starred</span>
+          </motion.span>
+        )}
+      </StarPresence>
       {message.editedAt && !message.deleted && (
         <span className={cn('text-[11px]', metaToneClass)}>edited</span>
       )}
@@ -1629,8 +1662,12 @@ export const MessageBubble = memo(function MessageBubble({
         </article>
 
         {/* After the bubble in the DOM, so Tab goes from the message to its actions */}
-        {toolbarOpen && !contextMenu && !message.deleted && (
-          <MessageToolbar message={message} />
+        {hasActed && (
+          <AnimatePresence>
+            {toolbarOpen && !contextMenu && !message.deleted && (
+              <MessageToolbar key="toolbar" message={message} />
+            )}
+          </AnimatePresence>
         )}
       </div>
 
@@ -1678,13 +1715,19 @@ export const MessageBubble = memo(function MessageBubble({
         </div>
       )}
 
-      {contextMenu && (
-        <MessageContextMenu
-          message={message}
-          x={contextMenu.x}
-          y={contextMenu.y}
-          onClose={closeContextMenu}
-        />
+      {hasActed && (
+        <AnimatePresence>
+          {contextMenu && (
+            <MessageContextMenu
+              key="menu"
+              message={message}
+              x={contextMenu.x}
+              y={contextMenu.y}
+              origin={contextMenu.origin}
+              onClose={closeContextMenu}
+            />
+          )}
+        </AnimatePresence>
       )}
     </div>
   );

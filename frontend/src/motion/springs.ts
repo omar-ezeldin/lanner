@@ -90,6 +90,23 @@ export function playGlide(
   });
 }
 
+/** Menus and Ctrl+K: used all day, so barely longer than a blink. */
+export const POP = { in: 0.11, out: 0.09, ease: GLIDE.ease } as const;
+
+/** Plays `POP`. It holds its last frame, so nothing flashes before it is removed. */
+export function playPop(
+  element: Element,
+  keyframes: Keyframe[],
+  entering: boolean,
+  slowMo: boolean,
+): Animation {
+  return element.animate(keyframes, {
+    duration: (entering ? POP.in : POP.out) * 1000 * (slowMo ? SLOW_MO_FACTOR : 1),
+    easing: `cubic-bezier(${POP.ease.join(', ')})`,
+    fill: entering ? 'none' : 'forwards',
+  });
+}
+
 /** For `element.animate()`, which ignores `<MotionConfig reducedMotion>`. */
 export function prefersReducedMotion(): boolean {
   return (

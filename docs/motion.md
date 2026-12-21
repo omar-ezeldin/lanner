@@ -66,10 +66,14 @@ Every `layoutId` in the codebase **must** be registered in this table. Update th
 
 ## 4. Signature Interactions
 
+> **Undo plays backwards.** What has an animation when you do it has the matching one when you undo it: it leaves the way it came, a little faster, and turns round from where it is if you change your mind halfway. Neither may hold up a click or a key.
+
 - **Send-flight:** The list is scrolled to its end in the layout phase, before the first paint, then the whole list glides from its old place to the new one (`transform` on the list's content, 260 ms) while the new bubble fades and grows in from its own corner (`message-arrive`). Only a message that arrives now moves: opening or switching chats is complete and still.
-- **Message toolbar:** Mounted only for the message being hovered (after 60 ms) or focused, never for every row. It slides in 6 px from the bubble's side and the quick reactions follow with an 18 ms stagger (`toolbar-in`, `toolbar-emoji-in`). It leaves at once.
-- **Right-click menu:** Opens and closes at once, like the system's own.
-- **Command palette (`Cmd/Ctrl+K`):** Opens and closes at once. What starts with a key doesn't move.
+- **Message toolbar:** Mounted only for the message being hovered (after 60 ms) or focused, never for every row. It comes 6 px out of the bubble's side and goes back there (`usePopPresence`); the quick reactions follow with an 18 ms stagger.
+- **Right-click menu:** Grows from the pointer in 110 ms and shrinks back into it in 90 ms.
+- **Command palette (`Cmd/Ctrl+K`):** Drops 6 px into place in 110 ms and goes back in 90 ms. The field has the focus in the same frame, so no letter is lost; on closing, the focus returns at once to where it was, so nothing typed goes into the leaving window.
+- **Chat list:** When one chat changes place, arrives or leaves (pin, archive, a new message), the rows travel to their new places and the chat fades in or out (`useListShift`). Another filter, a search or another account stays instant.
+- **Message you were taken to:** Bubble and tail change colour together (`bubble-lit`).
 - **Reply / edit strip:** Takes its full height in one step and slides up from behind the message box (`useSlidePresence`), while the message list glides by the same distance on the same frame. On its way out it no longer takes up room.
 - **Right drawer:** Slides its full width from the edge. The chat column changes width in one step and `usePaneShift` lets the messages, header and message box travel from their old place (FLIP), so it reads as one movement. The header and message box are the only two elements whose `width` is animated.
 - **Theme:** One cross-fade of the whole window (`document.startViewTransition`), with single colour transitions switched off meanwhile.

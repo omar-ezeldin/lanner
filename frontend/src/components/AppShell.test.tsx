@@ -412,6 +412,21 @@ describe('AppShell', () => {
     });
   });
 
+  it('gives the keys back to the message box as soon as quick search closes', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const box = (await screen.findAllByRole('textbox')).find(
+      (el) => el.tagName === 'TEXTAREA',
+    )!;
+    await user.click(box);
+    await user.keyboard('{Control>}k{/Control}');
+    expect(document.activeElement).toBe(
+      screen.getByRole('searchbox', { name: /search conversations, messages/i }),
+    );
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(box);
+  }, 15_000);
+
   it('steps back through your own messages with Up, and forward and out with Down', async () => {
     const user = userEvent.setup();
     render(<AppShell />);

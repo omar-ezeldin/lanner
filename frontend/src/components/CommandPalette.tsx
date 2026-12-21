@@ -12,10 +12,12 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
 import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -24,6 +26,7 @@ import { Avatar } from '@/components/Avatar';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { formatSidebarTime, normalizeSearchText } from '@/lib/format';
+import { Pop } from '@/motion/Pop';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { SearchHit } from '@/transport';
 
@@ -68,26 +71,36 @@ export function CommandPalette({ onJumpToMessage }: CommandPaletteProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const searchSeqRef = useRef(0);
+  const focusBeforeRef = useRef<Element | null>(null);
 
 
   const close = useCallback(() => {
     setCommandPaletteOpen(false);
   }, [setCommandPaletteOpen]);
 
-  // Reset transient state & focus input when opening
-  useEffect(() => {
+  // Reset transient state & focus the input in the same frame, so no letter is
+  // lost. On closing, the keys go back to where they were at once: the window
+  // is still fading out, and a second Enter must not run its action again.
+  useLayoutEffect(() => {
     if (commandPaletteOpen) {
       setQuery('');
       setHits([]);
       setSearching(false);
       setSelectedIndex(0);
       searchSeqRef.current += 1;
-      const frame = requestAnimationFrame(() => {
-        inputRef.current?.focus();
-      });
-      return () => cancelAnimationFrame(frame);
+      focusBeforeRef.current = document.activeElement;
+      inputRef.current?.focus();
+      return;
     }
-    return undefined;
+    // In the effect, not its cleanup: React restores the focus in between
+    const before = focusBeforeRef.current;
+    focusBeforeRef.current = null;
+    if (!before || document.activeElement !== inputRef.current) return;
+    if (before instanceof HTMLElement && before !== document.body && before.isConnected) {
+      before.focus();
+    } else {
+      inputRef.current?.blur();
+    }
   }, [commandPaletteOpen]);
 
   // Global Escape handler with stopPropagation so AppShell doesn't double-close
@@ -419,16 +432,18 @@ export function CommandPalette({ onJumpToMessage }: CommandPaletteProps) {
   let runningIdx = 0;
 
   return (
-    <>
+    <AnimatePresence>
       {commandPaletteOpen && (
-        <div
+        <Pop
+          key="command-palette"
           role="dialog"
           aria-modal="true"
           aria-label="Quick search and commands"
           onClick={close}
           className="fixed inset-0 z-50 flex items-start justify-center overscroll-contain bg-[#0B0B0A]/65 px-4 pt-[10vh]"
         >
-          <div
+          <Pop
+            away="translateY(-6px) scale(0.985)"
             onClick={(e) => e.stopPropagation()}
             className="flex w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-hairline-strong bg-surface"
           >
@@ -735,13 +750,13 @@ export function CommandPalette({ onJumpToMessage }: CommandPaletteProps) {
                             onMouseEnter={() => setSelectedIndex(idx)}
                             onClick={action.run}
                             className={cn(
-                              'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-start text-[13px] text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
+                              'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1 text-start text-[13px] text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
                               isHighlighted
                                 ? 'bg-surface-hover'
                                 : 'hover:bg-surface-hover',
                             )}
                           >
-                            <span className="shrink-0 text-secondary">
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center text-secondary">
                               {action.icon}
                             </span>
                             <span className="min-w-0 flex-1 truncate">
@@ -799,9 +814,9 @@ export function CommandPalette({ onJumpToMessage }: CommandPaletteProps) {
                 <span>Close</span>
               </span>
             </div>
-          </div>
-        </div>
+          </Pop>
+        </Pop>
       )}
-    </>
+    </AnimatePresence>
   );
 }

@@ -23,6 +23,7 @@ import {
   SPRING_SNAPPY,
   scaleTransitionForSlowMo,
 } from '@/motion/springs';
+import { useListShift } from '@/motion/useListShift';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatFilter, ChatSummary, MessageRecord } from '@/transport';
 
@@ -125,6 +126,8 @@ function SidebarDeliveryTick({ status }: { status: MessageRecord['status'] }) {
   }
 }
 
+const ROW_HEIGHT = 68;
+
 export function ChatSidebar() {
   const accounts = useLannerStore((s) => s.accounts);
   const activeAccountId = useLannerStore((s) => s.activeAccountId);
@@ -167,11 +170,14 @@ export function ChatSidebar() {
   const virtualizer = useVirtualizer({
     count: visibleChats.length,
     getScrollElement: () => listRef.current,
-    estimateSize: () => 68,
+    estimateSize: () => ROW_HEIGHT,
     overscan: 8,
     useFlushSync: false,
     initialRect: { width: 320, height: 680 },
   });
+
+  const visibleIds = useMemo(() => visibleChats.map((c) => c.id), [visibleChats]);
+  useListShift(listRef, visibleIds, ROW_HEIGHT);
 
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
   const headingText = activeAccount?.label ?? 'Lanner';
@@ -449,6 +455,7 @@ const ChatRow = memo(function ChatRow({
   return (
     <div
       role="listitem"
+      data-row-id={chat.id}
       className="absolute top-0 left-0 w-full px-1.5"
       style={{
         height: `${height}px`,
