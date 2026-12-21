@@ -663,7 +663,7 @@ function VoiceNoteCard({
           <span
             ref={timeRef}
             className={cn(
-              'text-[13px] font-semibold leading-none tabular-nums',
+              'text-[11px] font-semibold leading-none tabular-nums',
               fromMe ? 'text-bubble-out-meta' : 'text-secondary',
             )}
           >
