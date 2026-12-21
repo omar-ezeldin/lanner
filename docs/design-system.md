@@ -37,7 +37,7 @@ Canonical CSS custom properties live in `frontend/src/index.css` under `:root, [
 | `--color-bubble-in` | `#252521` | Incoming message bubble (1.25:1 vs canvas, subtle top specular edge) |
 | `--color-warning` | `#fbbf24` | Reconnecting states, non-blocking warnings, update pills |
 | `--color-danger` | `#f87171` | Destructive actions, failed delivery, error banners |
-| `--color-glass` | `rgba(20, 20, 18, 0.92)` | Frosted floating header & composer dock (`backdrop-blur-xl` + top/bottom canvas scrim) |
+| `--color-glass` | `#1d1d1a` | Chat header, in-chat search & composer (same surface as the sidebar) |
 | `--color-glass-border` | `rgba(255, 255, 255, 0.09)` | 1px hairline border on frosted glass bars |
 | `--color-scrollbar-thumb` | `rgba(255, 255, 255, 0.14)` | Thin scrollbar thumb resting state |
 | `--color-scrollbar-thumb-hover` | `rgba(255, 255, 255, 0.24)` | Thin scrollbar thumb hover state |
@@ -73,7 +73,7 @@ Canonical CSS custom properties live in `frontend/src/index.css` under `:root, [
 | `--color-bubble-in` | `#ffffff` | Incoming message bubble (1.19:1 vs canvas) |
 | `--color-warning` | `#92400e` | Reconnecting states, non-blocking warnings, update pills |
 | `--color-danger` | `#b91c1c` | Destructive actions, failed delivery, error banners |
-| `--color-glass` | `rgba(249, 248, 245, 0.93)` | Frosted floating header & composer dock (`backdrop-blur-xl` + top/bottom canvas scrim) |
+| `--color-glass` | `rgb(249, 248, 245)` | Chat header, in-chat search & composer (same surface as the sidebar) |
 | `--color-glass-border` | `rgba(26, 25, 23, 0.09)` | 1px hairline border on frosted glass bars |
 | `--color-scrollbar-thumb` | `rgba(26, 25, 23, 0.16)` | Thin scrollbar thumb resting state |
 | `--color-scrollbar-thumb-hover` | `rgba(26, 25, 23, 0.28)` | Thin scrollbar thumb hover state |
@@ -133,7 +133,7 @@ Keep dots small (`6px–8px`) and bordered by the rail surface color when overla
 Lucide icons standardize on `strokeWidth={1.65}` across all components. UI labels use sentence case.
 
 ### Avatar Earthy Swatches (`>= 5.29:1` vs `#F8F7F4` initials)
-`#9E4F38` (terracotta), `#8A5E22` (ochre), `#366B56` (sage), `#625173` (plum), `#8B533E` (clay), `#2D666D` (teal). Arabic names render a single connected glyph with `letter-spacing: 0`.
+`#9E4F38` (terracotta), `#8A5E22` (ochre), `#366B56` (sage), `#625173` (plum), `#45617F` (slate), `#2D666D` (teal), `#66652F` (olive), `#8A4560` (rose). The colour comes from a hash of the chat id. Arabic names render a single connected glyph with `letter-spacing: 0`.
 
 ---
 
@@ -161,7 +161,7 @@ Lanner is designed for natural **English + Arabic** conversations (including mix
 
 ```text
 ┌─────┬─────────────────┬──────────────────────────────────┬────────────────┐
-│     │                 │  ░░░ Frosted Floating Header ░░░ │                │
+│     │                 │              Header              │                │
 │ 60  │   290–340px     │                                  │   300–340px    │
 │ px  │                 │      Message Timeline            │   Slide-out    │
 │     │  Conversation   │      (max-w ~780px centered      │   Right        │
@@ -174,8 +174,8 @@ Lanner is designed for natural **English + Arabic** conversations (including mix
 - **Account Rail (`60px` wide):** Fixed vertical strip on the left with `--color-rail`, account squircle/circle buttons (unread badge rendered outside faded button for >=4.5:1 contrast), update indicator, backup health trigger, optional active slow-mo inspector toggle, and theme toggle pinned to the bottom.
 - **Conversation List (`290px–340px`, resizable/responsive):** Search trigger (`Cmd/Ctrl+K`), filter tabs with gliding active pill (`All`, `Unread`, `Groups`, `Pinned`, `Archived`), and virtualized chat rows with unread Jade badges.
 - **Main Chat Area (flex-1):**
-  - **Frosted Floating Header (`~56px–64px`):** Translucent `--color-glass` bar with `--color-glass-border` and `backdrop-filter: blur(16px)`, contact/group avatar, presence/typing subtitle, in-chat search, call/action placeholders, and right drawer toggle.
-  - **Virtualized Timeline:** Messages scroll **underneath** the frosted floating header and composer dock for depth without hard horizontal seams.
+  - **Header (`56px`):** One bar across the whole chat, on the sidebar's surface with a hairline below, level with the drawer's header. In-chat search opens as a second bar under it.
+  - **Virtualized Timeline:** Messages scroll under the header and the composer. A message is at most `560px` wide, a photo `400px`. Reactions hang on the bubble's lower edge and show a number only from two up.
   - **Frosted Composer Dock (floating bottom pill/bar):** Positioned with ~12–16px inset from edges, housing attach, emoji/sticker, auto-growing `dir="auto"` input, reply/edit context banner, and morphing Send ↔ Voice Record action button.
 - **Slide-out Right Drawer (`300px–340px`):** Opens smoothly for contact/group info, shared Media/Docs/Links tabs, starred messages, mute/pin/archive toggles, and per-chat JSON/HTML export.
 

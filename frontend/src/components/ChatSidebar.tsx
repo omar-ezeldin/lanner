@@ -203,6 +203,32 @@ export function ChatSidebar() {
             </span>
           )}
         </div>
+        <button
+          type="button"
+          onClick={() =>
+            void setChatFilter(chatFilter === 'archived' ? 'all' : 'archived')
+          }
+          aria-label={
+            chatFilter === 'archived'
+              ? 'Show active conversations'
+              : 'Show archived conversations'
+          }
+          aria-pressed={chatFilter === 'archived'}
+          title={
+            chatFilter === 'archived'
+              ? 'Showing archived chats'
+              : 'Archived chats'
+          }
+          className={cn(
+            'flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-lg transition-colors',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
+            chatFilter === 'archived'
+              ? 'border border-hairline bg-surface text-accent-text'
+              : 'text-secondary hover:bg-surface-hover hover:text-primary',
+          )}
+        >
+          <Archive size={15} strokeWidth={1.65} aria-hidden="true" />
+        </button>
       </header>
 
       {/* Consolidated recessed filter search with embedded ⌘K trigger */}
@@ -252,7 +278,7 @@ export function ChatSidebar() {
         </div>
       </div>
 
-      {/* Segmented filter tabs + Archived toggle */}
+      {/* Filter tabs */}
       <div className="flex shrink-0 items-center gap-1.5 px-3 pb-2.5">
         <div
           role="tablist"
@@ -320,33 +346,6 @@ export function ChatSidebar() {
             );
           })}
         </div>
-
-        <button
-          type="button"
-          onClick={() =>
-            void setChatFilter(chatFilter === 'archived' ? 'all' : 'archived')
-          }
-          aria-label={
-            chatFilter === 'archived'
-              ? 'Show active conversations'
-              : 'Show archived conversations'
-          }
-          aria-pressed={chatFilter === 'archived'}
-          title={
-            chatFilter === 'archived'
-              ? 'Showing archived chats'
-              : 'Archived chats'
-          }
-          className={cn(
-            'flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-lg transition-colors',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
-            chatFilter === 'archived'
-              ? 'border border-hairline bg-surface text-accent-text'
-              : 'text-secondary hover:bg-surface-hover hover:text-primary',
-          )}
-        >
-          <Archive size={15} strokeWidth={1.65} aria-hidden="true" />
-        </button>
       </div>
 
       {/* Virtualized conversation rows */}
@@ -498,8 +497,9 @@ const ChatRow = memo(function ChatRow({
                 dir="ltr"
                 className={cn(
                   'shrink-0 text-[11px] leading-none tabular-nums',
+                  // The badge below already says it's unread
                   chat.unreadCount > 0
-                    ? 'font-semibold text-accent-text'
+                    ? 'font-semibold text-secondary'
                     : 'font-normal text-muted',
                 )}
               >

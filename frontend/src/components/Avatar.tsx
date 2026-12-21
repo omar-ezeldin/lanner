@@ -12,15 +12,20 @@ export const EARTHY_AVATAR_PALETTE = [
   '#8A5E22',
   '#366B56',
   '#625173',
-  '#8B533E',
+  '#45617F',
   '#2D666D',
+  '#66652F',
+  '#8A4560',
 ] as const;
 
 export function getEarthyColor(seed: string): string {
-  let hash = 0;
+  // FNV-1a and a final mix: a plain sum gave half the list the same colour
+  let hash = 1734;
   for (let i = 0; i < seed.length; i += 1) {
-    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+    hash = Math.imul(hash ^ seed.charCodeAt(i), 0x01000193);
   }
+  hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d);
+  hash = (hash ^ (hash >>> 13)) >>> 0;
   return EARTHY_AVATAR_PALETTE[hash % EARTHY_AVATAR_PALETTE.length];
 }
 
