@@ -12,7 +12,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { formatBytes, formatCount, formatSidebarTime } from '@/lib/format';
-import { SPRING_FLUID, scaleTransitionForSlowMo } from '@/motion/springs';
+import {
+  EXIT,
+  prefersReducedMotion,
+  SPRING_FLUID,
+  scaleTransitionForSlowMo,
+} from '@/motion/springs';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { BackupPhase } from '@/transport';
 
@@ -130,6 +135,8 @@ export function BackupModal() {
     null,
   );
 
+  const leave = scaleTransitionForSlowMo(EXIT, slowMo);
+  const still = prefersReducedMotion();
   const fluid = scaleTransitionForSlowMo(SPRING_FLUID, slowMo);
 
   const activeChat = useMemo(
@@ -216,15 +223,15 @@ export function BackupModal() {
           aria-label="Local backup manager"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          exit={{ opacity: 0, transition: leave }}
           transition={fluid}
           onClick={close}
-          className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-[#0B0B0A]/65 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-[#0B0B0A]/65 p-4"
         >
           <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            initial={still ? { opacity: 0 } : { opacity: 0, transform: 'translateY(10px) scale(0.98)' }}
+            animate={{ opacity: 1, transform: 'translateY(0px) scale(1)' }}
+            exit={still ? { opacity: 0 } : { opacity: 0, transform: 'translateY(6px) scale(0.98)', transition: leave }}
             transition={fluid}
             onClick={(e) => e.stopPropagation()}
             className="flex max-h-[88vh] w-full max-w-[540px] flex-col overflow-hidden rounded-2xl border border-hairline-strong bg-surface"

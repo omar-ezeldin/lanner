@@ -17,6 +17,7 @@ import { memo, useMemo, useRef } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
+import { QUICK_SEARCH_KEYS } from '@/lib/platform';
 import { formatCount, formatSidebarTime, normalizeSearchText } from '@/lib/format';
 import {
   SPRING_SNAPPY,
@@ -238,14 +239,14 @@ export function ChatSidebar() {
               type="button"
               onClick={() => setCommandPaletteOpen(true)}
               aria-label="Open quick search and command palette"
-              title="Quick search (⌘K)"
+              title={`Quick search (${QUICK_SEARCH_KEYS})`}
               className={cn(
                 'inline-flex h-6 shrink-0 items-center justify-center rounded-md bg-surface px-1.5 font-sans text-[11px] font-normal leading-none text-muted tabular-nums transition-colors',
                 'hover:text-primary',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
               )}
             >
-              <kbd className="font-sans leading-none">⌘K</kbd>
+              <kbd className="font-sans leading-none">{QUICK_SEARCH_KEYS}</kbd>
             </button>
           )}
         </div>

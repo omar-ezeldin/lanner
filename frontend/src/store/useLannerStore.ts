@@ -22,6 +22,7 @@ import {
   type UpdateInfo,
   type UpdateState,
 } from '@/transport';
+import { prefersReducedMotion } from '@/motion/springs';
 
 export type ThemeMode = 'obsidian' | 'alabaster';
 export type RightDrawerTab = null | 'info' | 'media' | 'backup';
@@ -288,6 +289,30 @@ function restoreSavedEditDraft(
     delete next[chatId];
   }
   return next;
+}
+
+/**
+ * Changes the theme as one cross-fade of the whole window. Without this every
+ * element with a colour transition fades by itself: hundreds at once.
+ */
+function switchThemeOnDocument(theme: ThemeMode): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const change = () => {
+    root.dataset.switchingTheme = '';
+    applyThemeToDocument(theme);
+    // Read a style so the new colours land while transitions are still off
+    void getComputedStyle(root).backgroundColor;
+    setTimeout(() => delete root.dataset.switchingTheme, 60);
+  };
+  if (
+    typeof document.startViewTransition === 'function' &&
+    !prefersReducedMotion()
+  ) {
+    document.startViewTransition(change).finished.catch(() => {});
+  } else {
+    change();
+  }
 }
 
 function applyThemeToDocument(theme: ThemeMode): void {
@@ -1238,13 +1263,13 @@ export const useLannerStore = create<LannerState>((set, get) => {
     },
 
     setTheme: (theme) => {
-      applyThemeToDocument(theme);
+      switchThemeOnDocument(theme);
       set({ theme });
     },
 
     toggleTheme: () => {
       const next: ThemeMode = get().theme === 'obsidian' ? 'alabaster' : 'obsidian';
-      applyThemeToDocument(next);
+      switchThemeOnDocument(next);
       set({ theme: next });
     },
 

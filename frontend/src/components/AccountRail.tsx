@@ -12,7 +12,11 @@ import { LannerMark } from '@/components/LannerMark';
 import { getEarthyColor } from '@/components/Avatar';
 import { cn } from '@/lib/cn';
 import { formatCount, getInitials } from '@/lib/format';
-import { SPRING_SNAPPY, scaleTransitionForSlowMo } from '@/motion/springs';
+import {
+  EXIT,
+  SPRING_SNAPPY,
+  scaleTransitionForSlowMo,
+} from '@/motion/springs';
 import { useLannerStore } from '@/store/useLannerStore';
 
 export function AccountRail() {
@@ -28,6 +32,7 @@ export function AccountRail() {
   const setBackupModalOpen = useLannerStore((s) => s.setBackupModalOpen);
   const setUpdateModalOpen = useLannerStore((s) => s.setUpdateModalOpen);
 
+  const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
   const showUpdateIndicator = updateState.phase !== 'up-to-date';
   const hasActionableUpdate =
@@ -81,10 +86,8 @@ export function AccountRail() {
               key={account.id}
               className="relative flex h-10 w-10 items-center justify-center"
             >
-              <motion.button
+              <button
                 type="button"
-                whileTap={{ scale: 0.94 }}
-                transition={snappy}
                 onClick={() => {
                   if (!isActive) {
                     void switchAccount(account.id);
@@ -94,6 +97,7 @@ export function AccountRail() {
                 aria-pressed={isActive}
                 title={`${account.label} · ${account.displayName}`}
                 className={cn(
+                  'press',
                   'relative flex h-[38px] w-[38px] items-center justify-center text-[12.5px] font-semibold text-[#F8F7F4]',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright focus-visible:ring-offset-2 focus-visible:ring-offset-rail',
                   isActive
@@ -109,7 +113,7 @@ export function AccountRail() {
                 ) : (
                   <span className="leading-none">{fallbackInitial}</span>
                 )}
-              </motion.button>
+              </button>
 
               {/* Compact unread badge rendered outside faded button to preserve 5.48:1 contrast */}
               {!isActive && account.unreadTotal > 0 && (
@@ -135,10 +139,8 @@ export function AccountRail() {
       {/* Bottom utilities */}
       <div className="mt-auto flex flex-col items-center gap-1.5 pt-3">
         {showUpdateIndicator && (
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.93 }}
-            transition={snappy}
             onClick={() => setUpdateModalOpen(true)}
             aria-label={
               hasActionableUpdate
@@ -151,6 +153,7 @@ export function AccountRail() {
                 : 'Software updates'
             }
             className={cn(
+              'press',
               'relative flex h-9 w-9 items-center justify-center rounded-[10px] text-secondary transition-colors',
               'hover:bg-surface-hover hover:text-primary',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright focus-visible:ring-offset-1 focus-visible:ring-offset-rail',
@@ -164,17 +167,16 @@ export function AccountRail() {
                 className="absolute top-1 right-1 h-2 w-2 rounded-full bg-accent ring-2 ring-rail"
               />
             )}
-          </motion.button>
+          </button>
         )}
 
-        <motion.button
+        <button
           type="button"
-          whileTap={{ scale: 0.93 }}
-          transition={snappy}
           onClick={() => setBackupModalOpen(true)}
           aria-label="Backup health and local exports"
           title="Backup health"
           className={cn(
+            'press',
             'relative flex h-9 w-9 items-center justify-center rounded-[10px] text-secondary transition-colors',
             'hover:bg-surface-hover hover:text-primary',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright focus-visible:ring-offset-1 focus-visible:ring-offset-rail',
@@ -187,7 +189,7 @@ export function AccountRail() {
               className="absolute top-1 right-1 h-2 w-2 rounded-full bg-accent ring-2 ring-rail"
             />
           )}
-        </motion.button>
+        </button>
 
         <AnimatePresence>
           {slowMo && (
@@ -196,7 +198,7 @@ export function AccountRail() {
               type="button"
               initial={{ opacity: 0, scale: 0.85 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.85 }}
+              exit={{ opacity: 0, scale: 0.85, transition: leave }}
               whileTap={{ scale: 0.93 }}
               transition={snappy}
               onClick={toggleSlowMo}
@@ -210,10 +212,8 @@ export function AccountRail() {
           )}
         </AnimatePresence>
 
-        <motion.button
+        <button
           type="button"
-          whileTap={{ scale: 0.93 }}
-          transition={snappy}
           onClick={toggleTheme}
           aria-label={
             theme === 'obsidian'
@@ -226,6 +226,7 @@ export function AccountRail() {
               : 'Switch to Warm Obsidian'
           }
           className={cn(
+            'press',
             'relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-[10px] text-secondary transition-colors',
             'hover:bg-surface-hover hover:text-primary',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright focus-visible:ring-offset-1 focus-visible:ring-offset-rail',
@@ -236,7 +237,7 @@ export function AccountRail() {
               key={theme}
               initial={{ opacity: 0, scale: 0.65, rotate: -35 }}
               animate={{ opacity: 1, scale: 1, rotate: 0 }}
-              exit={{ opacity: 0, scale: 0.65, rotate: 35 }}
+              exit={{ opacity: 0, scale: 0.65, rotate: 35, transition: leave }}
               transition={snappy}
               className="absolute inset-0 flex items-center justify-center"
             >
@@ -247,7 +248,7 @@ export function AccountRail() {
               )}
             </motion.span>
           </AnimatePresence>
-        </motion.button>
+        </button>
       </div>
     </aside>
   );

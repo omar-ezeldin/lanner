@@ -611,7 +611,7 @@ export function createInitialFixtureState(): InitialFixtureState {
   const ziadParticipant: ChatParticipant = {
     id: 'user-ziad',
     displayName: 'Ziad Hany',
-    phoneNumber: '+20 100 412 8890',
+    phoneNumber: '+20 100 000 0001',
     avatarColor: '#34D399',
     role: 'admin',
   };
@@ -619,7 +619,7 @@ export function createInitialFixtureState(): InitialFixtureState {
   const saraParticipant: ChatParticipant = {
     id: 'user-sara',
     displayName: 'Sara Nabil',
-    phoneNumber: '+20 109 331 4021',
+    phoneNumber: '+20 100 000 0002',
     avatarColor: '#F59E0B',
     role: 'member',
   };
@@ -627,7 +627,7 @@ export function createInitialFixtureState(): InitialFixtureState {
   const youssefParticipant: ChatParticipant = {
     id: 'user-youssef',
     displayName: 'Youssef Tariq',
-    phoneNumber: '+20 112 774 5109',
+    phoneNumber: '+20 100 000 0003',
     avatarColor: '#60A5FA',
     role: 'member',
   };
@@ -635,7 +635,7 @@ export function createInitialFixtureState(): InitialFixtureState {
   const nourParticipant: ChatParticipant = {
     id: 'user-nour',
     displayName: 'Nour Hassan',
-    phoneNumber: '+20 101 892 3340',
+    phoneNumber: '+20 100 000 0004',
     avatarColor: '#F472B6',
     role: 'member',
   };
@@ -1104,7 +1104,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       title: 'Ziad Hany',
       subtitle: 'Online',
       description: 'Systems & UI collaborator on Lanner.',
-      phoneNumber: '+20 100 412 8890',
+      phoneNumber: '+20 100 000 0001',
       isGroup: false,
       avatarColor: '#10B981',
       unreadCount: 0,
@@ -1170,7 +1170,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       title: 'Nour Hassan',
       subtitle: 'Last seen recently',
       description: 'Coffee enthusiast & project partner.',
-      phoneNumber: '+20 101 892 3340',
+      phoneNumber: '+20 100 000 0004',
       isGroup: false,
       avatarColor: '#EC4899',
       unreadCount: 1,
@@ -1205,7 +1205,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       title: 'Youssef Tariq',
       subtitle: 'Last seen 1h ago',
       description: 'Backend & storage systems engineer.',
-      phoneNumber: '+20 112 774 5109',
+      phoneNumber: '+20 100 000 0003',
       isGroup: false,
       avatarColor: '#6366F1',
       unreadCount: 0,
@@ -1221,7 +1221,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       title: 'Old Delivery',
       subtitle: 'Archived conversation',
       description: 'Completed courier notification thread.',
-      phoneNumber: '+20 120 555 0192',
+      phoneNumber: '+20 100 000 0005',
       isGroup: false,
       avatarColor: '#78716C',
       unreadCount: 0,
@@ -1291,7 +1291,7 @@ export function createInitialFixtureState(): InitialFixtureState {
   const meWork: ChatParticipant = {
     id: 'me',
     displayName: 'Karim — Engineering',
-    phoneNumber: '+20 102 884 1920',
+    phoneNumber: '+20 100 000 0006',
     avatarColor: '#F59E0B',
     role: 'admin',
   };
@@ -1550,7 +1550,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       title: 'Dr. Khaled Mansour',
       subtitle: 'Last seen 30m ago',
       description: 'Faculty advisor — systems & database research.',
-      phoneNumber: '+20 100 778 2145',
+      phoneNumber: '+20 100 000 0007',
       isGroup: false,
       avatarColor: '#0284C7',
       unreadCount: 1,
@@ -1561,7 +1561,7 @@ export function createInitialFixtureState(): InitialFixtureState {
         {
           id: 'user-khaled',
           displayName: 'Dr. Khaled Mansour',
-          phoneNumber: '+20 100 778 2145',
+          phoneNumber: '+20 100 000 0007',
           avatarColor: '#38BDF8',
           role: 'member',
         },
@@ -1593,7 +1593,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       title: 'Hana El-Sayed',
       subtitle: 'Online',
       description: 'Product engineering & QA lead.',
-      phoneNumber: '+20 106 540 1982',
+      phoneNumber: '+20 100 000 0008',
       isGroup: false,
       avatarColor: '#DB2777',
       unreadCount: 0,
@@ -1604,7 +1604,7 @@ export function createInitialFixtureState(): InitialFixtureState {
         {
           id: 'user-hana',
           displayName: 'Hana El-Sayed',
-          phoneNumber: '+20 106 540 1982',
+          phoneNumber: '+20 100 000 0008',
           avatarColor: '#F472B6',
           role: 'member',
         },
@@ -1690,7 +1690,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     id: 'acc-work',
     label: 'Work',
     displayName: 'Karim — Engineering',
-    phoneNumber: '+20 102 884 1920',
+    phoneNumber: '+20 100 000 0006',
     accentColor: '#D4A359',
     avatarColor: '#2B2214',
     connectionState: 'connected',

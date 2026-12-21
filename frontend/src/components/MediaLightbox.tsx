@@ -4,7 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { formatSidebarTime } from '@/lib/format';
-import { SPRING_GENTLE, scaleTransitionForSlowMo } from '@/motion/springs';
+import {
+  EXIT,
+  SPRING_GENTLE,
+  scaleTransitionForSlowMo,
+} from '@/motion/springs';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { MediaItem } from '@/transport';
 
@@ -44,6 +48,7 @@ export function MediaLightbox() {
   const currentItem = currentIndex >= 0 ? imageItems[currentIndex] : null;
   const isOpen = Boolean(lightboxMediaId && currentItem);
 
+  const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const gentle = scaleTransitionForSlowMo(SPRING_GENTLE, slowMo);
 
   // Reset zoom whenever navigating between images or closing
@@ -111,10 +116,10 @@ export function MediaLightbox() {
           aria-label="Image preview"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          exit={{ opacity: 0, transition: leave }}
           transition={gentle}
           onClick={close}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-between overscroll-contain bg-[#0B0B0A]/90 p-5 backdrop-blur-md sm:p-6"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-between overscroll-contain bg-[#0B0B0A]/90 p-5 sm:p-6"
         >
           {/* Top toolbar — stays dark-consistent in both Obsidian & Alabaster */}
           <div
@@ -202,7 +207,7 @@ export function MediaLightbox() {
               key={currentItem.mediaId}
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
+              exit={{ opacity: 0, scale: 0.96, transition: leave }}
               transition={gentle}
               onClick={(e) => e.stopPropagation()}
               className="flex max-h-full max-w-full items-center justify-center"

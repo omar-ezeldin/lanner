@@ -70,7 +70,7 @@ func (m *Manager) SeedDemo() error {
 		ID:              "acc-work",
 		Label:           "Work",
 		DisplayName:     "Karim — Engineering",
-		PhoneNumber:     "+20 102 884 1920",
+		PhoneNumber:     "+20 100 000 0006",
 		AccentColor:     "#D4A359",
 		AvatarColor:     "#2B2214",
 		ConnectionState: domain.ConnectionStateConnected,
@@ -149,10 +149,10 @@ func (m *Manager) seedPersonal(base time.Time) error {
 			LastActivityAt: ziadMsgs[len(ziadMsgs)-1].CreatedAt, Presence: domain.PresenceStateOnline,
 		},
 		Description: "Co-building Lanner desktop & testing Arabic typography.",
-		PhoneNumber: "+20 100 541 2901",
+		PhoneNumber: "+20 100 000 0009",
 		Participants: []domain.ChatParticipant{
 			{ID: "me", DisplayName: "Karim Adel", PhoneNumber: "+20 100 000 0000", AvatarColor: "#162922", Role: "member"},
-			{ID: "user-ziad", DisplayName: "Ziad Hany", PhoneNumber: "+20 100 541 2901", AvatarColor: "#1C352C", Role: "member"},
+			{ID: "user-ziad", DisplayName: "Ziad Hany", PhoneNumber: "+20 100 000 0009", AvatarColor: "#1C352C", Role: "member"},
 		},
 		CreatedAt: seedTime(base, 2000),
 	}); err != nil {
@@ -366,7 +366,7 @@ func (m *Manager) seedWork(base time.Time) error {
 			AvatarColor: "#2B2214", UnreadCount: 1,
 			LastActivityAt: khaledMsgs[len(khaledMsgs)-1].CreatedAt, LastSeenAt: seedTime(base, 30),
 		},
-		PhoneNumber: "+20 122 390 1120",
+		PhoneNumber: "+20 100 000 0010",
 		Participants: []domain.ChatParticipant{
 			{ID: "me", DisplayName: "Karim — Engineering", AvatarColor: "#2B2214", Role: "member"},
 			{ID: "user-khaled", DisplayName: "Dr. Khaled Mansour", AvatarColor: "#2B2214", Role: "member"},

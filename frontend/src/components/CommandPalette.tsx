@@ -12,7 +12,6 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   type ReactNode,
   useCallback,
@@ -25,7 +24,6 @@ import { Avatar } from '@/components/Avatar';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { formatSidebarTime, normalizeSearchText } from '@/lib/format';
-import { SPRING_FLUID, scaleTransitionForSlowMo } from '@/motion/springs';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { SearchHit } from '@/transport';
 
@@ -71,7 +69,6 @@ export function CommandPalette({ onJumpToMessage }: CommandPaletteProps) {
   const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const searchSeqRef = useRef(0);
 
-  const fluid = scaleTransitionForSlowMo(SPRING_FLUID, slowMo);
 
   const close = useCallback(() => {
     setCommandPaletteOpen(false);
@@ -422,25 +419,16 @@ export function CommandPalette({ onJumpToMessage }: CommandPaletteProps) {
   let runningIdx = 0;
 
   return (
-    <AnimatePresence>
+    <>
       {commandPaletteOpen && (
-        <motion.div
-          key="command-palette-backdrop"
+        <div
           role="dialog"
           aria-modal="true"
           aria-label="Quick search and commands"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={fluid}
           onClick={close}
-          className="fixed inset-0 z-50 flex items-start justify-center overscroll-contain bg-[#0B0B0A]/65 px-4 pt-[10vh] backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-start justify-center overscroll-contain bg-[#0B0B0A]/65 px-4 pt-[10vh]"
         >
-          <motion.div
-            initial={{ opacity: 0, y: -10, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.98 }}
-            transition={fluid}
+          <div
             onClick={(e) => e.stopPropagation()}
             className="flex w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-hairline-strong bg-surface"
           >
@@ -811,9 +799,9 @@ export function CommandPalette({ onJumpToMessage }: CommandPaletteProps) {
                 <span>Close</span>
               </span>
             </div>
-          </motion.div>
-        </motion.div>
+          </div>
+        </div>
       )}
-    </AnimatePresence>
+    </>
   );
 }

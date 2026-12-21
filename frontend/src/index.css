@@ -254,3 +254,74 @@
       cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 }
+
+/* A press gives way at once. Unlayered, so it wins over `transition-colors`. */
+.press {
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 120ms ease,
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.press:active {
+  transform: scale(0.95);
+}
+
+/* Theme change: the whole window cross-fades, single elements don't */
+[data-switching-theme] *,
+[data-switching-theme] *::before,
+[data-switching-theme] *::after {
+  transition: none !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+
+@keyframes row-swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes rec-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes rec-bar {
+  from {
+    transform: scaleY(0.3);
+  }
+  to {
+    transform: scaleY(var(--peak, 1));
+  }
+}
+
+.rec-dot {
+  animation: rec-dot 1.35s ease-in-out infinite;
+}
+
+.rec-bar {
+  transform: scaleY(0.5);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .row-swap-in {
+    animation: row-swap-in 140ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .rec-bar {
+    animation: rec-bar 800ms ease-in-out infinite alternate;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press:active {
+    transform: none;
+  }
+}

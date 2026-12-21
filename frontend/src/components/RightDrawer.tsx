@@ -14,7 +14,7 @@ import {
   PinOff,
   X,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import { useRef, useState } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { getBidiProps } from '@/lib/bidi';
@@ -26,10 +26,13 @@ import {
   formatSidebarTime,
 } from '@/lib/format';
 import {
+  EXIT,
+  GLIDE,
   SPRING_FLUID,
   SPRING_SNAPPY,
   scaleTransitionForSlowMo,
 } from '@/motion/springs';
+import { useSlidePresence } from '@/motion/useSlidePresence';
 import { useLannerStore, type RightDrawerTab } from '@/store/useLannerStore';
 import type { ChatDetails, ChatSummary, MediaItem } from '@/transport';
 
@@ -69,7 +72,12 @@ export function RightDrawer({ chat, details }: RightDrawerProps) {
   const [creatingBackup, setCreatingBackup] = useState(false);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
+  const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const fluid = scaleTransitionForSlowMo(SPRING_FLUID, slowMo);
+  const glide = scaleTransitionForSlowMo(GLIDE, slowMo);
+  // On its way out it floats, so the chat gets its width back at once and both
+  // move together
+  const { ref: panelRef, isPresent } = useSlidePresence<HTMLElement>('x');
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
 
   const imageMedia = mediaItems.filter((item) => item.kind === 'image');
@@ -102,18 +110,18 @@ export function RightDrawer({ chat, details }: RightDrawerProps) {
         aria-hidden="true"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={fluid}
+        exit={{ opacity: 0, transition: leave }}
+        transition={glide}
         onClick={() => setRightDrawer(null)}
-        className="hidden max-[1239px]:fixed max-[1239px]:inset-0 max-[1239px]:z-30 max-[1239px]:block max-[1239px]:bg-[#0B0B0A]/45 max-[1239px]:backdrop-blur-[2px]"
+        className="hidden max-[1239px]:fixed max-[1239px]:inset-0 max-[1239px]:z-30 max-[1239px]:block max-[1239px]:bg-[#0B0B0A]/45"
       />
-      <motion.aside
+      <aside
+        ref={panelRef}
         aria-label="Conversation details drawer"
-        initial={{ opacity: 0, x: 28 }}
-        animate={{ opacity: 1, x: 0 }}
-        exit={{ opacity: 0, x: 28 }}
-        transition={fluid}
-        className="flex h-full w-[320px] shrink-0 flex-col border-l border-hairline bg-sidebar max-[1239px]:absolute max-[1239px]:inset-y-0 max-[1239px]:right-0 max-[1239px]:z-40"
+        className={cn(
+          'z-40 flex h-full w-[320px] shrink-0 flex-col border-l border-hairline bg-sidebar max-[1239px]:absolute max-[1239px]:inset-y-0 max-[1239px]:right-0',
+          isPresent ? 'relative' : 'pointer-events-none absolute inset-y-0 right-0',
+        )}
       >
       {/* Drawer Header & Tabs */}
       <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-hairline px-3">
@@ -195,14 +203,9 @@ export function RightDrawer({ chat, details }: RightDrawerProps) {
 
       {/* Drawer Content */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-        <AnimatePresence mode="wait" initial={false}>
         {rightDrawer === 'info' && (
-          <motion.div
+          <div
             key="drawer-info"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={snappy}
             className="space-y-5"
           >
             {/* Profile summary */}
@@ -355,16 +358,12 @@ export function RightDrawer({ chat, details }: RightDrawerProps) {
                 </ul>
               </div>
             )}
-          </motion.div>
+          </div>
         )}
 
         {rightDrawer === 'media' && (
-          <motion.div
+          <div
             key="drawer-media"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={snappy}
             className="space-y-5"
           >
             {imageMedia.length === 0 &&
@@ -502,16 +501,12 @@ export function RightDrawer({ chat, details }: RightDrawerProps) {
                 )}
               </>
             )}
-          </motion.div>
+          </div>
         )}
 
         {rightDrawer === 'backup' && (
-          <motion.div
+          <div
             key="drawer-backup"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={snappy}
             className="space-y-5"
           >
             <div className="space-y-3">
@@ -636,11 +631,10 @@ export function RightDrawer({ chat, details }: RightDrawerProps) {
                 </p>
               )}
             </div>
-          </motion.div>
+          </div>
         )}
-        </AnimatePresence>
       </div>
-    </motion.aside>
+    </aside>
     </>
   );
 }

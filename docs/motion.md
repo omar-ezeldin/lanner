@@ -34,6 +34,8 @@ Authoritative definitions in `frontend/src/motion/springs.ts`:
 ```ts
 export const SLOW_MO_FACTOR = 4; // 0.25x speed for Motion Inspector (/slowmo)
 
+// GLIDE: 260 ms tween for parts that must travel together. EXIT: 140 ms, for everything that leaves.
+// All springs also set restDelta 0.001 and restSpeed 0.01, or they stop up to half a pixel short and jump.
 export const SPRING_SNAPPY = { type: 'spring', stiffness: 520, damping: 38, mass: 0.9 } as const;
 export const SPRING_FLUID  = { type: 'spring', stiffness: 340, damping: 31, mass: 1 } as const;
 export const SPRING_GENTLE = { type: 'spring', stiffness: 210, damping: 26, mass: 1.05 } as const;
@@ -56,9 +58,9 @@ Every `layoutId` in the codebase **must** be registered in this table. Update th
 > Removed `layoutId`s (intentional reliability upgrades):
 > - `rail-active-account` (`AccountRail.tsx`) — replaced with squircle morph + hairline ring (no clashing side-stripe).
 > - `chat-active-row` (`ChatSidebar.tsx`) — removed inside virtualized rows so highlights never fly from `y: 0` on scroll/filter; replaced with crisp tonal `bg-surface-active`.
-> - `composer-dock` (`ComposerDock.tsx`) — removed redundant shared element; Reply/Edit strip smoothly animates height `0 → auto` inside `overflow-hidden`.
+> - `composer-dock` (`ComposerDock.tsx`) — removed redundant shared element; the reply/edit strip slides out from behind the box.
 > - `photo-lightbox-${mediaId}` (`MessageBubble.tsx` ↔ `MediaLightbox.tsx`) — replaced `object-cover` ↔ `object-contain` warp with calm `scale: 0.96 → 1` + `opacity` lightbox transition.
-> - Voice-note progress sweep (`MessageBubble.tsx` `VoiceNoteCard`) — driven at 60fps via `requestAnimationFrame` + `performance.now()` updating `--vn-progress` / `clip-path: inset(...)` directly on DOM refs (zero 10Hz Zustand snapping ticks).
+> - Voice-note progress sweep (`MessageBubble.tsx` `VoiceNoteCard`) — driven once per screen frame via `requestAnimationFrame`, writing `transform` directly on DOM refs (zero 10Hz Zustand snapping ticks).
 
 ---
 
@@ -67,8 +69,11 @@ Every `layoutId` in the codebase **must** be registered in this table. Update th
 - **Send-flight:** The list is scrolled to its end in the layout phase, before the first paint, then the whole list glides from its old place to the new one (`transform` on the list's content, 260 ms) while the new bubble fades and grows in from its own corner (`message-arrive`). Only a message that arrives now moves: opening or switching chats is complete and still.
 - **Message toolbar:** Mounted only for the message being hovered (after 60 ms) or focused, never for every row. It slides in 6 px from the bubble's side and the quick reactions follow with an 18 ms stagger (`toolbar-in`, `toolbar-emoji-in`). It leaves at once.
 - **Right-click menu:** Opens and closes at once, like the system's own.
-- **Command palette reveal (`Cmd/Ctrl+K`):** Backdrop fades in smoothly (`opacity: 0 → 1`) while the palette card drops from `y: -8`, `scale: 0.97` with `SPRING_FLUID` and exits cleanly without sluggish overhang.
-- **Slide-out right drawer:** Translates horizontally via `transform: translateX(...)` with `SPRING_FLUID` and subtle hairline border separation — never animating panel width on every frame during heavy message lists.
+- **Command palette (`Cmd/Ctrl+K`):** Opens and closes at once. What starts with a key doesn't move.
+- **Reply / edit strip:** Takes its full height in one step and slides up from behind the message box (`useSlidePresence`), while the message list glides by the same distance on the same frame. On its way out it no longer takes up room.
+- **Right drawer:** Slides its full width from the edge. The chat column changes width in one step and `usePaneShift` lets the messages, header and message box travel from their old place (FLIP), so it reads as one movement. The header and message box are the only two elements whose `width` is animated.
+- **Theme:** One cross-fade of the whole window (`document.startViewTransition`), with single colour transitions switched off meanwhile.
+- **Voice progress:** The played bars show through a window that slides over them; only `transform` changes per frame, the time text once a second.
 - **Update Pill:** When a verified update is available, a restrained floating Jade/Amber pill enters from the top or bottom rail with `SPRING_GENTLE` and opens the changelog modal on click.
 
 ---

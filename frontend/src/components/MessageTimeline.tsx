@@ -1,4 +1,4 @@
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual';
 import { ArrowDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -16,16 +16,17 @@ import {
 } from '@/components/MessageBubble';
 import { formatDateSeparator, getDayKey } from '@/lib/format';
 import {
+  EXIT,
   SLOW_MO_FACTOR,
   SPRING_SNAPPY,
+  playGlide,
+  prefersReducedMotion,
   scaleTransitionForSlowMo,
 } from '@/motion/springs';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { MessageRecord } from '@/transport';
 
 const CLUSTER_WINDOW_MS = 5 * 60 * 1000;
-const GLIDE_MS = 260;
-const GLIDE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 /** How long after a wheel, touch, key or press a scroll still counts as the user's */
 const USER_SCROLL_WINDOW_MS = 400;
 const INITIAL_VIEWPORT_HEIGHT = 640;
@@ -108,14 +109,14 @@ function estimateRowSize(row: TimelineRow | undefined): number {
   return 68;
 }
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
-  );
-}
+/**
+ * Row heights already measured, per chat, so coming back to one doesn't guess
+ * them again and correct the list while it scrolls. Only valid for one width.
+ */
+const measuredRows = new Map<string, { width: number; rows: VirtualItem[] }>();
 
 interface MessageTimelineProps {
+  chatId: string;
   isGroup: boolean;
   messages: MessageRecord[];
   /** True until this chat's messages have been read for the first time */
@@ -124,6 +125,8 @@ interface MessageTimelineProps {
   onJumpHandled?: () => void;
   topInset?: number;
   bottomInset?: number;
+  /** Changes when the column changes width in one step (the drawer) */
+  widthKey?: string;
 }
 
 /**
@@ -131,6 +134,7 @@ interface MessageTimelineProps {
  * end, so nothing here has to handle one chat turning into another.
  */
 export const MessageTimeline = memo(function MessageTimeline({
+  chatId,
   isGroup,
   messages,
   loading = false,
@@ -138,8 +142,10 @@ export const MessageTimeline = memo(function MessageTimeline({
   onJumpHandled,
   topInset = 92,
   bottomInset = 92,
+  widthKey = '',
 }: MessageTimelineProps) {
   const slowMo = useLannerStore((s) => s.slowMo);
+  const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -236,6 +242,7 @@ export const MessageTimeline = memo(function MessageTimeline({
     getItemKey: (index) => rows[index]?.key ?? index,
     measureElement,
     estimateSize: (index) => estimateRowSize(rows[index]),
+    initialMeasurementsCache: measuredRows.get(chatId)?.rows,
     // Start at the end, so the first render already holds the newest messages
     initialOffset: () =>
       Math.max(
@@ -253,6 +260,34 @@ export const MessageTimeline = memo(function MessageTimeline({
   });
 
   const totalSize = virtualizer.getTotalSize();
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const known = measuredRows.get(chatId);
+    if (el && known && known.width !== el.clientWidth) {
+      measuredRows.delete(chatId);
+      virtualizer.measure();
+    }
+    return () => {
+      if (el) {
+        measuredRows.set(chatId, {
+          width: el.clientWidth,
+          rows: virtualizer.takeSnapshot(),
+        });
+      }
+    };
+  }, [chatId, virtualizer]);
+
+  // The column just changed width and its text wrapped again. Measure now, not
+  // a frame later, or the messages jump twice.
+  const prevWidthKeyRef = useRef(widthKey);
+  useLayoutEffect(() => {
+    if (prevWidthKeyRef.current === widthKey) return;
+    prevWidthKeyRef.current = widthKey;
+    contentRef.current
+      ?.querySelectorAll<HTMLElement>('[data-index]')
+      .forEach((node) => virtualizer.measureElement(node));
+  }, [virtualizer, widthKey]);
 
   const updateStickyDate = useCallback(
     (currentTop: number) => {
@@ -331,17 +366,13 @@ export const MessageTimeline = memo(function MessageTimeline({
     }
     glideRef.current?.cancel();
     if (Math.abs(offset) < 1) return;
-    glideRef.current = content.animate(
+    glideRef.current = playGlide(
+      content,
       [
         { transform: `translateY(${offset}px)` },
         { transform: 'translateY(0)' },
       ],
-      {
-        duration:
-          GLIDE_MS *
-          (useLannerStore.getState().slowMo ? SLOW_MO_FACTOR : 1),
-        easing: GLIDE_EASING,
-      },
+      useLannerStore.getState().slowMo,
     );
   }, []);
 
@@ -542,7 +573,7 @@ export const MessageTimeline = memo(function MessageTimeline({
               key={stickyDateLabel}
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
+              exit={{ opacity: 0, y: -4, transition: leave }}
               transition={snappy}
               className="rounded-full border border-glass-border bg-glass px-3 py-1 font-serif text-[12.5px] italic leading-none tracking-[0.01em] text-secondary shadow-[inset_0_1px_0_var(--color-glass-specular)] backdrop-blur-xl tabular-nums"
             >
@@ -574,11 +605,13 @@ export const MessageTimeline = memo(function MessageTimeline({
             </p>
           </div>
         ) : (
+          // The outer box clips, so gliding content never counts as extra
+          // scroll height (which would move the end while pinning to it)
           <div
-            ref={contentRef}
-            className="relative mx-auto w-full max-w-[920px]"
+            className="relative mx-auto w-full max-w-[920px] overflow-y-clip"
             style={{ height: `${totalSize}px` }}
           >
+          <div ref={contentRef} className="absolute inset-0">
             {virtualItems.map((virtualRow) => {
               const row = rows[virtualRow.index];
               if (!row) return null;
@@ -634,6 +667,7 @@ export const MessageTimeline = memo(function MessageTimeline({
               );
             })}
           </div>
+          </div>
         )}
       </div>
 
@@ -644,7 +678,7 @@ export const MessageTimeline = memo(function MessageTimeline({
             type="button"
             initial={{ opacity: 0, y: 8, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.94 }}
+            exit={{ opacity: 0, y: 8, scale: 0.94, transition: leave }}
             whileTap={{ scale: 0.94 }}
             transition={snappy}
             onClick={() => scrollToLatest('smooth')}

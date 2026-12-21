@@ -31,6 +31,7 @@ import {
   formatMessageTime,
 } from '@/lib/format';
 import {
+  EXIT,
   SLOW_MO_FACTOR,
   SPRING_BOUNCE,
   SPRING_FLUID,
@@ -337,8 +338,13 @@ function VoiceNoteCard({
   onCycleSpeed,
   onFinished,
 }: VoiceNoteCardProps) {
+  const slowMo = useLannerStore((s) => s.slowMo);
+  const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const trackRef = useRef<HTMLDivElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
+  const playedRef = useRef<HTMLDivElement>(null);
+  const playedBarsRef = useRef<HTMLDivElement>(null);
+  const playheadRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef(isActive ? storeProgress : 0);
   const draggingRef = useRef(false);
 
@@ -348,18 +354,32 @@ function VoiceNoteCard({
       progressRef.current = clamped;
       const track = trackRef.current;
       if (track) {
-        track.style.setProperty('--vn-progress', `${clamped * 100}%`);
-        track.style.setProperty(
-          '--vn-clip-right',
-          `${(1 - clamped) * 100}%`,
-        );
-        track.setAttribute('aria-valuenow', String(Math.round(clamped * 100)));
+        const percent = String(Math.round(clamped * 100));
+        if (track.getAttribute('aria-valuenow') !== percent) {
+          track.setAttribute('aria-valuenow', percent);
+        }
+      }
+      // The played bars show through a window that slides over them: the window
+      // moves one way and its content the other, so the bars stand still
+      const rest = (1 - clamped) * 100;
+      if (playedRef.current) {
+        playedRef.current.style.transform = `translate3d(${-rest}%, 0, 0)`;
+      }
+      if (playedBarsRef.current) {
+        playedBarsRef.current.style.transform = `translate3d(${rest}%, 0, 0)`;
+      }
+      if (playheadRef.current) {
+        playheadRef.current.style.transform = `translate3d(${clamped * 100}%, 0, 0)`;
       }
       if (timeRef.current) {
-        timeRef.current.textContent =
+        const label =
           clamped > 0
             ? `${formatDuration(durationMs * clamped)} / ${formatDuration(durationMs)}`
             : formatDuration(durationMs);
+        // Once a second, not every frame: each write lays the text out again
+        if (timeRef.current.textContent !== label) {
+          timeRef.current.textContent = label;
+        }
       }
     },
     [durationMs],
@@ -457,7 +477,7 @@ function VoiceNoteCard({
           key={speed}
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
+          exit={{ opacity: 0, y: -6, transition: leave }}
           transition={snappy}
           className="inline-block"
         >
@@ -482,13 +502,12 @@ function VoiceNoteCard({
     >
       {/* Row 1: Sculpted tactile Play / Pause squircle + full-width waveform */}
       <div className="flex items-center gap-3">
-        <motion.button
+        <button
           type="button"
-          whileTap={{ scale: 0.92 }}
-          transition={snappy}
           onClick={onTogglePlay}
           aria-label={isPlaying ? 'Pause voice note' : 'Play voice note'}
           className={cn(
+            'press',
             'relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[14px] transition-colors',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright focus-visible:ring-offset-1 focus-visible:ring-offset-canvas',
             fromMe
@@ -502,7 +521,7 @@ function VoiceNoteCard({
                 key="pause-icon"
                 initial={{ opacity: 0, scale: 0.65 }}
                 animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.65 }}
+                exit={{ opacity: 0, scale: 0.65, transition: leave }}
                 transition={snappy}
                 className="absolute inset-0 flex items-center justify-center"
               >
@@ -522,7 +541,7 @@ function VoiceNoteCard({
                 key="play-icon"
                 initial={{ opacity: 0, scale: 0.65 }}
                 animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.65 }}
+                exit={{ opacity: 0, scale: 0.65, transition: leave }}
                 transition={snappy}
                 className="absolute inset-0 flex items-center justify-center"
               >
@@ -542,7 +561,7 @@ function VoiceNoteCard({
               </motion.span>
             )}
           </AnimatePresence>
-        </motion.button>
+        </button>
 
         {/* Single accessible role="slider" waveform with dual-layer 60fps clip-path sweep */}
         <div
@@ -572,12 +591,6 @@ function VoiceNoteCard({
               onSeek(1);
             }
           }}
-          style={
-            {
-              '--vn-progress': `${initialRatio * 100}%`,
-              '--vn-clip-right': `${(1 - initialRatio) * 100}%`,
-            } as React.CSSProperties
-          }
           className="relative flex h-8 min-w-0 flex-1 cursor-pointer touch-none select-none items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
         >
           {/* Base unplayed bars */}
@@ -602,11 +615,17 @@ function VoiceNoteCard({
             })}
           </div>
 
-          {/* Played overlay bars smoothly swept via GPU clip-path */}
+          {/* Played bars, seen through a window that slides over them */}
           <div
+            ref={playedRef}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 flex items-center gap-[2.5px]"
-            style={{ clipPath: 'inset(0 var(--vn-clip-right, 100%) 0 0)' }}
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+            style={{ transform: `translate3d(${(initialRatio - 1) * 100}%, 0, 0)` }}
+          >
+          <div
+            ref={playedBarsRef}
+            className="flex h-full w-full items-center gap-[2.5px]"
+            style={{ transform: `translate3d(${(1 - initialRatio) * 100}%, 0, 0)` }}
           >
             {waveformBars.map((amp, idx) => {
               const heightPct = Math.round(
@@ -624,15 +643,15 @@ function VoiceNoteCard({
               );
             })}
           </div>
+          </div>
 
           {/* Slim bubble-matched vertical playhead needle (GPU translate3d only) */}
           {isActive && (
             <div
+              ref={playheadRef}
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0.5 inset-x-0"
-              style={{
-                transform: 'translate3d(var(--vn-progress, 0%), 0, 0)',
-              }}
+              style={{ transform: `translate3d(${initialRatio * 100}%, 0, 0)` }}
             >
               <span
                 className={cn(
@@ -1072,6 +1091,7 @@ export const MessageBubble = memo(function MessageBubble({
   const seekVoiceNote = useLannerStore((s) => s.seekVoiceNote);
   const cycleVoiceSpeed = useLannerStore((s) => s.cycleVoiceSpeed);
 
+  const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
   const fluid = scaleTransitionForSlowMo(SPRING_FLUID, slowMo);
   const bounce = scaleTransitionForSlowMo(SPRING_BOUNCE, slowMo);
@@ -1645,7 +1665,7 @@ export const MessageBubble = memo(function MessageBubble({
                 type="button"
                 initial={{ opacity: 0, scale: 0.78 }}
                 animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.78 }}
+                exit={{ opacity: 0, scale: 0.78, transition: leave }}
                 whileTap={{ scale: 0.9 }}
                 transition={bounce}
                 onClick={() =>

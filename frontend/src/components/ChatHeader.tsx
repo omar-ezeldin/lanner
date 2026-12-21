@@ -11,8 +11,8 @@ import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { formatCount, formatLastSeen, formatSidebarTime } from '@/lib/format';
 import {
+  EXIT,
   SPRING_FLUID,
-  SPRING_SNAPPY,
   scaleTransitionForSlowMo,
 } from '@/motion/springs';
 import { useLannerStore } from '@/store/useLannerStore';
@@ -62,7 +62,7 @@ export function ChatHeader({
     return () => ro.disconnect();
   }, [onHeightChange]);
 
-  const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
+  const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const fluid = scaleTransitionForSlowMo(SPRING_FLUID, slowMo);
 
   // Reset in-chat search when switching conversations
@@ -151,7 +151,7 @@ export function ChatHeader({
       ref={headerRef}
       className="pointer-events-none absolute top-0 inset-x-0 z-30 flex flex-col items-center gap-2 bg-gradient-to-b from-canvas from-40% via-canvas/95 via-75% to-transparent px-4 pt-3 pb-4"
     >
-      <div className="pointer-events-auto flex h-14 w-full max-w-[920px] items-center justify-between gap-3 rounded-2xl border border-glass-border bg-glass px-3 shadow-[inset_0_1px_0_var(--color-glass-specular)] backdrop-blur-xl">
+      <div data-flip="box" className="pointer-events-auto flex h-14 w-full max-w-[920px] items-center justify-between gap-3 rounded-2xl border border-glass-border bg-glass px-3 shadow-[inset_0_1px_0_var(--color-glass-specular)] backdrop-blur-xl">
         {/* Left: Avatar + Title + Subtitle */}
         <button
           type="button"
@@ -192,15 +192,14 @@ export function ChatHeader({
 
         {/* Right: At most 3 crisp icon buttons */}
         <div className="flex shrink-0 items-center gap-1">
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.94 }}
-            transition={snappy}
             onClick={() => setInChatSearchOpen((prev) => !prev)}
             aria-label="Search messages in this conversation"
             aria-pressed={inChatSearchOpen}
             title="Search in conversation"
             className={cn(
+              'press',
               'flex h-9 w-9 items-center justify-center rounded-[10px] transition-colors',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
               inChatSearchOpen
@@ -209,12 +208,10 @@ export function ChatHeader({
             )}
           >
             <Search size={17} strokeWidth={1.65} aria-hidden="true" />
-          </motion.button>
+          </button>
 
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.94 }}
-            transition={snappy}
             onClick={() =>
               setRightDrawer(isInfoOrMediaOpen ? null : 'info')
             }
@@ -226,6 +223,7 @@ export function ChatHeader({
             aria-pressed={isInfoOrMediaOpen}
             title="Conversation info & media"
             className={cn(
+              'press',
               'flex h-9 w-9 items-center justify-center rounded-[10px] transition-colors',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
               isInfoOrMediaOpen
@@ -234,12 +232,10 @@ export function ChatHeader({
             )}
           >
             <PanelRight size={17} strokeWidth={1.65} aria-hidden="true" />
-          </motion.button>
+          </button>
 
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.94 }}
-            transition={snappy}
             onClick={() =>
               setRightDrawer(isBackupDrawerOpen ? null : 'backup')
             }
@@ -251,6 +247,7 @@ export function ChatHeader({
             aria-pressed={isBackupDrawerOpen}
             title="Backup & export"
             className={cn(
+              'press',
               'flex h-9 w-9 items-center justify-center rounded-[10px] transition-colors',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
               isBackupDrawerOpen
@@ -259,7 +256,7 @@ export function ChatHeader({
             )}
           >
             <Download size={17} strokeWidth={1.65} aria-hidden="true" />
-          </motion.button>
+          </button>
         </div>
       </div>
 
@@ -269,7 +266,7 @@ export function ChatHeader({
           <motion.div
             initial={{ opacity: 0, y: -6, scale: 0.99 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.99 }}
+            exit={{ opacity: 0, y: -6, scale: 0.99, transition: leave }}
             transition={fluid}
             className="pointer-events-auto w-full max-w-[920px] rounded-xl border border-glass-border bg-glass px-3 py-2 shadow-[inset_0_1px_0_var(--color-glass-specular)] backdrop-blur-xl"
           >

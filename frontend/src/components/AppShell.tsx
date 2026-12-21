@@ -1,6 +1,6 @@
 import { Gauge } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccountRail } from '@/components/AccountRail';
 import { BackupModal } from '@/components/BackupModal';
 import { ChatHeader } from '@/components/ChatHeader';
@@ -12,8 +12,14 @@ import { MediaLightbox } from '@/components/MediaLightbox';
 import { MessageTimeline } from '@/components/MessageTimeline';
 import { RightDrawer } from '@/components/RightDrawer';
 import { UpdateModal } from '@/components/UpdateModal';
+import { QUICK_SEARCH_KEYS } from '@/lib/platform';
 import { normalizeSearchText } from '@/lib/format';
-import { SPRING_SNAPPY, scaleTransitionForSlowMo } from '@/motion/springs';
+import {
+  EXIT,
+  SPRING_SNAPPY,
+  scaleTransitionForSlowMo,
+} from '@/motion/springs';
+import { usePaneShift } from '@/motion/usePaneShift';
 import { useLannerStore } from '@/store/useLannerStore';
 
 const EMPTY_MESSAGES: never[] = [];
@@ -223,7 +229,12 @@ export function AppShell() {
     if (h > 0) setDockHeight(h);
   }, []);
 
+  const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
+
+  const mainRef = useRef<HTMLElement>(null);
+  const paneKey = rightDrawer !== null ? 'with-drawer' : 'full';
+  usePaneShift(mainRef, paneKey);
 
   return (
     <div className="relative flex h-full w-full overflow-hidden bg-canvas text-primary">
@@ -242,6 +253,7 @@ export function AppShell() {
 
       {/* Column 3: Main Message Canvas */}
       <main
+        ref={mainRef}
         id="lanner-main-canvas"
         className="relative flex min-w-0 flex-1 flex-col bg-canvas"
         style={{ backgroundImage: 'var(--color-canvas-ambient)' }}
@@ -256,6 +268,7 @@ export function AppShell() {
             />
             <MessageTimeline
               key={activeChat.id}
+              chatId={activeChat.id}
               isGroup={activeChat.isGroup}
               messages={activeMessages}
               loading={messagesLoading}
@@ -263,6 +276,7 @@ export function AppShell() {
               onJumpHandled={handleJumpHandled}
               topInset={headerHeight + 4}
               bottomInset={dockHeight + 10}
+              widthKey={paneKey}
             />
             <ComposerDock
               chatId={activeChat.id}
@@ -283,7 +297,7 @@ export function AppShell() {
             </p>
             <p className="mt-1.5 max-w-[38ch] text-[14px] leading-[1.5] text-secondary">
               {initialized
-                ? 'Choose a thread from the sidebar or press ⌘\u00A0K to jump anywhere across your chats.'
+                ? `Choose a thread from the sidebar or press ${QUICK_SEARCH_KEYS} to jump anywhere across your chats.`
                 : 'Loading your local workspace and recent conversations…'}
             </p>
           </div>
@@ -295,7 +309,7 @@ export function AppShell() {
             <motion.div
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
+              exit={{ opacity: 0, y: 8, transition: leave }}
               transition={snappy}
               role="status"
               aria-live="polite"

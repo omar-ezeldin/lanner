@@ -9,15 +9,17 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
 import {
+  EXIT,
   SPRING_FLUID,
   SPRING_SNAPPY,
   scaleTransitionForSlowMo,
 } from '@/motion/springs';
+import { useSlidePresence } from '@/motion/useSlidePresence';
 import { useLannerStore } from '@/store/useLannerStore';
 
 const LOCAL_MOCK_PHOTOS = [
@@ -52,6 +54,31 @@ const LOCAL_MOCK_PHOTOS = [
     fileName: 'lanner-architecture.svg',
   },
 ] as const;
+
+/**
+ * The reply / edit strip on top of the message box. It takes its full height at
+ * once and slides up from behind the box, so nothing is laid out while it moves
+ * and the message list can glide with it. On its way out it no longer takes up
+ * room: it hangs above the box and slides back behind it.
+ */
+function ContextStrip({ children }: { children: React.ReactNode }) {
+  const { ref, isPresent } = useSlidePresence<HTMLDivElement>('y');
+  return (
+    <div
+      className={cn(
+        'overflow-hidden',
+        !isPresent && 'pointer-events-none absolute inset-x-0 bottom-full',
+      )}
+    >
+      <div
+        ref={ref}
+        className="rounded-t-2xl border border-b-0 border-glass-border bg-glass shadow-[inset_0_1px_0_var(--color-glass-specular)] transition-colors group-focus-within/dock:border-accent/65"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 
 interface ComposerDockProps {
   chatId: string;
@@ -118,11 +145,28 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
   const isReplying =
     composer.mode === 'reply' && composer.targetMessage !== null;
   const isRecording = composer.mode === 'voice';
+  // The plain row only eases in when it comes back, not when the app opens
+  const hasRecordedRef = useRef(false);
+  if (isRecording) hasRecordedRef.current = true;
 
+  const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
   const fluid = scaleTransitionForSlowMo(SPRING_FLUID, slowMo);
 
-  // Measure dock height cleanly via ResizeObserver for dynamic timeline bottom inset
+  // The strip and the text change the height in one step: report it before the
+  // paint, so the message list moves in the same frame
+  const stripOpen = isReplying || isEditing;
+  useLayoutEffect(() => {
+    const input = textareaRef.current;
+    if (input) {
+      input.style.height = 'auto';
+      input.style.height = `${Math.min(input.scrollHeight, 136)}px`;
+    }
+    const el = containerRef.current;
+    if (el) onHeightChange?.(Math.ceil(el.getBoundingClientRect().height));
+  }, [chatId, draft, onHeightChange, stripOpen]);
+
+  // Everything else that changes it, via ResizeObserver for dynamic timeline bottom inset
   useEffect(() => {
     const el = containerRef.current;
     if (!el || !onHeightChange) return;
@@ -138,14 +182,6 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [onHeightChange]);
-
-  // Auto-resize textarea height cleanly
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 136)}px`;
-  }, [draft, chatId]);
 
   // Focus textarea when entering reply or edit mode
   useEffect(() => {
@@ -274,7 +310,7 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
           <motion.div
             initial={{ opacity: 0, y: 8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            exit={{ opacity: 0, y: 8, scale: 0.98, transition: leave }}
             transition={fluid}
             role="dialog"
             aria-label="Attach photo"
@@ -318,19 +354,14 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
         )}
       </AnimatePresence>
 
-      {/* Main Frosted Composer Dock */}
-      <div className="pointer-events-auto w-full max-w-[920px] overflow-hidden rounded-2xl border border-glass-border bg-glass shadow-[inset_0_1px_0_var(--color-glass-specular)] backdrop-blur-xl transition-colors focus-within:border-accent/65">
-        {/* Reply / Edit Context Strip — smooth height 0 → auto inside overflow-hidden */}
+      {/* Composer: the reply strip, and the message box it slides out of */}
+      <div
+        data-flip="box"
+        className="group/dock pointer-events-auto relative w-full max-w-[920px]"
+      >
         <AnimatePresence initial={false}>
           {(isReplying || isEditing) && composer.targetMessage && (
-            <motion.div
-              key={`${composer.mode}-${composer.targetMessage.id}`}
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={fluid}
-              className="overflow-hidden border-b border-hairline"
-            >
+            <ContextStrip key="context-strip">
               <div className="flex items-center justify-between gap-3 px-3.5 py-2">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-text">
@@ -379,31 +410,28 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
                   <X size={14} strokeWidth={1.65} aria-hidden="true" />
                 </button>
               </div>
-            </motion.div>
+            </ContextStrip>
           )}
         </AnimatePresence>
 
+        <div
+          className={cn(
+            'relative overflow-hidden rounded-b-2xl border border-glass-border bg-glass transition-colors group-focus-within/dock:border-accent/65',
+            stripOpen
+              ? 'border-t-hairline group-focus-within/dock:border-t-hairline'
+              : 'rounded-t-2xl shadow-[inset_0_1px_0_var(--color-glass-specular)]',
+          )}
+        >
         {/* Voice Recording Row vs Standard Composer Row */}
-        <AnimatePresence mode="wait" initial={false}>
           {isRecording ? (
-            <motion.div
+            <div
               key="composer-recording"
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={snappy}
-              className="flex items-center justify-between gap-3 px-3 py-2"
+              className="row-swap-in flex items-center justify-between gap-3 px-3 py-2"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <motion.span
+                <span
                   aria-hidden="true"
-                  animate={{ opacity: [1, 0.35, 1], scale: [1, 0.9, 1] }}
-                  transition={{
-                    duration: 1.35,
-                    repeat: Infinity,
-                    ease: 'easeInOut',
-                  }}
-                  className="h-2.5 w-2.5 shrink-0 rounded-full bg-danger"
+                  className="rec-dot h-2.5 w-2.5 shrink-0 rounded-full bg-danger"
                 />
                 <span className="text-[14px] font-semibold text-primary">
                   Recording voice note…
@@ -414,16 +442,16 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
                   className="flex h-4 items-center gap-[3px]"
                 >
                   {[0.55, 0.95, 0.7, 1, 0.6].map((peak, i) => (
-                    <motion.span
+                    <span
                       key={i}
-                      animate={{ scaleY: [0.3, peak, 0.35] }}
-                      transition={{
-                        duration: 0.75 + i * 0.11,
-                        repeat: Infinity,
-                        ease: 'easeInOut',
-                        delay: i * 0.08,
-                      }}
-                      className="h-3.5 w-[2.5px] origin-center rounded-full bg-danger/75"
+                      style={
+                        {
+                          '--peak': peak,
+                          animationDuration: `${750 + i * 110}ms`,
+                          animationDelay: `${i * -160}ms`,
+                        } as React.CSSProperties
+                      }
+                      className="rec-bar h-3.5 w-[2.5px] origin-center rounded-full bg-danger/75"
                     />
                   ))}
                 </div>
@@ -433,53 +461,47 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
-                <motion.button
+                <button
                   type="button"
-                  whileTap={{ scale: 0.94 }}
-                  transition={snappy}
                   onClick={() => {
                     emitPaused(chatId);
                     clearComposerTarget();
                   }}
                   aria-label="Discard voice recording"
                   title="Discard recording"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl text-secondary transition-colors hover:bg-surface-hover hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+                  className="press flex h-9 w-9 items-center justify-center rounded-xl text-secondary transition-colors hover:bg-surface-hover hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
                 >
                   <Trash2 size={17} strokeWidth={1.65} aria-hidden="true" />
-                </motion.button>
+                </button>
 
-                <motion.button
+                <button
                   type="button"
-                  whileTap={{ scale: 0.94 }}
-                  transition={snappy}
                   onClick={() => void handleSendVoice()}
                   aria-label="Send voice note"
                   title="Send voice note"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-solid text-[#ffffff] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+                  className="press flex h-9 w-9 items-center justify-center rounded-xl bg-accent-solid text-[#ffffff] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
                 >
                   <ArrowUp size={18} strokeWidth={1.65} aria-hidden="true" />
-                </motion.button>
+                </button>
               </div>
-            </motion.div>
+            </div>
           ) : (
-            <motion.div
+            <div
               key="composer-standard"
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={snappy}
-              className="flex items-end gap-2 px-2.5 py-2"
+              className={cn(
+                'flex items-end gap-2 px-2.5 py-2',
+                hasRecordedRef.current && 'row-swap-in',
+              )}
             >
               {/* Attach Photo Toggle */}
-              <motion.button
+              <button
                 type="button"
-                whileTap={{ scale: 0.94 }}
-                transition={snappy}
                 onClick={() => setAttachOpen((prev) => !prev)}
                 aria-label="Attach photo"
                 aria-expanded={attachOpen}
                 title="Attach photo"
                 className={cn(
+                  'press',
                   'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
                   attachOpen
@@ -488,7 +510,7 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
                 )}
               >
                 <ImagePlus size={18} strokeWidth={1.65} aria-hidden="true" />
-              </motion.button>
+              </button>
 
               {/* Auto-resizing bidi textarea */}
               <textarea
@@ -544,8 +566,8 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
                       key="send-btn"
                       type="button"
                       initial={{ opacity: 0, scale: 0.72, rotate: -14 }}
-                      animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                      exit={{ opacity: 0, scale: 0.72, rotate: 14 }}
+                      animate={{ opacity: hasText ? 1 : 0.45, scale: 1, rotate: 0 }}
+                      exit={{ opacity: 0, scale: 0.72, rotate: 14, transition: leave }}
                       whileTap={{ scale: 0.94 }}
                       transition={snappy}
                       disabled={!hasText}
@@ -557,11 +579,8 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
                         isEditing ? 'Save edit (Enter)' : 'Send message (Enter)'
                       }
                       className={cn(
-                        'absolute inset-0 flex items-center justify-center rounded-xl bg-accent-solid text-[#ffffff] transition-opacity',
+                        'absolute inset-0 flex items-center justify-center rounded-xl bg-accent-solid text-[#ffffff]',
                         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
-                        !hasText
-                          ? 'cursor-not-allowed opacity-45'
-                          : 'hover:opacity-95',
                       )}
                     >
                       {isEditing ? (
@@ -576,7 +595,7 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
                       type="button"
                       initial={{ opacity: 0, scale: 0.72, rotate: 14 }}
                       animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                      exit={{ opacity: 0, scale: 0.72, rotate: -14 }}
+                      exit={{ opacity: 0, scale: 0.72, rotate: -14, transition: leave }}
                       whileTap={{ scale: 0.94 }}
                       transition={snappy}
                       onClick={() => {
@@ -592,9 +611,9 @@ export function ComposerDock({ chatId, onHeightChange }: ComposerDockProps) {
                   )}
                 </AnimatePresence>
               </div>
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
+        </div>
       </div>
     </div>
   );
