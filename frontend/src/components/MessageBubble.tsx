@@ -371,10 +371,7 @@ function VoiceNoteCard({
         playheadRef.current.style.transform = `translate3d(${clamped * 100}%, 0, 0)`;
       }
       if (timeRef.current) {
-        const label =
-          clamped > 0
-            ? `${formatDuration(durationMs * clamped)} / ${formatDuration(durationMs)}`
-            : formatDuration(durationMs);
+        const label = formatDuration(durationMs * clamped);
         // Once a second, not every frame: each write lays the text out again
         if (timeRef.current.textContent !== label) {
           timeRef.current.textContent = label;
@@ -464,7 +461,7 @@ function VoiceNoteCard({
       onClick={onCycleSpeed}
       aria-label={`Change playback speed, currently ${speed}x`}
       className={cn(
-        'relative inline-flex h-[22px] min-w-[34px] items-center justify-center overflow-hidden rounded-md px-1.5 text-[11px] font-semibold leading-none tabular-nums transition-colors',
+        'relative inline-flex h-8 min-w-10 items-center justify-center overflow-hidden rounded-[10px] px-1.5 text-[12.5px] font-semibold leading-none tabular-nums transition-colors',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
         isActive
           ? 'bg-accent-soft text-accent-text'
@@ -486,21 +483,7 @@ function VoiceNoteCard({
     </button>
   );
 
-  const durationLabel = (
-    <span ref={timeRef} className="leading-none">
-      {isActive && initialRatio > 0
-        ? `${formatDuration(durationMs * initialRatio)} / ${formatDuration(durationMs)}`
-        : formatDuration(durationMs)}
-    </span>
-  );
-
-  return (
-    <div
-      dir="ltr"
-      className="flex min-w-[264px] max-w-[336px] flex-col gap-1.5 px-0.5 py-0.5"
-    >
-      {/* Row 1: Sculpted tactile Play / Pause squircle + full-width waveform */}
-      <div className="flex items-center gap-3">
+  const playButton = (
         <button
           type="button"
           onClick={onTogglePlay}
@@ -511,7 +494,7 @@ function VoiceNoteCard({
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright focus-visible:ring-offset-1 focus-visible:ring-offset-canvas',
             fromMe
               ? 'bg-accent-solid text-[#ffffff] hover:opacity-95'
-              : 'bg-surface-active text-primary hover:bg-surface-elevated',
+              : 'bg-surface-active text-primary hover:bg-hairline-strong',
           )}
         >
           <AnimatePresence mode="sync" initial={false}>
@@ -561,8 +544,9 @@ function VoiceNoteCard({
             )}
           </AnimatePresence>
         </button>
+  );
 
-        {/* Single accessible role="slider" waveform with dual-layer 60fps clip-path sweep */}
+  const track = (
         <div
           ref={trackRef}
           role="slider"
@@ -663,33 +647,30 @@ function VoiceNoteCard({
             </div>
           )}
         </div>
-      </div>
+  );
 
-      {/* Row 2: duration · speed toggle · timestamp all on one shared baseline */}
-      <div
-        className={cn(
-          'flex items-center justify-between gap-2 text-[11px] leading-none tabular-nums',
-          fromMe ? 'text-bubble-out-meta' : 'text-secondary',
-        )}
-      >
-        {isRtl && metadata ? (
-          <>
-            <div className="flex items-center gap-2">
-              {metadata}
-              {speedButton}
-            </div>
-            {durationLabel}
-          </>
-        ) : (
-          <>
-            {durationLabel}
-            <div className="flex items-center gap-2">
-              {speedButton}
-              {metadata}
-            </div>
-          </>
-        )}
+  const tone = fromMe ? 'text-bubble-out-meta' : 'text-muted';
+
+  // Each time sits under the end of the bars it measures, a control on each side,
+  // and when it was sent is kept apart from how long it is
+  return (
+    <div dir="ltr" className="flex w-[320px] max-w-full flex-col gap-1.5 py-0.5">
+      <div className="flex items-start gap-3">
+        {playButton}
+        <div className="min-w-0 flex-1">
+          <div className="flex">{track}</div>
+          <div className={cn('mt-1 flex justify-between text-[11px] leading-none tabular-nums', tone)}>
+            <span ref={timeRef}>{formatDuration(durationMs * initialRatio)}</span>
+            <span>{formatDuration(durationMs)}</span>
+          </div>
+        </div>
+        <div className="flex h-10 shrink-0 items-center">{speedButton}</div>
       </div>
+      {metadata && (
+        <div className={cn('flex border-t border-hairline pt-1.5', isRtl ? 'justify-start' : 'justify-end')}>
+          {metadata}
+        </div>
+      )}
     </div>
   );
 }
