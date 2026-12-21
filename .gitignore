@@ -64,7 +64,9 @@ accounts/
 local-data/
 
 # Local media cache & backups
-media/
+# (rooted: a bare "media/" also hid the Go package backend/internal/media)
+/media/
+/backend/media/
 thumbnails/
 backups/
 exports/
