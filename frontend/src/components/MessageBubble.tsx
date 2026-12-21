@@ -582,7 +582,7 @@ function VoiceNoteCard({
           {/* Base unplayed bars */}
           <div
             aria-hidden="true"
-            className="flex h-full w-full items-center gap-[2.5px]"
+            className="flex h-full w-full items-center gap-[3.5px]"
           >
             {waveformBars.map((amp, idx) => {
               const heightPct = Math.round(
@@ -610,7 +610,7 @@ function VoiceNoteCard({
           >
           <div
             ref={playedBarsRef}
-            className="flex h-full w-full items-center gap-[2.5px]"
+            className="flex h-full w-full items-center gap-[3.5px]"
             style={{ transform: `translate3d(${(1 - initialRatio) * 100}%, 0, 0)` }}
           >
             {waveformBars.map((amp, idx) => {
@@ -654,8 +654,9 @@ function VoiceNoteCard({
 
   // One time only: how long it is, then how far you are
   return (
-    <div dir="ltr" className="flex w-[320px] max-w-full items-center gap-3">
-      {playButton}
+    <div dir="ltr" className="flex w-[320px] max-w-full items-start gap-3">
+      {/* Both buttons are centred on the bars, not on the bubble */}
+      <div className="flex h-11 shrink-0 items-center">{playButton}</div>
       <div className="min-w-0 flex-1">
         <div className="flex">{track}</div>
         <div className={cn('mt-1 flex items-center justify-between', isRtl && 'flex-row-reverse')}>
@@ -671,7 +672,7 @@ function VoiceNoteCard({
           {metadata}
         </div>
       </div>
-      {speedButton}
+      <div className="flex h-11 shrink-0 items-center">{speedButton}</div>
     </div>
   );
 }
