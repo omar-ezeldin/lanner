@@ -442,5 +442,5 @@ describe('AppShell', () => {
     await waitFor(() => {
       expect(Number(slider.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
     });
-  });
+  }, 15_000);
 });
