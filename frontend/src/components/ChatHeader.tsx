@@ -149,9 +149,9 @@ export function ChatHeader({
   return (
     <header
       ref={headerRef}
-      className="pointer-events-none absolute top-0 inset-x-0 z-30 flex flex-col items-center gap-2 bg-[linear-gradient(to_bottom,var(--color-canvas)_24px,transparent_60px)] px-4 pt-3 pb-4"
+      className="absolute top-0 inset-x-0 z-30 flex flex-col items-center"
     >
-      <div data-flip="box" className="pointer-events-auto flex h-14 w-full max-w-[920px] items-center justify-between gap-3 rounded-2xl border border-glass-border bg-glass px-3 shadow-[inset_0_1px_0_var(--color-glass-specular)]">
+      <div data-flip="box" className="relative z-10 flex h-14 w-full items-center justify-between gap-3 border-b border-hairline bg-glass px-3">
         {/* Left: Avatar + Title + Subtitle */}
         <button
           type="button"
@@ -159,7 +159,7 @@ export function ChatHeader({
             setRightDrawer(rightDrawer === 'info' ? null : 'info')
           }
           aria-label={`View details for ${chat.title}`}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 pr-2.5 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+          className="flex min-w-0 items-center gap-3 rounded-[10px] px-1.5 py-0.5 pr-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
         >
           <Avatar
             name={chat.title}
@@ -170,7 +170,7 @@ export function ChatHeader({
             isOnline={
               !chat.isSelfChat && !chat.isGroup && chat.presence !== 'offline'
             }
-            surfaceRingClass="ring-canvas"
+            surfaceRingClass="ring-glass"
           />
 
           <div className="min-w-0 flex-1 text-left">
@@ -264,11 +264,11 @@ export function ChatHeader({
       <AnimatePresence>
         {inChatSearchOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -6, scale: 0.99 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.99, transition: leave }}
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12, transition: leave }}
             transition={fluid}
-            className="pointer-events-auto w-full max-w-[920px] rounded-xl border border-glass-border bg-glass px-3 py-2 shadow-[inset_0_1px_0_var(--color-glass-specular)]"
+            className="w-full border-b border-hairline bg-glass px-4 py-2"
           >
             <div className="flex items-center gap-2">
               <Search

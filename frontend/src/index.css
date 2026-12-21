@@ -39,7 +39,7 @@
   --color-bubble-in-specular: rgba(255, 255, 255, 0.045);
   --color-warning: #fbbf24;
   --color-danger: #f87171;
-  --color-glass: rgb(20, 20, 18);
+  --color-glass: #1d1d1a;
   --color-glass-border: rgba(255, 255, 255, 0.09);
   --color-glass-specular: rgba(255, 255, 255, 0.06);
   --color-canvas-ambient: radial-gradient(
@@ -198,6 +198,11 @@
     border-color: var(--color-hairline);
     scrollbar-width: thin;
     scrollbar-color: var(--color-scrollbar-thumb) transparent;
+  }
+
+  /* Our search fields have their own clear button */
+  input[type="search"]::-webkit-search-cancel-button {
+    display: none;
   }
 
   *::-webkit-scrollbar {

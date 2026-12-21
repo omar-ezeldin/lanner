@@ -141,7 +141,7 @@ export const MessageTimeline = memo(function MessageTimeline({
   loading = false,
   jumpTarget,
   onJumpHandled,
-  topInset = 92,
+  topInset = 68,
   bottomInset = 92,
   widthKey = '',
 }: MessageTimelineProps) {
@@ -297,7 +297,7 @@ export const MessageTimeline = memo(function MessageTimeline({
         setStickyDateLabel((prev) => (prev === null ? prev : null));
         return;
       }
-      const headerBottom = currentTop + Math.max(72, topInset - 8);
+      const headerBottom = currentTop + topInset - 8;
       const firstVisible =
         vItems.find((item) => item.end > headerBottom) ?? vItems[0];
       if (!firstVisible) {
@@ -581,7 +581,7 @@ export const MessageTimeline = memo(function MessageTimeline({
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 z-[25] flex h-7 items-center justify-center"
-        style={{ top: `${Math.max(74, topInset - 14)}px` }}
+        style={{ top: `${topInset - 2}px` }}
       >
         <AnimatePresence mode="wait">
           {isScrolling && stickyDateLabel && (

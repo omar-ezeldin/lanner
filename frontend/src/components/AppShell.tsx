@@ -73,7 +73,7 @@ export function AppShell() {
     messageId: string;
     still?: boolean;
   } | null>(null);
-  const [headerHeight, setHeaderHeight] = useState(88);
+  const [headerHeight, setHeaderHeight] = useState(56);
   const [dockHeight, setDockHeight] = useState(76);
 
   // Sync <meta name="theme-color"> when switching Obsidian ↔ Alabaster
@@ -279,7 +279,7 @@ export function AppShell() {
               loading={messagesLoading}
               jumpTarget={jumpTarget}
               onJumpHandled={handleJumpHandled}
-              topInset={headerHeight + 4}
+              topInset={headerHeight + 12}
               bottomInset={dockHeight + 10}
               widthKey={paneKey}
             />
