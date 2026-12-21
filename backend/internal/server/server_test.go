@@ -213,8 +213,8 @@ func TestServerAllRoutesAndLiveWebSocket(t *testing.T) {
 	if len(chatList.Items) < 3 {
 		t.Fatalf("expected seeded personal chats, got %d", len(chatList.Items))
 	}
-	detail := decodeResp[domain.ChatDetails](t, doJSON(t, c, "GET", ts.URL+"/api/chats/detail?accountId=acc-personal&chatId=chat-akram", "", nil), 200)
-	if detail.Title != "Akram Sherif" || len(detail.Participants) < 2 {
+	detail := decodeResp[domain.ChatDetails](t, doJSON(t, c, "GET", ts.URL+"/api/chats/detail?accountId=acc-personal&chatId=chat-ziad", "", nil), 200)
+	if detail.Title != "Ziad Hany" || len(detail.Participants) < 2 {
 		t.Fatalf("unexpected chat detail: %+v", detail)
 	}
 
@@ -232,20 +232,20 @@ func TestServerAllRoutesAndLiveWebSocket(t *testing.T) {
 		t.Fatal("expected chat archived")
 	}
 	muted := decodeResp[domain.ChatSummary](t, doJSON(t, c, "POST", ts.URL+"/api/chats/mute", "", map[string]any{
-		"accountId": "acc-personal", "chatId": "chat-akram", "muted": true,
+		"accountId": "acc-personal", "chatId": "chat-ziad", "muted": true,
 	}), 200)
 	if !muted.IsMuted {
 		t.Fatal("expected chat muted")
 	}
 	if resp := doJSON(t, c, "POST", ts.URL+"/api/chats/read", "", map[string]any{
-		"accountId": "acc-personal", "chatId": "chat-akram",
+		"accountId": "acc-personal", "chatId": "chat-ziad",
 	}); resp.StatusCode != 204 {
 		t.Fatalf("expected 204 for markRead, got %d", resp.StatusCode)
 	} else {
 		resp.Body.Close()
 	}
 	if resp := doJSON(t, c, "POST", ts.URL+"/api/chats/draft", "", map[string]any{
-		"accountId": "acc-personal", "chatId": "chat-akram", "text": "Draft note",
+		"accountId": "acc-personal", "chatId": "chat-ziad", "text": "Draft note",
 	}); resp.StatusCode != 204 {
 		t.Fatalf("expected 204 for saveDraft, got %d", resp.StatusCode)
 	} else {
@@ -255,7 +255,7 @@ func TestServerAllRoutesAndLiveWebSocket(t *testing.T) {
 	// SendPresence must forward composing/recording/paused.
 	for _, st := range []string{"composing", "recording", "paused"} {
 		resp := doJSON(t, c, "POST", ts.URL+"/api/chats/presence", "", map[string]any{
-			"accountId": "acc-personal", "chatId": "chat-akram", "state": st,
+			"accountId": "acc-personal", "chatId": "chat-ziad", "state": st,
 		})
 		resp.Body.Close()
 		if resp.StatusCode != 204 {
@@ -274,34 +274,34 @@ func TestServerAllRoutesAndLiveWebSocket(t *testing.T) {
 	// Messages list / send / edit / reaction / star / poll vote / delete
 	msgList := decodeResp[struct {
 		Items []domain.MessageRecord `json:"items"`
-	}](t, doJSON(t, c, "GET", ts.URL+"/api/messages?accountId=acc-personal&chatId=chat-akram&limit=20", "", nil), 200)
+	}](t, doJSON(t, c, "GET", ts.URL+"/api/messages?accountId=acc-personal&chatId=chat-ziad&limit=20", "", nil), 200)
 	if len(msgList.Items) == 0 {
-		t.Fatal("expected seeded messages in chat-akram")
+		t.Fatal("expected seeded messages in chat-ziad")
 	}
 
 	sent := decodeResp[domain.MessageRecord](t, doJSON(t, c, "POST", ts.URL+"/api/messages", "", map[string]any{
-		"accountId": "acc-personal", "chatId": "chat-akram", "clientTempId": "tmp-ws-1", "body": "اختبار البحث في لانر",
+		"accountId": "acc-personal", "chatId": "chat-ziad", "clientTempId": "tmp-ws-1", "body": "اختبار البحث في لانر",
 	}), 200)
 	if sent.Dir != domain.TextDirectionRTL {
 		t.Fatalf("expected RTL dir, got %q", sent.Dir)
 	}
 
 	edited := decodeResp[domain.MessageRecord](t, doJSON(t, c, "PATCH", ts.URL+"/api/messages", "", map[string]any{
-		"accountId": "acc-personal", "chatId": "chat-akram", "messageId": sent.ID, "text": "اختبار البحث في لانر — معدل",
+		"accountId": "acc-personal", "chatId": "chat-ziad", "messageId": sent.ID, "text": "اختبار البحث في لانر — معدل",
 	}), 200)
 	if edited.EditedAt == "" {
 		t.Fatal("expected editedAt to be set")
 	}
 
 	reacted := decodeResp[domain.MessageRecord](t, doJSON(t, c, "POST", ts.URL+"/api/messages/reaction", "", map[string]any{
-		"accountId": "acc-personal", "chatId": "chat-akram", "messageId": sent.ID, "emoji": "👍",
+		"accountId": "acc-personal", "chatId": "chat-ziad", "messageId": sent.ID, "emoji": "👍",
 	}), 200)
 	if len(reacted.Reactions) != 1 {
 		t.Fatalf("expected 1 reaction, got %+v", reacted.Reactions)
 	}
 
 	starred := decodeResp[domain.MessageRecord](t, doJSON(t, c, "POST", ts.URL+"/api/messages/star", "", map[string]any{
-		"accountId": "acc-personal", "chatId": "chat-akram", "messageId": sent.ID, "starred": true,
+		"accountId": "acc-personal", "chatId": "chat-ziad", "messageId": sent.ID, "starred": true,
 	}), 200)
 	if !starred.IsStarred {
 		t.Fatal("expected starred=true")
@@ -326,9 +326,9 @@ func TestServerAllRoutesAndLiveWebSocket(t *testing.T) {
 	// Media drawer
 	mediaResp := decodeResp[struct {
 		Items []domain.MediaItem `json:"items"`
-	}](t, doJSON(t, c, "GET", ts.URL+"/api/media?accountId=acc-personal&chatId=chat-akram", "", nil), 200)
+	}](t, doJSON(t, c, "GET", ts.URL+"/api/media?accountId=acc-personal&chatId=chat-ziad", "", nil), 200)
 	if len(mediaResp.Items) == 0 {
-		t.Fatal("expected media/link items in chat-akram")
+		t.Fatal("expected media/link items in chat-ziad")
 	}
 
 	// Backups & Export (JSON & HTML)
@@ -343,21 +343,21 @@ func TestServerAllRoutesAndLiveWebSocket(t *testing.T) {
 		t.Fatalf("unexpected created backup: %+v", createdBkp)
 	}
 	expJSON := decodeResp[domain.ExportResult](t, doJSON(t, c, "POST", ts.URL+"/api/chats/export", "", map[string]any{
-		"accountId": "acc-personal", "chatId": "chat-akram", "format": "json", "includeMedia": true,
+		"accountId": "acc-personal", "chatId": "chat-ziad", "format": "json", "includeMedia": true,
 	}), 200)
 	if expJSON.Format != "json" || expJSON.MessageCount == 0 {
 		t.Fatalf("unexpected json export: %+v", expJSON)
 	}
 	expHTML := decodeResp[domain.ExportResult](t, doJSON(t, c, "POST", ts.URL+"/api/chats/export", "", map[string]any{
-		"accountId": "acc-personal", "chatId": "chat-akram", "format": "html",
+		"accountId": "acc-personal", "chatId": "chat-ziad", "format": "html",
 	}), 200)
-	if !strings.Contains(expHTML.ExportContent, "Akram Sherif") {
+	if !strings.Contains(expHTML.ExportContent, "Ziad Hany") {
 		t.Fatal("expected chat title in HTML export")
 	}
 
 	// Delete message
 	deleted := decodeResp[domain.MessageRecord](t, doJSON(t, c, "DELETE", ts.URL+"/api/messages", "", map[string]any{
-		"accountId": "acc-personal", "chatId": "chat-akram", "messageId": sent.ID, "scope": "everyone",
+		"accountId": "acc-personal", "chatId": "chat-ziad", "messageId": sent.ID, "scope": "everyone",
 	}), 200)
 	if !deleted.Deleted {
 		t.Fatal("expected deleted=true")

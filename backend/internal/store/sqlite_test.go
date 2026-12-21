@@ -121,7 +121,7 @@ func TestStoreCRUDPaginationAndMedia(t *testing.T) {
 	// Insert messages incl. media, doc, link, poll.
 	msgs := []domain.MessageRecord{
 		{
-			ID: "m-1", ChatID: "c-group", AccountID: "acc-1", SenderID: "u-akram", SenderName: "Akram",
+			ID: "m-1", ChatID: "c-group", AccountID: "acc-1", SenderID: "u-ziad", SenderName: "Ziad",
 			Kind: domain.MessageKindText, Body: "Check docs at https://lanner.app/docs right now",
 			CreatedAt: "2026-12-20T10:01:00Z",
 		},
@@ -134,7 +134,7 @@ func TestStoreCRUDPaginationAndMedia(t *testing.T) {
 			CreatedAt: "2026-12-20T10:02:00Z",
 		},
 		{
-			ID: "m-3", ChatID: "c-group", AccountID: "acc-1", SenderID: "me", SenderName: "Omar", FromMe: true,
+			ID: "m-3", ChatID: "c-group", AccountID: "acc-1", SenderID: "me", SenderName: "Karim", FromMe: true,
 			Kind: domain.MessageKindDocument, Body: "Architecture PDF",
 			Media: &domain.MediaAttachment{
 				MediaID: "med-doc-1", Kind: "document", MimeType: "application/pdf", FileName: "arch.pdf", SizeBytes: 120000,
@@ -142,13 +142,13 @@ func TestStoreCRUDPaginationAndMedia(t *testing.T) {
 			CreatedAt: "2026-12-20T10:03:00Z",
 		},
 		{
-			ID: "m-4", ChatID: "c-group", AccountID: "acc-1", SenderID: "u-akram", SenderName: "Akram",
+			ID: "m-4", ChatID: "c-group", AccountID: "acc-1", SenderID: "u-ziad", SenderName: "Ziad",
 			Kind: domain.MessageKindPoll, Body: "Release day?",
 			Poll: &domain.PollData{
 				Question:    "Release day?",
 				MultiSelect: false,
 				Options: []domain.PollOption{
-					{ID: "opt-1", Label: "Thursday", VoterIDs: []string{"u-akram"}},
+					{ID: "opt-1", Label: "Thursday", VoterIDs: []string{"u-ziad"}},
 					{ID: "opt-2", Label: "Sunday", VoterIDs: []string{}},
 				},
 				TotalVotes: 1,
@@ -175,11 +175,11 @@ func TestStoreCRUDPaginationAndMedia(t *testing.T) {
 	if err != nil || edited.Dir != domain.TextDirectionRTL || edited.EditedAt == "" {
 		t.Fatalf("EditMessage failed: %+v, err=%v", edited, err)
 	}
-	reacted, err := s.ToggleReaction("c-group", "m-1", "me", "Omar", true, "🔥")
+	reacted, err := s.ToggleReaction("c-group", "m-1", "me", "Karim", true, "🔥")
 	if err != nil || len(reacted.Reactions) != 1 {
 		t.Fatalf("ToggleReaction add failed: %+v, err=%v", reacted, err)
 	}
-	reacted, err = s.ToggleReaction("c-group", "m-1", "me", "Omar", true, "🔥")
+	reacted, err = s.ToggleReaction("c-group", "m-1", "me", "Karim", true, "🔥")
 	if err != nil || len(reacted.Reactions) != 0 {
 		t.Fatalf("ToggleReaction remove failed: %+v, err=%v", reacted, err)
 	}

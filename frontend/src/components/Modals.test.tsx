@@ -67,10 +67,10 @@ describe('Milestone 4 & 5 Modals', () => {
 
       // English chat search
       await user.clear(input);
-      await user.type(input, 'akram');
+      await user.type(input, 'ziad');
       await waitFor(() => {
         expect(
-          screen.getByRole('option', { name: /akram sherif/i }),
+          screen.getByRole('option', { name: /ziad hany/i }),
         ).toBeInTheDocument();
       });
     });
@@ -177,7 +177,7 @@ describe('Milestone 4 & 5 Modals', () => {
         fileName: 'first.png',
         url: 'data:image/png;base64,iVBORw0KGgo=',
         caption: 'First studio render',
-        senderName: 'Akram Sherif',
+        senderName: 'Ziad Hany',
         createdAt: '2026-12-20T10:00:00Z',
       },
       {

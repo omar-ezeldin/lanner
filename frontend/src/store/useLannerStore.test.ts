@@ -44,8 +44,8 @@ describe('useLannerStore', () => {
 
   it('enforces strict isolation when switching accounts', async () => {
     const store = useLannerStore.getState();
-    store.setLightboxMediaId('media-akram-arch');
-    store.setDraft('chat-akram', 'Personal unsent draft');
+    store.setLightboxMediaId('media-ziad-arch');
+    store.setDraft('chat-ziad', 'Personal unsent draft');
     store.setChatSearchQuery('lanner');
 
     await store.switchAccount('acc-work');
@@ -56,14 +56,14 @@ describe('useLannerStore', () => {
     expect(next.chatSearchQuery).toBe('');
     expect(next.chats.every((c) => c.accountId === 'acc-work')).toBe(true);
     expect(next.activeChatId).toBe(next.chats[0]?.id);
-    expect(next.messagesByChat['chat-akram']).toBeUndefined();
-    expect(next.composer.draftByChat['chat-akram']).toBeUndefined();
+    expect(next.messagesByChat['chat-ziad']).toBeUndefined();
+    expect(next.composer.draftByChat['chat-ziad']).toBeUndefined();
     expect(next.backups.every((b) => b.accountId === 'acc-work')).toBe(true);
 
     // Switching back restores Personal's isolated draft without leaking Work state
     await next.switchAccount('acc-personal');
     const back = useLannerStore.getState();
-    expect(back.composer.draftByChat['chat-akram']).toBe('Personal unsent draft');
+    expect(back.composer.draftByChat['chat-ziad']).toBe('Personal unsent draft');
     expect(back.messagesByChat['chat-design-guild']).toBeUndefined();
   });
 
@@ -78,48 +78,48 @@ describe('useLannerStore', () => {
   });
 
   it('handles send, reply, edit, delete, reaction, and poll voting reactively', async () => {
-    await useLannerStore.getState().selectChat('chat-akram');
+    await useLannerStore.getState().selectChat('chat-ziad');
 
     // Send message & verify live status transition via TransportEvent
     const sent = await useLannerStore.getState().sendMessage('Testing store send');
     expect(sent).not.toBeNull();
     expect(
-      useLannerStore.getState().messagesByChat['chat-akram']?.some((m) => m.id === sent!.id),
+      useLannerStore.getState().messagesByChat['chat-ziad']?.some((m) => m.id === sent!.id),
     ).toBe(true);
 
     await wait(80);
     const updatedMsg = useLannerStore
       .getState()
-      .messagesByChat['chat-akram']?.find((m) => m.id === sent!.id);
+      .messagesByChat['chat-ziad']?.find((m) => m.id === sent!.id);
     expect(updatedMsg?.status).toBe('read');
 
     // Edit via composer mode
     useLannerStore.getState().setComposerMode('edit', updatedMsg!);
-    expect(useLannerStore.getState().composer.draftByChat['chat-akram']).toBe(
+    expect(useLannerStore.getState().composer.draftByChat['chat-ziad']).toBe(
       'Testing store send',
     );
     await useLannerStore.getState().sendMessage('تعديل الرسالة عبر المتجر');
     const edited = useLannerStore
       .getState()
-      .messagesByChat['chat-akram']?.find((m) => m.id === sent!.id);
+      .messagesByChat['chat-ziad']?.find((m) => m.id === sent!.id);
     expect(edited?.body).toBe('تعديل الرسالة عبر المتجر');
     expect(edited?.dir).toBe('rtl');
     expect(useLannerStore.getState().composer.mode).toBe('idle');
 
     // Reaction & delete
-    await useLannerStore.getState().toggleReaction('chat-akram', sent!.id, '🎉');
+    await useLannerStore.getState().toggleReaction('chat-ziad', sent!.id, '🎉');
     expect(
       useLannerStore
         .getState()
-        .messagesByChat['chat-akram']?.find((m) => m.id === sent!.id)
+        .messagesByChat['chat-ziad']?.find((m) => m.id === sent!.id)
         ?.reactions.some((r) => r.emoji === '🎉'),
     ).toBe(true);
 
-    await useLannerStore.getState().deleteMessage('chat-akram', sent!.id);
+    await useLannerStore.getState().deleteMessage('chat-ziad', sent!.id);
     expect(
       useLannerStore
         .getState()
-        .messagesByChat['chat-akram']?.find((m) => m.id === sent!.id)?.deleted,
+        .messagesByChat['chat-ziad']?.find((m) => m.id === sent!.id)?.deleted,
     ).toBe(true);
 
     // Poll vote
@@ -145,8 +145,8 @@ describe('useLannerStore', () => {
     store.toggleSlowMo();
     expect(useLannerStore.getState().slowMo).toBe(true);
 
-    store.toggleVoicePlayback('msg-akram-27');
-    expect(useLannerStore.getState().voicePlayback.activeMessageId).toBe('msg-akram-27');
+    store.toggleVoicePlayback('msg-ziad-27');
+    expect(useLannerStore.getState().voicePlayback.activeMessageId).toBe('msg-ziad-27');
     expect(useLannerStore.getState().voicePlayback.isPlaying).toBe(true);
 
     store.seekVoiceNote(0.65);
@@ -159,7 +159,7 @@ describe('useLannerStore', () => {
     store.cycleVoiceSpeed();
     expect(useLannerStore.getState().voicePlayback.speed).toBe(1);
 
-    store.toggleVoicePlayback('msg-akram-27');
+    store.toggleVoicePlayback('msg-ziad-27');
     expect(useLannerStore.getState().voicePlayback.isPlaying).toBe(false);
   });
 
@@ -170,7 +170,7 @@ describe('useLannerStore', () => {
     expect(useLannerStore.getState().backups.length).toBe(initialBackupCount + 1);
     expect(useLannerStore.getState().backupProgress?.progress).toBe(100);
 
-    const exported = await useLannerStore.getState().exportChat('chat-akram', 'json');
+    const exported = await useLannerStore.getState().exportChat('chat-ziad', 'json');
     expect(exported?.format).toBe('json');
     expect(useLannerStore.getState().lastExportResult?.fileName).toContain('.json');
 
@@ -187,7 +187,7 @@ describe('useLannerStore', () => {
 
   it('prevents cross-account leaks for exportChat and in-flight sendMessage/editMessage', async () => {
     // 1. switchAccount resets lastExportResult
-    await useLannerStore.getState().exportChat('chat-akram', 'json');
+    await useLannerStore.getState().exportChat('chat-ziad', 'json');
     expect(useLannerStore.getState().lastExportResult).not.toBeNull();
 
     await useLannerStore.getState().switchAccount('acc-work');
@@ -220,10 +220,10 @@ describe('useLannerStore', () => {
     });
 
     await initStore(wrappedEngine);
-    await useLannerStore.getState().selectChat('chat-akram');
-    useLannerStore.getState().setDraft('chat-akram', 'Draft to send before switching');
+    await useLannerStore.getState().selectChat('chat-ziad');
+    useLannerStore.getState().setDraft('chat-ziad', 'Draft to send before switching');
 
-    const exportPromise = useLannerStore.getState().exportChat('chat-akram', 'json');
+    const exportPromise = useLannerStore.getState().exportChat('chat-ziad', 'json');
     const sendPromise = useLannerStore.getState().sendMessage('Draft to send before switching');
 
     // Switch to Work while both are in-flight and type a Work draft
@@ -241,13 +241,13 @@ describe('useLannerStore', () => {
       'Active Work composer draft',
     );
 
-    // Switching back to Personal confirms chat-akram's sent draft was cleaned up
+    // Switching back to Personal confirms chat-ziad's sent draft was cleaned up
     await useLannerStore.getState().switchAccount('acc-personal');
-    expect(useLannerStore.getState().composer.draftByChat['chat-akram']).toBeUndefined();
+    expect(useLannerStore.getState().composer.draftByChat['chat-ziad']).toBeUndefined();
 
     // Now test edit-mode send completing after account switch
-    await useLannerStore.getState().selectChat('chat-akram');
-    const targetMsg = useLannerStore.getState().messagesByChat['chat-akram']![0]!;
+    await useLannerStore.getState().selectChat('chat-ziad');
+    const targetMsg = useLannerStore.getState().messagesByChat['chat-ziad']![0]!;
     useLannerStore.getState().setComposerMode('edit', targetMsg);
     const editPromise = useLannerStore.getState().sendMessage('Edited while switching');
 
@@ -351,7 +351,7 @@ describe('useLannerStore', () => {
     resetStore();
     const engine = new MockEngine({ fastTimers: true, disableAutoReply: false });
     await initStore(engine);
-    await useLannerStore.getState().selectChat('chat-akram');
+    await useLannerStore.getState().selectChat('chat-ziad');
 
     const sent = await useLannerStore.getState().sendMessage('Checking status and auto-reply');
     expect(sent).not.toBeNull();
@@ -360,8 +360,8 @@ describe('useLannerStore', () => {
     await wait(180);
 
     const state = useLannerStore.getState();
-    const akramChat = state.chats.find((c) => c.id === 'chat-akram');
-    expect(akramChat?.unreadCount).toBe(0);
+    const ziadChat = state.chats.find((c) => c.id === 'chat-ziad');
+    expect(ziadChat?.unreadCount).toBe(0);
 
     // Now test message.status updating chats[i].lastMessage.status & chatDetailsById[chatId].lastMessage.status
     resetStore();
@@ -453,23 +453,23 @@ describe('useLannerStore', () => {
   });
 
   it('persists drafts via saveDraft, preserves/restores unsent draft across edit cancel, and handles updater check edge cases', async () => {
-    await useLannerStore.getState().selectChat('chat-akram');
+    await useLannerStore.getState().selectChat('chat-ziad');
 
     // setDraft syncs draftText on ChatSummary via transport.saveDraft
-    useLannerStore.getState().setDraft('chat-akram', 'My unsent message');
+    useLannerStore.getState().setDraft('chat-ziad', 'My unsent message');
     await wait(10);
     expect(
-      useLannerStore.getState().chats.find((c) => c.id === 'chat-akram')?.draftText,
+      useLannerStore.getState().chats.find((c) => c.id === 'chat-ziad')?.draftText,
     ).toBe('My unsent message');
 
     // Entering edit mode shows target message body, cancelling restores unsent draft
-    const targetMsg = useLannerStore.getState().messagesByChat['chat-akram']![0]!;
+    const targetMsg = useLannerStore.getState().messagesByChat['chat-ziad']![0]!;
     useLannerStore.getState().setComposerMode('edit', targetMsg);
-    expect(useLannerStore.getState().composer.draftByChat['chat-akram']).toBe(targetMsg.body);
+    expect(useLannerStore.getState().composer.draftByChat['chat-ziad']).toBe(targetMsg.body);
 
     useLannerStore.getState().clearComposerTarget();
     expect(useLannerStore.getState().composer.mode).toBe('idle');
-    expect(useLannerStore.getState().composer.draftByChat['chat-akram']).toBe('My unsent message');
+    expect(useLannerStore.getState().composer.draftByChat['chat-ziad']).toBe('My unsent message');
 
     // Updater: ready phase does not flicker back to checking/available
     await useLannerStore.getState().downloadUpdate();
@@ -500,9 +500,9 @@ describe('useLannerStore', () => {
     const engine = new MockEngine({ fastTimers: true, disableAutoReply: true });
     await initStore(engine);
 
-    await useLannerStore.getState().sendPresence('chat-akram', 'composing');
-    expect(engine.getLastOutboundPresence('acc-personal', 'chat-akram')).toBe('composing');
-    expect(useLannerStore.getState().typingByChat['chat-akram']).toBeUndefined();
+    await useLannerStore.getState().sendPresence('chat-ziad', 'composing');
+    expect(engine.getLastOutboundPresence('acc-personal', 'chat-ziad')).toBe('composing');
+    expect(useLannerStore.getState().typingByChat['chat-ziad']).toBeUndefined();
 
     // No-op when chatId is empty
     const spy = vi.spyOn(engine, 'sendPresence');
@@ -524,7 +524,7 @@ describe('useLannerStore', () => {
     // No-op when activeAccountId is null
     resetStore();
     await expect(
-      useLannerStore.getState().sendPresence('chat-akram', 'composing'),
+      useLannerStore.getState().sendPresence('chat-ziad', 'composing'),
     ).resolves.toBeUndefined();
   });
 });

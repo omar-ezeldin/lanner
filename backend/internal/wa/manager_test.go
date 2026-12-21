@@ -161,10 +161,10 @@ func TestManagerMultiAccountIsolationAndForwarding(t *testing.T) {
 	}
 	defer func() { _ = mgr.Close() }()
 
-	if _, err := mgr.CreateAccount(AccountConfig{ID: "acc-a", Label: "Personal", DisplayName: "Omar A"}); err != nil {
+	if _, err := mgr.CreateAccount(AccountConfig{ID: "acc-a", Label: "Personal", DisplayName: "Karim A"}); err != nil {
 		t.Fatalf("CreateAccount A: %v", err)
 	}
-	if _, err := mgr.CreateAccount(AccountConfig{ID: "acc-b", Label: "Work", DisplayName: "Omar B"}); err != nil {
+	if _, err := mgr.CreateAccount(AccountConfig{ID: "acc-b", Label: "Work", DisplayName: "Karim B"}); err != nil {
 		t.Fatalf("CreateAccount B: %v", err)
 	}
 
@@ -192,7 +192,7 @@ func TestManagerMultiAccountIsolationAndForwarding(t *testing.T) {
 	// Seed one isolated chat per account.
 	stA, _ := mgr.GetStore("acc-a")
 	stB, _ := mgr.GetStore("acc-b")
-	if err := stA.UpsertChat(domain.ChatSummary{ID: "chat-1@s.whatsapp.net", Title: "Akram", LastActivityAt: "2026-12-20T10:00:00Z"}); err != nil {
+	if err := stA.UpsertChat(domain.ChatSummary{ID: "chat-1@s.whatsapp.net", Title: "Ziad", LastActivityAt: "2026-12-20T10:00:00Z"}); err != nil {
 		t.Fatalf("upsert chat A: %v", err)
 	}
 	if err := stB.UpsertChat(domain.ChatSummary{ID: "chat-2@s.whatsapp.net", Title: "Release Ops", LastActivityAt: "2026-12-20T10:00:00Z"}); err != nil {
@@ -217,7 +217,7 @@ func TestManagerMultiAccountIsolationAndForwarding(t *testing.T) {
 		AccountID:    "acc-a",
 		ChatID:       "chat-1@s.whatsapp.net",
 		ClientTempID: "tmp-1",
-		Body:         "مرحبا أكرم — testing Lanner Phase 2",
+		Body:         "مرحبا زياد — testing Lanner Phase 2",
 	})
 	if err != nil {
 		t.Fatalf("SendMessage: %v", err)
@@ -250,7 +250,7 @@ func TestManagerMultiAccountIsolationAndForwarding(t *testing.T) {
 	}
 
 	// Edit, react, star, delete.
-	edited, err := mgr.EditMessage(ctx, "acc-a", "chat-1@s.whatsapp.net", msg.ID, "أهلاً أكرم — updated text")
+	edited, err := mgr.EditMessage(ctx, "acc-a", "chat-1@s.whatsapp.net", msg.ID, "أهلاً زياد — updated text")
 	if err != nil {
 		t.Fatalf("EditMessage: %v", err)
 	}
@@ -338,7 +338,7 @@ func TestManagerMultiAccountIsolationAndForwarding(t *testing.T) {
 	eventsMu.Unlock()
 
 	// Verify inbound presence callback DOES emit typing.changed.
-	mgr.CallbacksFor("acc-a").OnPresence("chat-1@s.whatsapp.net", "user-akram", "Akram", domain.PresenceStateTyping, "")
+	mgr.CallbacksFor("acc-a").OnPresence("chat-1@s.whatsapp.net", "user-ziad", "Ziad", domain.PresenceStateTyping, "")
 	eventsMu.Lock()
 	foundTyping := false
 	for _, ev := range events {
@@ -432,7 +432,7 @@ func TestToggleReactionAndVotePollNoMutationOnClientError(t *testing.T) {
 	}
 	defer func() { _ = mgr.Close() }()
 
-	if _, err := mgr.CreateAccount(AccountConfig{ID: "acc-err", Label: "Err", DisplayName: "Omar"}); err != nil {
+	if _, err := mgr.CreateAccount(AccountConfig{ID: "acc-err", Label: "Err", DisplayName: "Karim"}); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	boom := domain.NewTransportError(domain.ErrCodeDisconnected, "not connected", true)
@@ -454,12 +454,12 @@ func TestToggleReactionAndVotePollNoMutationOnClientError(t *testing.T) {
 	if err := st.UpsertMessagesBatch([]domain.MessageRecord{
 		{
 			ID: "m-in", ChatID: chatID, AccountID: "acc-err",
-			SenderID: senderJID, SenderName: "Akram", FromMe: false,
+			SenderID: senderJID, SenderName: "Ziad", FromMe: false,
 			Kind: domain.MessageKindText, Body: "Hello group", Reactions: []domain.Reaction{},
 		},
 		{
 			ID: "poll-in", ChatID: chatID, AccountID: "acc-err",
-			SenderID: senderJID, SenderName: "Akram", FromMe: false,
+			SenderID: senderJID, SenderName: "Ziad", FromMe: false,
 			Kind: domain.MessageKindPoll, Body: "Lunch?",
 			Poll: &domain.PollData{
 				Question:    "Lunch?",
@@ -537,7 +537,7 @@ func TestInboundPollVoteHashesUpdatesPollAndEmitsEvent(t *testing.T) {
 	}
 	defer func() { _ = mgr.Close() }()
 
-	if _, err := mgr.CreateAccount(AccountConfig{ID: "acc-poll", Label: "Poll", DisplayName: "Omar"}); err != nil {
+	if _, err := mgr.CreateAccount(AccountConfig{ID: "acc-poll", Label: "Poll", DisplayName: "Karim"}); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	st, _ := mgr.GetStore("acc-poll")

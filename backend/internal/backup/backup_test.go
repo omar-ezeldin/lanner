@@ -43,8 +43,8 @@ func seedTestStore(t *testing.T) (*store.AccountStore, *media.Cache) {
 		},
 		Description: "Project chat & notes",
 		Participants: []domain.ChatParticipant{
-			{ID: "me", DisplayName: "Omar", Role: "admin"},
-			{ID: "u-akram", DisplayName: "Akram <b>", Role: "member"},
+			{ID: "me", DisplayName: "Karim", Role: "admin"},
+			{ID: "u-ziad", DisplayName: "Ziad <b>", Role: "member"},
 		},
 	}); err != nil {
 		t.Fatalf("UpsertChatDetails: %v", err)
@@ -53,7 +53,7 @@ func seedTestStore(t *testing.T) (*store.AccountStore, *media.Cache) {
 	msgs := []domain.MessageRecord{
 		{
 			ID: "m-1", ChatID: "chat-xss", AccountID: "acc-test",
-			SenderID: "u-akram", SenderName: "Akram <b>",
+			SenderID: "u-ziad", SenderName: "Ziad <b>",
 			Kind: domain.MessageKindText,
 			Body: `Hello <img src=x onerror="alert(1)"> & مرحباً`,
 			Dir:  domain.TextDirectionLTR,
@@ -64,7 +64,7 @@ func seedTestStore(t *testing.T) (*store.AccountStore, *media.Cache) {
 		},
 		{
 			ID: "m-2", ChatID: "chat-xss", AccountID: "acc-test",
-			SenderID: "me", SenderName: "Omar", FromMe: true,
+			SenderID: "me", SenderName: "Karim", FromMe: true,
 			Kind: domain.MessageKindImage,
 			Body: "تم رفع الصورة على السيرفر",
 			Dir:  domain.TextDirectionRTL,

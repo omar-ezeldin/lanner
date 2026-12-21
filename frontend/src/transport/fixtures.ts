@@ -163,31 +163,31 @@ function createChatDetails(params: {
   };
 }
 
-function createAkramThread(): MessageSeed[] {
-  const akram = {
-    senderId: 'user-akram',
-    senderName: 'Akram Sherif',
+function createZiadThread(): MessageSeed[] {
+  const ziad = {
+    senderId: 'user-ziad',
+    senderName: 'Ziad Hany',
     senderColor: '#34D399',
     fromMe: false,
   };
   const me = {
     senderId: 'me',
-    senderName: 'Omar Ezzeldin',
+    senderName: 'Karim Adel',
     senderColor: '#10B981',
     fromMe: true,
   };
 
   const pairs: Array<Omit<MessageSeed, 'id' | 'minutesAgo'>> = [
     {
-      ...akram,
-      body: 'Omar, I just checked the early Lanner prototype — the warm obsidian background feels so calm compared to stock clients.',
+      ...ziad,
+      body: 'Karim, I just checked the early Lanner prototype — the warm obsidian background feels so calm compared to stock clients.',
     },
     {
       ...me,
       body: 'Right? Replacing pure black with #111110 and 1px hairlines makes reading long threads way easier on the eyes.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'والله فكرة الـ Warm Alabaster كمان جميلة جداً الصبح في الإضاءة العالية.',
     },
     {
@@ -195,7 +195,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'بالظبط! عايزين الثيمين يبقوا بنفس الجودة — مفيش ثيم يبان إنه متكروت.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'How are you handling Arabic + English mixed threads? Most desktop chat apps mess up alignment.',
     },
     {
@@ -204,7 +204,7 @@ function createAkramThread(): MessageSeed[] {
       isStarred: true,
     },
     {
-      ...akram,
+      ...ziad,
       body: 'حتى لو الرسالة بدأت بـ emoji أو لينك أو @mention؟',
     },
     {
@@ -213,15 +213,15 @@ function createAkramThread(): MessageSeed[] {
       reactions: [
         {
           emoji: '🔥',
-          senderId: 'user-akram',
-          senderName: 'Akram Sherif',
+          senderId: 'user-ziad',
+          senderName: 'Ziad Hany',
           fromMe: false,
           updatedAt: isoMinutesAgo(640),
         },
       ],
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Smart. And what about the Go backend in Phase 2? Still going with whatsmeow + SQLite WAL?',
     },
     {
@@ -229,7 +229,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'Yep — one isolated directory per account: whatsmeow.db, messages.db with FTS5, and local media cache.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Keeping Personal and Work completely isolated on disk is huge. Zero accidental cross-account leaks.',
     },
     {
@@ -237,7 +237,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'Even backups run per account via atomic SQLite VACUUM INTO + optional AES-256-GCM passphrase encryption.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'يا سلام! يعني أقدر آخد نسخة احتياطية لحساب الشغل لوحده وأفتحها في أي وقت؟',
     },
     {
@@ -245,7 +245,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'بالظبط، ومعاها كمان export لأي محادثة كـ JSON أو standalone HTML ملف واحد بيتفتح في أي متصفح.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Wait — did you draw the architecture diagram yet? Send it over if you have it handy.',
     },
     {
@@ -253,7 +253,7 @@ function createAkramThread(): MessageSeed[] {
       kind: 'image',
       body: 'Here is the 3-layer boundary spec — React never touches SQLite or whatsmeow directly.',
       media: {
-        mediaId: 'media-akram-arch',
+        mediaId: 'media-ziad-arch',
         kind: 'image',
         mimeType: 'image/svg+xml',
         fileName: 'lanner-architecture.svg',
@@ -267,15 +267,15 @@ function createAkramThread(): MessageSeed[] {
       reactions: [
         {
           emoji: '👌',
-          senderId: 'user-akram',
-          senderName: 'Akram Sherif',
+          senderId: 'user-ziad',
+          senderName: 'Ziad Hany',
           fromMe: false,
           updatedAt: isoMinutesAgo(560),
         },
         {
           emoji: '✨',
           senderId: 'me',
-          senderName: 'Omar Ezzeldin',
+          senderName: 'Karim Adel',
           fromMe: true,
           updatedAt: isoMinutesAgo(558),
         },
@@ -283,16 +283,16 @@ function createAkramThread(): MessageSeed[] {
       isStarred: true,
     },
     {
-      ...akram,
+      ...ziad,
       body: 'That diagram is super crisp. Having MockEngine implement the exact same Transport interface means UI tests stay deterministic.',
-      replyToMessageId: 'msg-akram-16',
+      replyToMessageId: 'msg-ziad-16',
     },
     {
       ...me,
       body: 'Exactly — and in Phase 2 we swap in HttpWsTransport without touching a single React component.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'طب والأنيميشن؟ سمعتك بتتكلم عن Motion Inspector بسرعة 0.25x.',
     },
     {
@@ -300,7 +300,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'أيوه! عملنا 4 springs مركزيين في springs.ts ومعاهم slow-mo scaler يحافظ على نفس الـ damping ratio بالظبط.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Scaling stiffness by 1/s² and damping by 1/s — nice physics detail.',
     },
     {
@@ -308,7 +308,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'Every shared-element layoutId is also documented in docs/motion.md so nothing collides.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'By the way, how fast is the timeline when a thread hits hundreds of messages?',
     },
     {
@@ -316,7 +316,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'Using @tanstack/react-virtual with dynamic height measurement so even 5,000 messages scroll at 60fps.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'ممتاز. جربت تعمل keyboard shortcuts زي ⌘K للبحث والتبديل السريع بين المحادثات؟',
     },
     {
@@ -324,12 +324,12 @@ function createAkramThread(): MessageSeed[] {
       body: 'آه، Command Palette فيه بحث فوري جوا الحساب الحالي + أوامر سريعة زي تبديل الثيم أو فتح النسخ الاحتياطي.',
     },
     {
-      ...akram,
+      ...ziad,
       kind: 'voice',
       body: '',
       voiceNote: {
-        mediaId: 'voice-akram-1',
-        url: 'mock://voice/akram-feedback-1.ogg',
+        mediaId: 'voice-ziad-1',
+        url: 'mock://voice/ziad-feedback-1.ogg',
         mimeType: 'audio/ogg; codecs=opus',
         durationMs: 28_400,
         waveform: makeWaveform(3, 32),
@@ -339,10 +339,10 @@ function createAkramThread(): MessageSeed[] {
     {
       ...me,
       body: 'Just listened — totally agree on keeping the voice note scrubber interactive with 1x / 1.5x / 2x speed pills.',
-      replyToMessageId: 'msg-akram-27',
+      replyToMessageId: 'msg-ziad-27',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Especially for long Arabic voice notes from family groups 😂 1.5x saves hours every week.',
     },
     {
@@ -350,7 +350,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'حرفياً! ده أهم feature في أي client واتساب محترم.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Are we keeping tabular-nums on all timestamps and voice durations?',
     },
     {
@@ -358,7 +358,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'Always. No horizontal jitter while a voice note counter ticks from 00:08 to 00:09.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Nice. What about desktop RAM usage once Wails v3 lands?',
     },
     {
@@ -367,7 +367,7 @@ function createAkramThread(): MessageSeed[] {
       isStarred: true,
     },
     {
-      ...akram,
+      ...ziad,
       body: 'أقل من 40 ميجا رام في الخلفية؟ مقارنة بـ Electron ده فرق السما والأرض.',
     },
     {
@@ -375,7 +375,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'وكمان التحديثات هتكون موقعة بـ Ed25519 مع قناتين Stable و Canary يشتغلوا جنب بعض.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Side-by-side Canary install without touching my Stable database is chef’s kiss.',
     },
     {
@@ -383,7 +383,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'Yep — com.lanner.canary gets its own AppData folder and tray icon.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Check out the reference link I found on Windows per-user NSIS silent updates: https://nsis.sourceforge.io/Docs/',
     },
     {
@@ -391,7 +391,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'Bookmarked! Per-user %LOCALAPPDATA% install means zero UAC prompts during /S upgrades.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'عظيم جداً. طب خلينا نظبط شكل الـ desk setup للـ screenshot بتاعة README.',
     },
     {
@@ -399,7 +399,7 @@ function createAkramThread(): MessageSeed[] {
       kind: 'image',
       body: 'Sharing the Warm Obsidian vs Warm Alabaster token comparison sheet too.',
       media: {
-        mediaId: 'media-akram-tokens',
+        mediaId: 'media-ziad-tokens',
         kind: 'image',
         mimeType: 'image/svg+xml',
         fileName: 'design-tokens.svg',
@@ -412,13 +412,13 @@ function createAkramThread(): MessageSeed[] {
       },
     },
     {
-      ...akram,
+      ...ziad,
       body: 'يا نهار أبيض على النضافة! الخطوط والتباين مريحين جداً.',
       reactions: [
         {
           emoji: '💚',
           senderId: 'me',
-          senderName: 'Omar Ezzeldin',
+          senderName: 'Karim Adel',
           fromMe: true,
           updatedAt: isoMinutesAgo(240),
         },
@@ -429,7 +429,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'Still polishing the hover actions on bubbles so they never cause layout shift.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Definitely animate only transform and opacity on bubble toolbars.',
     },
     {
@@ -437,7 +437,7 @@ function createAkramThread(): MessageSeed[] {
       body: '100% — GPU-composited properties only, zero width/height animation.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Have you tested right-to-left Arabic quotes inside an English reply bubble?',
     },
     {
@@ -445,7 +445,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'Yes! Both the quoted preview bar and the main bubble body run getBidiProps() independently.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'طب وجربت لو حد عدل رسالته؟ بيظهر label صغير edited؟',
     },
     {
@@ -454,7 +454,7 @@ function createAkramThread(): MessageSeed[] {
       editedAt: isoMinutesAgo(155),
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Smooth. What about deleting a message? Soft tombstone instead of jarring disappearance?',
     },
     {
@@ -462,7 +462,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'Soft tombstone with subtle italic muted styling so reply chains stay coherent.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Good call. How is the multi-account rail looking on the far left?',
     },
     {
@@ -470,7 +470,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'Slim 60px rail with per-account accents: Botanical Jade #10B981 for Personal, Warm Ochre #D4A359 for Work.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Switching accounts should immediately clear any open lightbox or cross-account search state, right?',
     },
     {
@@ -478,7 +478,7 @@ function createAkramThread(): MessageSeed[] {
       body: 'Handled right inside switchAccount() in the Zustand store — clean isolation every time.',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Let’s test search across Arabic diacritics and mixed English terms too.',
     },
     {
@@ -486,12 +486,12 @@ function createAkramThread(): MessageSeed[] {
       body: 'On it — MockEngine search handles case-insensitive English + Arabic substring matching with contextual snippets.',
     },
     {
-      ...akram,
+      ...ziad,
       kind: 'voice',
       body: '',
       voiceNote: {
-        mediaId: 'voice-akram-2',
-        url: 'mock://voice/akram-sprint-plan.ogg',
+        mediaId: 'voice-ziad-2',
+        url: 'mock://voice/ziad-sprint-plan.ogg',
         mimeType: 'audio/ogg; codecs=opus',
         durationMs: 41_200,
         waveform: makeWaveform(11, 32),
@@ -501,22 +501,22 @@ function createAkramThread(): MessageSeed[] {
     {
       ...me,
       body: 'سمعت الفويس نوت! تمام جداً، نخلص Milestone 2 النهاردة وندخل على الـ shell والـ components فوراً.',
-      replyToMessageId: 'msg-akram-59',
+      replyToMessageId: 'msg-ziad-59',
     },
     {
-      ...akram,
+      ...ziad,
       body: 'متحمس أشوف الـ virtualization شغالة على المحادثة دي وهي فيها أكتر من 64 رسالة.',
     },
     {
-      ...akram,
-      body: 'Morning Omar — ready to review the Warm Obsidian workspace layout before we ship?',
+      ...ziad,
+      body: 'Morning Karim — ready to review the Warm Obsidian workspace layout before we ship?',
     },
     {
       ...me,
       kind: 'image',
       body: 'Snapped the latest Warm Obsidian studio preview — crisp 1px hairlines and zero edge bleed.',
       media: {
-        mediaId: 'media-akram-desk',
+        mediaId: 'media-ziad-desk',
         kind: 'image',
         mimeType: 'image/svg+xml',
         fileName: 'obsidian-desk.svg',
@@ -530,25 +530,25 @@ function createAkramThread(): MessageSeed[] {
       reactions: [
         {
           emoji: '🔥',
-          senderId: 'user-akram',
-          senderName: 'Akram Sherif',
+          senderId: 'user-ziad',
+          senderName: 'Ziad Hany',
           fromMe: false,
           updatedAt: isoMinutesAgo(34),
         },
       ],
     },
     {
-      ...akram,
+      ...ziad,
       body: 'يا نهار أبيض على النضافة! الخطوط والتباين مريحين جداً للعين، والـ Instrument Serif في الفواصل تحفة ✨',
-      replyToMessageId: 'msg-akram-63',
+      replyToMessageId: 'msg-ziad-63',
     },
     {
-      ...akram,
+      ...ziad,
       kind: 'voice',
       body: '',
       voiceNote: {
-        mediaId: 'voice-akram-3',
-        url: 'mock://voice/akram-today-review.ogg',
+        mediaId: 'voice-ziad-3',
+        url: 'mock://voice/ziad-today-review.ogg',
         mimeType: 'audio/ogg; codecs=opus',
         durationMs: 34_600,
         waveform: makeWaveform(17, 32),
@@ -558,17 +558,17 @@ function createAkramThread(): MessageSeed[] {
     {
       ...me,
       body: 'سمعت الفويس نوت! ظبطنا سرعة التشغيل 1.5× وتوقيت الرسايل بالعربي — جربه كده.',
-      replyToMessageId: 'msg-akram-65',
+      replyToMessageId: 'msg-ziad-65',
       isStarred: true,
     },
     {
-      ...akram,
+      ...ziad,
       body: 'Just tested both Warm Obsidian and Warm Alabaster — silky smooth. Ship it whenever you’re ready 🚀',
       reactions: [
         {
           emoji: '🚀',
           senderId: 'me',
-          senderName: 'Omar Ezzeldin',
+          senderName: 'Karim Adel',
           fromMe: true,
           updatedAt: isoMinutesAgo(6),
         },
@@ -576,7 +576,7 @@ function createAkramThread(): MessageSeed[] {
     },
     {
       ...me,
-      body: 'تسلم يا أكرم! أول ما الـ tests كلها تعدي أخضر هبعتلك اللينك فوراً.',
+      body: 'تسلم يا زياد! أول ما الـ tests كلها تعدي أخضر هبعتلك اللينك فوراً.',
       status: 'read',
     },
   ];
@@ -593,7 +593,7 @@ function createAkramThread(): MessageSeed[] {
         : 1440 + (todayStartIdx - 1 - idx) * 14;
     return {
       ...item,
-      id: `msg-akram-${idx + 1}`,
+      id: `msg-ziad-${idx + 1}`,
       minutesAgo,
     };
   });
@@ -602,15 +602,15 @@ function createAkramThread(): MessageSeed[] {
 export function createInitialFixtureState(): InitialFixtureState {
   const mePersonal: ChatParticipant = {
     id: 'me',
-    displayName: 'Omar Ezzeldin',
+    displayName: 'Karim Adel',
     phoneNumber: '+20 100 000 0000',
     avatarColor: '#10B981',
     role: 'admin',
   };
 
-  const akramParticipant: ChatParticipant = {
-    id: 'user-akram',
-    displayName: 'Akram Sherif',
+  const ziadParticipant: ChatParticipant = {
+    id: 'user-ziad',
+    displayName: 'Ziad Hany',
     phoneNumber: '+20 100 412 8890',
     avatarColor: '#34D399',
     role: 'admin',
@@ -641,7 +641,7 @@ export function createInitialFixtureState(): InitialFixtureState {
   };
 
   // --- ACCOUNT 1: PERSONAL ---
-  const akramMessages = buildMessages('acc-personal', 'chat-akram', createAkramThread());
+  const ziadMessages = buildMessages('acc-personal', 'chat-ziad', createZiadThread());
 
   const familyMessages = buildMessages('acc-personal', 'chat-family', [
     {
@@ -656,7 +656,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-fam-2',
       senderId: 'me',
-      senderName: 'Omar Ezzeldin',
+      senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
       body: 'صباح النور يا ماما! الحمد لله كله تمام، لسه مخلص محاضرة الصبح.',
@@ -686,7 +686,7 @@ export function createInitialFixtureState(): InitialFixtureState {
         {
           emoji: '❤️',
           senderId: 'me',
-          senderName: 'Omar Ezzeldin',
+          senderName: 'Karim Adel',
           fromMe: true,
           updatedAt: isoMinutesAgo(235),
         },
@@ -752,7 +752,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'سلمى',
       senderColor: '#A78BFA',
       fromMe: false,
-      body: 'يا عمر متنساش تجيب معاك الكاميرا وأنت جاي بكرة 📸',
+      body: 'يا كريم متنساش تجيب معاك الكاميرا وأنت جاي بكرة 📸',
       minutesAgo: 18,
     },
     {
@@ -790,8 +790,8 @@ export function createInitialFixtureState(): InitialFixtureState {
       reactions: [
         {
           emoji: '🔥',
-          senderId: 'user-akram',
-          senderName: 'Akram Sherif',
+          senderId: 'user-ziad',
+          senderName: 'Ziad Hany',
           fromMe: false,
           updatedAt: isoMinutesAgo(190),
         },
@@ -801,7 +801,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-core-2',
       senderId: 'me',
-      senderName: 'Omar Ezzeldin',
+      senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
       body: 'Those hairlines and stone tones look super refined, Sara! Merging into index.css today.',
@@ -832,8 +832,8 @@ export function createInitialFixtureState(): InitialFixtureState {
     },
     {
       id: 'msg-core-4',
-      senderId: 'user-akram',
-      senderName: 'Akram Sherif',
+      senderId: 'user-ziad',
+      senderName: 'Ziad Hany',
       senderColor: '#34D399',
       fromMe: false,
       kind: 'poll',
@@ -846,7 +846,7 @@ export function createInitialFixtureState(): InitialFixtureState {
           {
             id: 'opt-core-1',
             label: 'FTS5 Arabic + English search indexing',
-            voterIds: ['user-akram', 'me', 'user-sara'],
+            voterIds: ['user-ziad', 'me', 'user-sara'],
             votedByMe: true,
           },
           {
@@ -920,7 +920,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-nour-2',
       senderId: 'me',
-      senderName: 'Omar Ezzeldin',
+      senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
       body: 'أجمل بداية يوم! جربت الـ Yirgacheffe الأسبوع اللي فات وكان تحفة.',
@@ -950,7 +950,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Nour Hassan',
       senderColor: '#F472B6',
       fromMe: false,
-      body: 'عمر، هنراجع الـ slides بتاعة الـ presentation الساعة 7 ولا نخليها 8؟',
+      body: 'كريم، هنراجع الـ slides بتاعة الـ presentation الساعة 7 ولا نخليها 8؟',
       minutesAgo: 42,
     },
   ]);
@@ -977,7 +977,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-cse-3',
       senderId: 'me',
-      senderName: 'Omar Ezzeldin',
+      senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
       body: 'Watch out for deep recursion in the default destructor — iterate through next pointers in ~List() to avoid stack overflow. Reference: https://en.cppreference.com/w/cpp/memory/unique_ptr',
@@ -1016,7 +1016,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-yous-2',
       senderId: 'me',
-      senderName: 'Omar Ezzeldin',
+      senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
       body: 'Yes — both AES-256-GCM passphrase snapshots and raw VACUUM INTO archives.',
@@ -1049,7 +1049,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-saved-1',
       senderId: 'me',
-      senderName: 'Omar Ezzeldin',
+      senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
       body: 'Architecture rule: React UI only imports from @/transport and @/store/useLannerStore — never MockEngine directly.',
@@ -1059,7 +1059,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-saved-2',
       senderId: 'me',
-      senderName: 'Omar Ezzeldin',
+      senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
       body: 'ملاحظة سريعة: اختبار اتجاه النصوص العربية والإنجليزية في البحث + الـ quotes + الرسائل الصوتية.',
@@ -1068,7 +1068,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-saved-3',
       senderId: 'me',
-      senderName: 'Omar Ezzeldin',
+      senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
       body: 'Release spec reference: https://lanner.app/docs/release-and-updates',
@@ -1089,7 +1089,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-del-2',
       senderId: 'me',
-      senderName: 'Omar Ezzeldin',
+      senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
       body: 'شكراً جزيلاً!',
@@ -1098,10 +1098,10 @@ export function createInitialFixtureState(): InitialFixtureState {
   ]);
 
   const personalChats: Record<ChatId, ChatDetails> = {
-    'chat-akram': createChatDetails({
-      id: 'chat-akram',
+    'chat-ziad': createChatDetails({
+      id: 'chat-ziad',
       accountId: 'acc-personal',
-      title: 'Akram Sherif',
+      title: 'Ziad Hany',
       subtitle: 'Online',
       description: 'Systems & UI collaborator on Lanner.',
       phoneNumber: '+20 100 412 8890',
@@ -1110,15 +1110,15 @@ export function createInitialFixtureState(): InitialFixtureState {
       unreadCount: 0,
       isPinned: true,
       presence: 'online',
-      participants: [mePersonal, akramParticipant],
-      messages: akramMessages,
+      participants: [mePersonal, ziadParticipant],
+      messages: ziadMessages,
       createdAt: isoMinutesAgo(10_000),
     }),
     'chat-family': createChatDetails({
       id: 'chat-family',
       accountId: 'acc-personal',
       title: 'العائلة — Family',
-      subtitle: 'ماما، بابا، سلمى، عمر',
+      subtitle: 'ماما، بابا، سلمى، كريم',
       description: 'جروب العائلة — أخبار وتجمعات الجمعة.',
       isGroup: true,
       avatarColor: '#D97706',
@@ -1154,13 +1154,13 @@ export function createInitialFixtureState(): InitialFixtureState {
       id: 'chat-lanner-core',
       accountId: 'acc-personal',
       title: 'Lanner Core Team',
-      subtitle: 'Omar, Akram, Sara, Youssef',
+      subtitle: 'Karim, Ziad, Sara, Youssef',
       description: 'Core engineering, Warm Minimal design system, and Go daemon planning.',
       isGroup: true,
       avatarColor: '#0D9488',
       unreadCount: 2,
       isPinned: false,
-      participants: [mePersonal, akramParticipant, saraParticipant, youssefParticipant],
+      participants: [mePersonal, ziadParticipant, saraParticipant, youssefParticipant],
       messages: coreTeamMessages,
       createdAt: isoMinutesAgo(25_000),
     }),
@@ -1237,7 +1237,7 @@ export function createInitialFixtureState(): InitialFixtureState {
   };
 
   const personalMessagesByChat: Record<ChatId, MessageRecord[]> = {
-    'chat-akram': akramMessages,
+    'chat-ziad': ziadMessages,
     'chat-family': familyMessages,
     'chat-saved': savedNotesMessages,
     'chat-lanner-core': coreTeamMessages,
@@ -1290,7 +1290,7 @@ export function createInitialFixtureState(): InitialFixtureState {
   // --- ACCOUNT 2: WORK ---
   const meWork: ChatParticipant = {
     id: 'me',
-    displayName: 'Omar — Engineering',
+    displayName: 'Karim — Engineering',
     phoneNumber: '+20 102 884 1920',
     avatarColor: '#F59E0B',
     role: 'admin',
@@ -1322,7 +1322,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-guild-2',
       senderId: 'me',
-      senderName: 'Omar — Engineering',
+      senderName: 'Karim — Engineering',
       senderColor: '#F59E0B',
       fromMe: true,
       body: 'Contrast ratios pass AA+ across every primary and secondary surface in both themes.',
@@ -1397,13 +1397,13 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Dr. Khaled Mansour',
       senderColor: '#38BDF8',
       fromMe: false,
-      body: 'السلام عليكم يا عمر، اطلعت على تقرير الـ Architecture — التنظيم ممتاز جداً.',
+      body: 'السلام عليكم يا كريم، اطلعت على تقرير الـ Architecture — التنظيم ممتاز جداً.',
       minutesAgo: 310,
     },
     {
       id: 'msg-khaled-2',
       senderId: 'me',
-      senderName: 'Omar — Engineering',
+      senderName: 'Karim — Engineering',
       senderColor: '#F59E0B',
       fromMe: true,
       body: 'وعليكم السلام يا دكتور، شكراً لحضرتك! ضفت قسم منفصل للـ SQLite WAL benchmarks والـ FTS5 Arabic tokenization.',
@@ -1433,7 +1433,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-ops-2',
       senderId: 'me',
-      senderName: 'Omar — Engineering',
+      senderName: 'Karim — Engineering',
       senderColor: '#F59E0B',
       fromMe: true,
       body: 'Confirmed Ed25519 manifest.json.sig verifies against the embedded public key (kid: lanner-ed25519-2026).',
@@ -1504,7 +1504,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-hana-3',
       senderId: 'me',
-      senderName: 'Omar — Engineering',
+      senderName: 'Karim — Engineering',
       senderColor: '#F59E0B',
       fromMe: true,
       body: 'Great summary, Hana! Added the export HTML formatting tweak to our checklist.',
@@ -1530,7 +1530,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       id: 'chat-design-guild',
       accountId: 'acc-work',
       title: 'Design Systems Guild',
-      subtitle: 'Omar, Layla, Tarek',
+      subtitle: 'Karim, Layla, Tarek',
       description: 'Warm Minimal token governance, motion curves, and accessibility audits.',
       isGroup: true,
       avatarColor: '#D97706',
@@ -1677,7 +1677,7 @@ export function createInitialFixtureState(): InitialFixtureState {
   const personalAccount: AccountSummary = {
     id: 'acc-personal',
     label: 'Personal',
-    displayName: 'Omar Ezzeldin',
+    displayName: 'Karim Adel',
     phoneNumber: '+20 100 000 0000',
     accentColor: '#10B981',
     avatarColor: '#162922',
@@ -1689,7 +1689,7 @@ export function createInitialFixtureState(): InitialFixtureState {
   const workAccount: AccountSummary = {
     id: 'acc-work',
     label: 'Work',
-    displayName: 'Omar — Engineering',
+    displayName: 'Karim — Engineering',
     phoneNumber: '+20 102 884 1920',
     accentColor: '#D4A359',
     avatarColor: '#2B2214',

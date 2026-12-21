@@ -34,20 +34,20 @@ describe('MockEngine', () => {
     expect(snapshot.accounts[0]?.accentColor).toBe('#10B981');
     expect(snapshot.accounts[1]?.accentColor).toBe('#D4A359');
 
-    // Akram Sherif thread has 64+ messages for virtualization
-    const akramMsgs = await engine.listMessages({
+    // Ziad Hany thread has 64+ messages for virtualization
+    const ziadMsgs = await engine.listMessages({
       accountId: 'acc-personal',
-      chatId: 'chat-akram',
+      chatId: 'chat-ziad',
     });
-    expect(akramMsgs.items.length).toBeGreaterThanOrEqual(64);
-    expect(akramMsgs.items.some((m) => m.dir === 'rtl')).toBe(true);
-    expect(akramMsgs.items.some((m) => m.dir === 'ltr')).toBe(true);
-    expect(akramMsgs.items.filter((m) => m.media?.kind === 'image').length).toBeGreaterThanOrEqual(2);
-    const voiceNotes = akramMsgs.items.filter((m) => m.voiceNote);
+    expect(ziadMsgs.items.length).toBeGreaterThanOrEqual(64);
+    expect(ziadMsgs.items.some((m) => m.dir === 'rtl')).toBe(true);
+    expect(ziadMsgs.items.some((m) => m.dir === 'ltr')).toBe(true);
+    expect(ziadMsgs.items.filter((m) => m.media?.kind === 'image').length).toBeGreaterThanOrEqual(2);
+    const voiceNotes = ziadMsgs.items.filter((m) => m.voiceNote);
     expect(voiceNotes.length).toBeGreaterThanOrEqual(2);
     expect(voiceNotes[0]?.voiceNote?.waveform).toHaveLength(32);
-    expect(akramMsgs.items.some((m) => Boolean(m.editedAt))).toBe(true);
-    expect(akramMsgs.items.some((m) => Boolean(m.replyToMessageId))).toBe(true);
+    expect(ziadMsgs.items.some((m) => Boolean(m.editedAt))).toBe(true);
+    expect(ziadMsgs.items.some((m) => Boolean(m.replyToMessageId))).toBe(true);
 
     // Family group has Arabic poll and RTL thread
     const familyMsgs = await engine.listMessages({
@@ -63,7 +63,7 @@ describe('MockEngine', () => {
     const engine = makeEngine();
 
     await expect(
-      engine.getChat({ accountId: 'acc-work', chatId: 'chat-akram' }),
+      engine.getChat({ accountId: 'acc-work', chatId: 'chat-ziad' }),
     ).rejects.toThrow(LannerTransportError);
 
     await expect(
@@ -116,8 +116,8 @@ describe('MockEngine', () => {
 
     const sent = await engine.sendMessage({
       accountId: 'acc-personal',
-      chatId: 'chat-akram',
-      body: 'أهلاً يا أكرم، شغال تمام!',
+      chatId: 'chat-ziad',
+      body: 'أهلاً يا زياد، شغال تمام!',
     });
 
     expect(sent.status).toBe('sending');
@@ -147,7 +147,7 @@ describe('MockEngine', () => {
 
     await engine.sendMessage({
       accountId: 'acc-personal',
-      chatId: 'chat-akram',
+      chatId: 'chat-ziad',
       body: 'Checking live reply behavior',
     });
 
@@ -155,7 +155,7 @@ describe('MockEngine', () => {
 
     const typingEvents = events.filter(
       (e): e is Extract<TransportEvent, { type: 'typing.changed' }> =>
-        e.type === 'typing.changed' && e.chatId === 'chat-akram',
+        e.type === 'typing.changed' && e.chatId === 'chat-ziad',
     );
     expect(typingEvents.map((e) => e.state)).toEqual(['typing', 'online']);
 
@@ -282,14 +282,14 @@ describe('MockEngine', () => {
 
     const media = await engine.listMedia({
       accountId: 'acc-personal',
-      chatId: 'chat-akram',
+      chatId: 'chat-ziad',
       category: 'media',
     });
     expect(media.items.length).toBeGreaterThanOrEqual(2);
 
     const links = await engine.listMedia({
       accountId: 'acc-personal',
-      chatId: 'chat-akram',
+      chatId: 'chat-ziad',
       category: 'links',
     });
     expect(links.items.length).toBeGreaterThanOrEqual(1);
@@ -379,7 +379,7 @@ describe('MockEngine', () => {
 
     await engine.sendMessage({
       accountId: 'acc-personal',
-      chatId: 'chat-akram',
+      chatId: 'chat-ziad',
       body: 'Destroy before timers fire',
     });
 
@@ -396,19 +396,19 @@ describe('MockEngine', () => {
     engine.subscribe((e) => events.push(e));
 
     const beforeAcc = (await engine.listAccounts()).find((a) => a.id === 'acc-personal')!;
-    const beforeAkram = await engine.getChat({ accountId: 'acc-personal', chatId: 'chat-akram' });
+    const beforeZiad = await engine.getChat({ accountId: 'acc-personal', chatId: 'chat-ziad' });
 
     await engine.sendMessage({
       accountId: 'acc-personal',
-      chatId: 'chat-akram',
+      chatId: 'chat-ziad',
       body: 'Ping for auto-reply unread check',
     });
 
     await wait(160);
 
-    const afterAkram = await engine.getChat({ accountId: 'acc-personal', chatId: 'chat-akram' });
+    const afterZiad = await engine.getChat({ accountId: 'acc-personal', chatId: 'chat-ziad' });
     const afterAcc = (await engine.listAccounts()).find((a) => a.id === 'acc-personal')!;
-    expect(afterAkram.unreadCount).toBe(beforeAkram.unreadCount + 1);
+    expect(afterZiad.unreadCount).toBe(beforeZiad.unreadCount + 1);
     expect(afterAcc.unreadTotal).toBe(beforeAcc.unreadTotal + 1);
     expect(events.some((e) => e.type === 'account.updated')).toBe(true);
 
@@ -696,7 +696,7 @@ describe('MockEngine', () => {
 
     const jsonWithoutMedia = await engine.exportChat({
       accountId: 'acc-personal',
-      chatId: 'chat-akram',
+      chatId: 'chat-ziad',
       format: 'json',
       includeMedia: false,
     });
@@ -725,21 +725,21 @@ describe('MockEngine', () => {
     const events: TransportEvent[] = [];
     engine.subscribe((e) => events.push(e));
 
-    expect(engine.getLastOutboundPresence('acc-personal', 'chat-akram')).toBeUndefined();
+    expect(engine.getLastOutboundPresence('acc-personal', 'chat-ziad')).toBeUndefined();
 
     await engine.sendPresence({
       accountId: 'acc-personal',
-      chatId: 'chat-akram',
+      chatId: 'chat-ziad',
       state: 'composing',
     });
-    expect(engine.getLastOutboundPresence('acc-personal', 'chat-akram')).toBe('composing');
+    expect(engine.getLastOutboundPresence('acc-personal', 'chat-ziad')).toBe('composing');
 
     await engine.sendPresence({
       accountId: 'acc-personal',
-      chatId: 'chat-akram',
+      chatId: 'chat-ziad',
       state: 'recording',
     });
-    expect(engine.getLastOutboundPresence('acc-personal', 'chat-akram')).toBe('recording');
+    expect(engine.getLastOutboundPresence('acc-personal', 'chat-ziad')).toBe('recording');
 
     await engine.sendPresence({
       accountId: 'acc-work',
@@ -747,7 +747,7 @@ describe('MockEngine', () => {
       state: 'paused',
     });
     expect(engine.getLastOutboundPresence('acc-work', 'chat-design-guild')).toBe('paused');
-    expect(engine.getLastOutboundPresence('acc-personal', 'chat-akram')).toBe('recording');
+    expect(engine.getLastOutboundPresence('acc-personal', 'chat-ziad')).toBe('recording');
 
     // Outbound presence must never echo back as inbound typing.changed
     expect(events.some((e) => e.type === 'typing.changed')).toBe(false);
@@ -756,7 +756,7 @@ describe('MockEngine', () => {
     await expect(
       engine.sendPresence({
         accountId: 'acc-work',
-        chatId: 'chat-akram',
+        chatId: 'chat-ziad',
         state: 'composing',
       }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -766,7 +766,7 @@ describe('MockEngine', () => {
     await expect(
       engine.sendPresence({
         accountId: 'acc-personal',
-        chatId: 'chat-akram',
+        chatId: 'chat-ziad',
         state: 'paused',
       }),
     ).rejects.toMatchObject({ code: 'DISCONNECTED' });
