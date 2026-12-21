@@ -206,16 +206,18 @@ function BubbleTail({ fromMe }: { fromMe: boolean }) {
       viewBox="0 0 16 16"
       className={cn(
         'pointer-events-none absolute -bottom-px h-4 w-4 select-none',
-        fromMe ? '-right-[6px]' : '-left-[6px] -scale-x-100',
+        fromMe ? '-right-[7px]' : '-left-[7px] -scale-x-100',
       )}
     >
-      {/* Covers the bubble's own corner, so the outline runs on without a seam */}
+      {/* x 9 to 10 is the bubble's own border. The first path hides it and the
+          corner, the second carries the outline round the tail. */}
       <path
-        d="M0 0 H9.5 V4 C9.5 9 11.4 12.6 14.8 14.4 C15.3 14.7 15.1 15.4 14.5 15.45 C11.2 15.7 8.4 14.9 6.2 13.2 C4.6 14.7 2.4 15.5 0 15.5 Z"
+        d="M0 0 H9.5 V5 C9.5 9.6 11.3 12.8 14.6 14.5 C15.3 14.9 15.1 15.5 14.4 15.5 H0 Z"
         fill={fill}
+        stroke={fill}
       />
       <path
-        d="M9.5 0 V4 C9.5 9 11.4 12.6 14.8 14.4 C15.3 14.7 15.1 15.4 14.5 15.45 C11.2 15.7 8.4 14.9 6.2 13.2 C4.6 14.7 2.4 15.5 0 15.5"
+        d="M9.5 0 V5 C9.5 9.6 11.3 12.8 14.6 14.5 C15.3 14.9 15.1 15.5 14.4 15.5 H0"
         fill="none"
         stroke={stroke}
       />
