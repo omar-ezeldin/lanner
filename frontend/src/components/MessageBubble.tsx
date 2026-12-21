@@ -1285,7 +1285,14 @@ export const MessageBubble = memo(function MessageBubble({
       )}
     >
       {/* Message Bubble Wrapper (relative anchor for side-floating toolbar) */}
-      <div className="relative flex max-w-[min(68ch,76%)] items-center">
+      <div
+        className={cn(
+          'relative flex items-center',
+          message.media?.kind === 'image' && !message.deleted
+            ? 'max-w-[min(400px,76%)]'
+            : 'max-w-[min(560px,76%)]',
+        )}
+      >
         {/* Message Bubble Surface */}
         <article
           tabIndex={message.deleted ? undefined : 0}
@@ -1632,7 +1639,8 @@ export const MessageBubble = memo(function MessageBubble({
       {!message.deleted && groupedReactions.length > 0 && (
         <div
           className={cn(
-            'mt-1 flex flex-wrap items-center gap-1',
+            // Hangs on the bubble's lower edge, clear of the tail and the time
+            'relative -mt-1.5 flex flex-wrap items-center gap-1 px-3',
             message.fromMe ? 'justify-end' : 'justify-start',
           )}
         >
@@ -1652,17 +1660,19 @@ export const MessageBubble = memo(function MessageBubble({
                 aria-pressed={item.fromMe}
                 aria-label={`Toggle ${item.emoji} reaction, ${item.count}`}
                 className={cn(
-                  'inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[12.5px] transition-colors',
+                  'inline-flex h-6 items-center gap-1 rounded-full border px-1.5 text-[12.5px] ring-2 ring-canvas transition-colors',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright',
                   item.fromMe
-                    ? 'border-accent/40 bg-accent-soft text-primary'
+                    ? 'border-accent/45 bg-bubble-out text-primary'
                     : 'border-hairline bg-surface text-secondary hover:border-hairline-strong hover:text-primary',
                 )}
               >
                 <span className="leading-none">{item.emoji}</span>
-                <span className="text-[11px] font-semibold leading-none tabular-nums">
-                  {formatCount(item.count)}
-                </span>
+                {item.count > 1 && (
+                  <span className="text-[11px] font-semibold leading-none tabular-nums">
+                    {formatCount(item.count)}
+                  </span>
+                )}
               </motion.button>
             ))}
           </AnimatePresence>
