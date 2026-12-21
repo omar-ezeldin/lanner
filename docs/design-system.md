@@ -34,6 +34,8 @@ Canonical CSS custom properties live in `frontend/src/index.css` under `:root, [
 | `--color-bubble-out` | `#153429` | Outgoing message bubble (1.42:1 vs canvas, warm Jade tint) |
 | `--color-bubble-out-border` | `rgba(52, 211, 153, 0.2)` | Subtle hairline on outgoing bubble |
 | `--color-bubble-out-meta` | `#89c7ad` | Hue-tinted timestamps, edited tags, and muted ticks inside outgoing bubbles |
+| `--color-bubble-out-lit` | `#1a503e` | Outgoing bubble you were taken to, or are editing |
+| `--color-bubble-in-lit` | `#20392e` | The same for an incoming bubble |
 | `--color-bubble-in` | `#252521` | Incoming message bubble (1.25:1 vs canvas, subtle top specular edge) |
 | `--color-warning` | `#fbbf24` | Reconnecting states, non-blocking warnings, update pills |
 | `--color-danger` | `#f87171` | Destructive actions, failed delivery, error banners |
@@ -70,6 +72,8 @@ Canonical CSS custom properties live in `frontend/src/index.css` under `:root, [
 | `--color-bubble-out` | `#d2e5da` | Outgoing message bubble (1.10:1 vs canvas, celadon-sage stationery) |
 | `--color-bubble-out-border` | `#b6d2c2` | Subtle hairline on outgoing bubble |
 | `--color-bubble-out-meta` | `#21543f` | Hue-tinted timestamps, edited tags, and muted ticks inside outgoing bubbles |
+| `--color-bubble-out-lit` | `#a5d6be` | Outgoing bubble you were taken to, or are editing |
+| `--color-bubble-in-lit` | `#c3e6d5` | The same for an incoming bubble |
 | `--color-bubble-in` | `#ffffff` | Incoming message bubble (1.19:1 vs canvas) |
 | `--color-warning` | `#92400e` | Reconnecting states, non-blocking warnings, update pills |
 | `--color-danger` | `#b91c1c` | Destructive actions, failed delivery, error banners |

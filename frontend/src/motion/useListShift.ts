@@ -17,6 +17,8 @@ export function useListShift(
     rows: new Map(),
   });
 
+  const runningRef = useRef(new WeakMap<HTMLElement, Animation>());
+
   useLayoutEffect(() => {
     const before = last.current;
     const rows = new Map<string, HTMLElement>();
@@ -51,6 +53,7 @@ export function useListShift(
         ghost.remove();
     }
 
+    const running = runningRef.current;
     let longest = 0;
     let mover: HTMLElement | null = null;
     for (const [id, el] of rows) {
@@ -60,11 +63,20 @@ export function useListShift(
         playGlide(el, [{ opacity: 0 }, { opacity: 1 }], slowMo);
         continue;
       }
+      const old = running.get(el);
       if (from === to) continue;
+      // Turned round halfway: go on from where the row is now
+      const start = old
+        ? new DOMMatrix(getComputedStyle(el).transform).m42
+        : from * rowHeight;
+      if (old) {
+        old.onfinish = null;
+        old.cancel();
+      }
       const animation = playGlide(
         el,
         [
-          { transform: `translateY(${from * rowHeight}px)` },
+          { transform: `translateY(${start}px)` },
           { transform: `translateY(${to * rowHeight}px)` },
         ],
         slowMo,
@@ -73,7 +85,9 @@ export function useListShift(
         longest = Math.abs(from - to);
         mover = el;
       }
+      running.set(el, animation);
       animation.onfinish = () => {
+        running.delete(el);
         el.style.zIndex = '';
         el.style.backgroundColor = '';
       };

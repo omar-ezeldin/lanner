@@ -37,8 +37,8 @@
   --color-bubble-out-meta: #89c7ad;
   --color-bubble-in: #252521;
   --color-bubble-in-specular: rgba(255, 255, 255, 0.045);
-  --color-bubble-out-lit: #1d5a45;
-  --color-bubble-in-lit: #24483a;
+  --color-bubble-out-lit: #1a503e;
+  --color-bubble-in-lit: #20392e;
   --color-warning: #fbbf24;
   --color-danger: #f87171;
   --color-glass: #1d1d1a;
@@ -283,6 +283,7 @@
 .bubble-lit {
   --color-bubble-out: var(--color-bubble-out-lit);
   --color-bubble-in: var(--color-bubble-in-lit);
+  --color-bubble-in-specular: transparent;
 }
 
 .bubble-tail path {
