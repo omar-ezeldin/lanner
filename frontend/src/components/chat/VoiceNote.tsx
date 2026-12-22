@@ -28,7 +28,35 @@ export function resampleWaveform(samples: number[], targetCount = 34): number[] 
 const voiceTime = (ratio: number, durationMs: number) =>
   formatDuration(ratio > 0 ? durationMs * ratio : durationMs);
 
+/** The sound itself, where there is one. The line keeps the time, the sound follows it. */
+function useVoiceSound(url: string | undefined, playing: boolean, speed: number, from: number, durationMs: number) {
+  const sound = useRef<HTMLAudioElement | null>(null);
+  const now = useRef({ speed, from });
+  now.current = { speed, from };
+  useEffect(() => {
+    if (!url || !playing) return;
+    const audio = new Audio(url);
+    sound.current = audio;
+    audio.currentTime = (now.current.from * durationMs) / 1000;
+    audio.playbackRate = now.current.speed;
+    audio.play()?.catch(() => {});
+    return () => {
+      audio.pause();
+      sound.current = null;
+    };
+  }, [durationMs, playing, url]);
+  useEffect(() => {
+    if (sound.current) sound.current.playbackRate = speed;
+  }, [speed]);
+  // Moved by hand while it plays
+  useEffect(() => {
+    if (sound.current) sound.current.currentTime = (from * durationMs) / 1000;
+  }, [durationMs, from]);
+}
+
 interface VoiceNoteProps {
+  /** Where the sound is; the demo's own notes have none. */
+  soundUrl?: string;
   fromMe: boolean;
   durationMs: number;
   waveformBars: number[];
@@ -52,6 +80,7 @@ interface VoiceNoteProps {
  * tall as the buttons. Playing moves two transforms per frame and renders nothing.
  */
 export function VoiceNote({
+  soundUrl,
   fromMe,
   durationMs,
   waveformBars,
@@ -97,6 +126,8 @@ export function VoiceNote({
     onShow,
     onFinished,
   });
+
+  useVoiceSound(soundUrl, isActive && isPlaying, speed, isActive ? storeProgress : 0, durationMs);
 
   // Scrolled out of the list while it plays: keep the place
   const keepRef = useRef<() => void>(() => {});

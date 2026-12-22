@@ -14,6 +14,8 @@ import type { DroppedFiles } from '@/lib/useFileDrop';
 import { focusMessageBox, setMessageBox } from '@/lib/focus';
 import { formatBytes, formatDuration } from '@/lib/format';
 import { drawOnto, marksOf, type Drawing } from '@/lib/marks';
+import { startRecording, whyNoMicrophone, type Recorder } from '@/lib/recorder';
+import { RecordingLine } from '@/components/composer/RecordingLine';
 import { useHoldSpace } from '@/lib/useHoldSpace';
 import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
@@ -155,6 +157,12 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const [take, setTake] = useState<'held' | 'running' | 'done'>('running');
   const recordingRef = useRef<HTMLDivElement>(null);
   const sendingVoice = useRef(false);
+  /** Empty while the browser asks for the microphone. */
+  const [recorder, setRecorder] = useState<Recorder | null>(null);
+  const sentRecorder = useRef(false);
+  const letGoEarly = useRef(false);
+  /** Counts the starts, so a late yes to the microphone doesn't start an old one. */
+  const asked = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
@@ -254,6 +262,22 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     if (before !== chatId) {
       emitPaused(before);
       activePresenceChatRef.current = chatId;
+      // A recording belongs to the chat it was made in: never sent to the next one
+      if (isRecording) {
+        const kept = recorder;
+        if (kept) {
+          void kept.stop();
+          sentRecorder.current = true;
+          showNotice('Your recording was not sent', () => {
+            void useLannerStore.getState().selectChat(before).then(() => {
+              setRecorder(kept);
+              setTake('done');
+              setComposerMode('voice', target);
+            });
+          });
+        }
+        clearComposerTarget();
+      }
       setAttached((files) => {
         for (const f of files) release(f);
         return files.length > 0 ? [] : files;
@@ -275,40 +299,85 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
 
   // Voice recording elapsed clock + outbound recording presence signal
   useEffect(() => {
-    if (isRecording && take === 'done') {
-      emitPaused(chatId);
+    if (!isRecording) {
+      if (lastPresenceStateRef.current === 'recording') emitPaused(chatId);
       return;
     }
-    if (!isRecording) {
-      setRecordingMs(0);
-      setTake('running');
-      if (lastPresenceStateRef.current === 'recording') {
-        emitPaused(chatId);
-      }
+    if (take === 'done') {
+      emitPaused(chatId);
       return;
     }
     clearIdleTimer();
     lastPresenceStateRef.current = 'recording';
     void sendPresence(chatId, 'recording');
-    const startedAt = Date.now();
-    const id = window.setInterval(() => {
-      setRecordingMs(Date.now() - startedAt);
-    }, 200);
-    return () => {
-      window.clearInterval(id);
-      setRecordingMs(Date.now() - startedAt);
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRecording, take === 'done', chatId]);
 
+  // The clock; it stops with the recording
+  useEffect(() => {
+    const show = () =>
+      setRecordingMs(recorder ? (recorder.stoppedAt ?? performance.now()) - recorder.startedAt : 0);
+    show();
+    if (!recorder || take === 'done') return;
+    const id = window.setInterval(show, 200);
+    return () => window.clearInterval(id);
+  }, [recorder, take]);
+
+  // Thrown away, another chat, or sent: the microphone is never left on
+  useEffect(() => {
+    if (isRecording) return;
+    asked.current += 1;
+    setTake('running');
+    setRecorder((now) => {
+      if (now && !sentRecorder.current) now.cancel();
+      sentRecorder.current = false;
+      return null;
+    });
+  }, [isRecording]);
+  const recorderRef = useRef(recorder);
+  useEffect(() => {
+    recorderRef.current = recorder;
+  });
+  useEffect(
+    () => () => {
+      asked.current += 1;
+      recorderRef.current?.cancel();
+    },
+    [],
+  );
+
   const record = (how: 'held' | 'running') => {
+    const answering = isReplying ? target : null;
+    const turn = (asked.current += 1);
+    letGoEarly.current = false;
     setTake(how);
-    setComposerMode('voice', isReplying ? target : null);
+    setComposerMode('voice', answering);
+    useLannerStore.getState().pauseVoiceNote();
+    startRecording().then(
+      (started) => {
+        if (asked.current !== turn) return started.cancel();
+        if (!letGoEarly.current) return setRecorder(started);
+        // Space was let go before the microphone was there
+        started.cancel();
+        setComposerMode(answering ? 'reply' : 'idle', answering);
+        showNotice('The microphone is ready. Hold Space while you talk.');
+      },
+      (error: unknown) => {
+        if (asked.current !== turn) return;
+        setComposerMode(answering ? 'reply' : 'idle', answering);
+        showNotice(whyNoMicrophone(error));
+      },
+    );
   };
   const holdSpace = useHoldSpace(
     () => record('held'),
-    // Thrown away with Esc while it was held: nothing left to finish
-    () => useLannerStore.getState().composer.mode === 'voice' && setTake('done'),
+    () => {
+      if (!recorderRef.current) letGoEarly.current = true;
+      else if (useLannerStore.getState().composer.mode === 'voice') {
+        void recorderRef.current.stop();
+        setTake('done');
+      }
+    },
   );
 
   // Up in an empty box edits your last message; Up again goes further back, Down
@@ -406,28 +475,20 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   };
 
   const sendVoice = async () => {
-    if (sendingVoice.current) return;
+    if (!recorder || sendingVoice.current) return;
     sendingVoice.current = true;
-    const durationMs = Math.max(1000, recordingMs);
-    const waveform = Array.from({ length: 32 }, (_, i) =>
-      Number((0.22 + Math.abs(Math.sin(i * 0.62 + durationMs * 0.002)) * 0.72).toFixed(2)),
-    );
-    emitPaused(chatId);
-    // Sending closes the recording; if it fails, the recording is still there
     setTake('done');
     try {
+      const { url, mimeType, durationMs, waveform } = await recorder.stop();
+      // Sending closes the recording; if it fails, the recording is still there
+      sentRecorder.current = true;
       await sendMessage('', {
         kind: 'voice',
         replyToMessageId: target?.id,
-        voiceNote: {
-          url: '/mock-media/voice-note-demo.ogg',
-          mimeType: 'audio/ogg; codecs=opus',
-          durationMs,
-          waveform,
-          listened: false,
-        },
+        voiceNote: { url, mimeType, durationMs, waveform, listened: false },
       });
     } catch {
+      sentRecorder.current = false;
       showNotice('Couldn’t send it. Your recording is still here.');
     } finally {
       sendingVoice.current = false;
@@ -718,37 +779,23 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                 >
                   <Trash2 size={20} strokeWidth={1.75} aria-hidden="true" />
                 </IconButton>
-                <span aria-hidden="true" className={cn('fade h-2.5 w-2.5 shrink-0 rounded-full', take === 'done' ? 'bg-ink3' : 'rec-dot bg-danger')} />
+                <span aria-hidden="true" className={cn('fade h-2.5 w-2.5 shrink-0 rounded-full', take === 'done' || !recorder ? 'bg-ink3' : 'rec-dot bg-danger')} />
                 <span role="timer" className="w-10 text-[15px] text-ink tabular-nums">
                   {formatDuration(recordingMs)}
                 </span>
-                <span aria-hidden="true" className="flex h-6 min-w-0 flex-1 items-center gap-1 overflow-hidden">
-                  {Array.from({ length: 48 }, (_, i) => (
-                    <span
-                      key={i}
-                      style={
-                        {
-                          '--peak': 0.35 + Math.abs(Math.sin(i * 1.7)) * 0.65,
-                          animationDuration: `${640 + ((i * 137) % 420)}ms`,
-                          animationDelay: `${(i * -97) % 700}ms`,
-                          animationPlayState: take === 'done' ? 'paused' : 'running',
-                        } as React.CSSProperties
-                      }
-                      className="rec-bar h-full w-[3px] shrink-0 rounded-full bg-ink3"
-                    />
-                  ))}
-                </span>
-                {take !== 'running' && (
-                  <span key={take} role="status" className="content-in shrink-0 text-[14px] text-ink2 max-[560px]:sr-only">
-                    {take === 'held' ? 'Let go to stop' : 'Enter to send'}
+                <RecordingLine recorder={recorder} />
+                {(take !== 'running' || !recorder) && (
+                  <span key={recorder ? take : 'asking'} role="status" className="content-in shrink-0 text-[14px] text-ink2 max-[560px]:sr-only">
+                    {!recorder ? 'Starting the microphone…' : take === 'held' ? 'Let go to stop' : 'Enter to send'}
                   </span>
                 )}
                 <button
                   type="button"
                   aria-label="Send voice message"
                   title="Send (Enter)"
+                  disabled={!recorder}
                   onClick={() => void sendVoice()}
-                  className="press focus-ring-in flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green text-green-ink"
+                  className="press focus-ring-in flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green text-green-ink disabled:opacity-40"
                 >
                   <SendHorizontal size={19} strokeWidth={2} aria-hidden="true" />
                 </button>

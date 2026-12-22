@@ -103,6 +103,17 @@ beforeAll(() => {
   };
 });
 
+// No microphone in the test page
+vi.mock('@/lib/recorder', async (original) => ({
+  ...(await original<typeof import('@/lib/recorder')>()),
+  startRecording: async () => ({
+    startedAt: performance.now(),
+    levels: [0.4, 0.7],
+    stop: async () => ({ url: 'blob:take', mimeType: 'audio/ogg', durationMs: 1000, waveform: [0.4, 0.7] }),
+    cancel: () => {},
+  }),
+}));
+
 describe('AppShell', () => {
   let activeTransport: Transport;
 
@@ -547,6 +558,7 @@ describe('AppShell', () => {
     const sendVoiceBtn = await screen.findByRole('button', {
       name: /send voice message/i,
     });
+    await waitFor(() => expect(sendVoiceBtn).toBeEnabled());
     await user.click(sendVoiceBtn);
 
     const sliders = await screen.findAllByRole('slider', {

@@ -658,6 +658,7 @@ function Voice({ message, meta }: { message: MessageRecord; meta?: React.ReactNo
   }, [pauseVoiceNote, seekVoiceNote]);
   return (
     <VoiceNote
+      soundUrl={/^(blob|https?):/.test(voice.url) ? voice.url : undefined}
       fromMe={message.fromMe}
       durationMs={voice.durationMs}
       waveformBars={bars}

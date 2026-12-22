@@ -434,21 +434,8 @@
   }
 }
 
-@keyframes rec-bar {
-  from {
-    transform: scaleY(0.3);
-  }
-  to {
-    transform: scaleY(var(--peak, 1));
-  }
-}
-
 .rec-dot {
   animation: rec-dot 1.35s ease-in-out infinite;
-}
-
-.rec-bar {
-  transform: scaleY(0.5);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -459,10 +446,6 @@
   /* The message box returns from the side the recording row pushed it to */
   .row-swap-back {
     --swap-from: -4px;
-  }
-
-  .rec-bar {
-    animation: rec-bar 800ms ease-in-out infinite alternate;
   }
 }
 
