@@ -2,6 +2,7 @@ import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
 import { SpeedWheel } from '@/components/ui/SpeedWheel';
 import { Swap } from '@/components/ui/Swap';
+import { useVideoRetry } from '@/lib/useVideoRetry';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
 import { prefersReducedMotion, SLOW_MO_FACTOR } from '@/motion/springs';
@@ -67,32 +68,48 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
   const [volume, setVolume] = useState(savedVolume);
   const [muted, setMuted] = useState(false);
   const [waiting, setWaiting] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /** Paused by hand: loading it again doesn't start it. */
+  const rests = useRef(false);
+  const start = useCallback(() => {
+    const video = ref.current;
+    if (!video) return;
+    rests.current = false;
+    video.play()?.catch((e: DOMException) => {
+      // Only when the browser forbids it. A failed load is tried again.
+      if (e.name === 'NotAllowedError') setPlaying(false);
+    });
+  }, []);
+  const { failed, onError, onLoaded, retry } = useVideoRetry(ref, item.mimeType, () => {
+    if (on && !rests.current) start();
+  });
   const [full, setFull] = useState(false);
   const [awake, setAwake] = useState(true);
   const gif = Boolean(item.gif);
-  const shown = awake || !playing || failed;
+  const shown = awake || !playing || failed !== false;
 
   const toggle = useCallback(() => {
     const video = ref.current;
     if (!video) return;
     if (video.paused) {
       useLannerStore.getState().pauseVoiceNote();
-      video.play().catch(() => setPlaying(false));
-    } else video.pause();
-  }, []);
+      start();
+    } else {
+      rests.current = true;
+      video.pause();
+    }
+  }, [start]);
 
   // Only the one in front plays, and not over a voice message
   useEffect(() => {
     const video = ref.current;
     if (!on || !video) return;
     useLannerStore.getState().pauseVoiceNote();
-    video.play()?.catch(() => setPlaying(false));
+    start();
     return () => {
       video.pause();
       if (document.fullscreenElement === boxRef.current && boxRef.current) void document.exitFullscreen();
     };
-  }, [on]);
+  }, [on, start]);
 
   useEffect(() => {
     const video = ref.current;
@@ -246,10 +263,13 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
         }}
         onWaiting={() => setWaiting(true)}
         onPlaying={() => setWaiting(false)}
-        onCanPlay={() => setWaiting(false)}
-        onError={() => {
-          setFailed(true);
+        onCanPlay={() => {
           setWaiting(false);
+          onLoaded();
+        }}
+        onError={() => {
+          setWaiting(true);
+          onError();
         }}
         onLoadedMetadata={(e) => {
           if (Number.isFinite(e.currentTarget.duration)) setLength(e.currentTarget.duration);
@@ -264,9 +284,20 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
       />
 
       {failed ? (
-        <p role="alert" className="absolute inset-0 flex items-center justify-center bg-black/70 px-6 text-center text-[15px]">
-          This video can’t be played here. You can save it with the arrow at the top.
-        </p>
+        <div role="alert" className="content-in absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/70 px-6 text-center text-[15px]">
+          {failed === 'type'
+            ? 'This kind of video can’t be played here. You can save it with the arrow at the top.'
+            : 'The video didn’t load. Check your connection.'}
+          {failed === 'load' && (
+            <button
+              type="button"
+              onClick={retry}
+              className="press focus-ring h-10 rounded-full bg-white px-5 text-[14px] font-semibold text-black"
+            >
+              Try again
+            </button>
+          )}
+        </div>
       ) : (
         <>
           <span

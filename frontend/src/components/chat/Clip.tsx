@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Swap } from '@/components/ui/Swap';
 import { useLannerStore } from '@/store/useLannerStore';
 import { formatDuration } from '@/lib/format';
+import { useVideoRetry } from '@/lib/useVideoRetry';
 import { prefersReducedMotion } from '@/motion/springs';
 import type { MediaAttachment } from '@/transport';
 
@@ -13,27 +14,31 @@ import type { MediaAttachment } from '@/transport';
 export function Gif({ media }: { media: MediaAttachment }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [still, setStill] = useState(prefersReducedMotion);
+  const update = useRef(() => {});
+  // Its first picture stays while it can't be loaded
+  const { onError, onLoaded } = useVideoRetry(ref, media.mimeType, () => update.current());
 
   useEffect(() => {
     const video = ref.current;
     if (!video || typeof IntersectionObserver === 'undefined') return;
     let inView = false;
-    const update = () => {
+    const go = () => {
       if (inView && !still && !document.hidden) video.play().catch(() => {});
       else video.pause();
     };
     const watch = new IntersectionObserver(
       ([entry]) => {
         inView = entry?.isIntersecting ?? false;
-        update();
+        go();
       },
       { threshold: 0.2 },
     );
+    update.current = go;
     watch.observe(video);
-    document.addEventListener('visibilitychange', update);
+    document.addEventListener('visibilitychange', go);
     return () => {
       watch.disconnect();
-      document.removeEventListener('visibilitychange', update);
+      document.removeEventListener('visibilitychange', go);
     };
   }, [still]);
 
@@ -53,6 +58,8 @@ export function Gif({ media }: { media: MediaAttachment }) {
         loop
         playsInline
         preload="metadata"
+        onError={onError}
+        onCanPlay={onLoaded}
         className="h-full w-full object-cover"
       />
       <span
