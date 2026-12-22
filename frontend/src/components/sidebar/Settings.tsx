@@ -1,4 +1,4 @@
-import { ChevronRight, DownloadCloud, Gauge, HardDriveDownload, ImagePlay, Moon } from 'lucide-react';
+import { ChevronRight, DownloadCloud, Gauge, HardDriveDownload, ImagePlay, PhoneIncoming, Moon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GifKey } from '@/components/composer/GifKey';
@@ -28,6 +28,7 @@ export function Settings() {
   const setUpdateModalOpen = useLannerStore((s) => s.setUpdateModalOpen);
 
   const hasGifKey = useLannerStore((s) => s.hasGifKey);
+  const rehearseCall = useLannerStore((s) => s.rehearseCall);
   const setGifKey = useLannerStore((s) => s.setGifKey);
   const showNotice = useLannerStore((s) => s.showNotice);
   const [gifKey, setHasKey] = useState(false);
@@ -118,6 +119,14 @@ export function Settings() {
             : `Version ${update.currentVersion}`
         }
         onClick={() => setUpdateModalOpen(true)}
+      />
+      <Row
+        icon={<PhoneIncoming size={20} strokeWidth={1.75} />}
+        title="Try an incoming call"
+        detail="Demo: somebody from the list rings you"
+        onClick={() => {
+          if (!rehearseCall(false)) showNotice('Only in the demo');
+        }}
       />
       <h2 className="px-2.5 pt-5 pb-1.5 text-[12px] font-semibold text-green-text">Keys</h2>
       <dl className="px-2.5 text-[14px]">

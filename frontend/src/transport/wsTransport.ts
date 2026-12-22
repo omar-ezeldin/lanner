@@ -7,6 +7,7 @@ import {
   type ChatDetails,
   type ClipChoice,
   type ChatChange,
+  type Call,
   type MessageInfo,
   type GifPage,
   type Contact,
@@ -718,6 +719,22 @@ export class WsTransport implements Transport {
     messageId: MessageId;
   }): Promise<MessageInfo> {
     return this.request<MessageInfo>('GET', '/api/messages/info', { query: input });
+  }
+
+  startCall(input: { accountId: AccountId; chatId: ChatId; video: boolean }): Promise<Call> {
+    return this.request<Call>('POST', '/api/calls', { body: input });
+  }
+
+  answerCall(input: { callId: string }): Promise<void> {
+    return this.request<void>('POST', '/api/calls/answer', { body: input, expectVoid: true });
+  }
+
+  endCall(input: { callId: string }): Promise<void> {
+    return this.request<void>('POST', '/api/calls/end', { body: input, expectVoid: true });
+  }
+
+  setCall(input: { callId: string; muted?: boolean; camera?: boolean }): Promise<void> {
+    return this.request<void>('POST', '/api/calls/set', { body: input, expectVoid: true });
   }
 
   togglePin(input: {

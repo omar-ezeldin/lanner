@@ -17,6 +17,7 @@ import {
   type ChatDetails,
   type ClipChoice,
   type ChatChange,
+  type Call,
   type MessageInfo,
   type GifPage,
   type Contact,
@@ -48,6 +49,7 @@ type EventPayloadWithoutMeta =
   | Omit<Extract<TransportEvent, { type: 'account.updated' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'chat.updated' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'chat.removed' }>, 'seq' | 'emittedAt'>
+  | Omit<Extract<TransportEvent, { type: 'call.changed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'typing.changed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'message.created' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'message.updated' }>, 'seq' | 'emittedAt'>
@@ -688,6 +690,121 @@ export class MockEngine implements Transport {
           readAt: read ? after(60 + i * 140) : undefined,
         })),
     };
+  }
+
+  /** Played through: nothing is sent, no microphone or camera is opened. */
+  private call: Call | null = null;
+
+  private newCall(accountId: AccountId, chat: ChatDetails, incoming: boolean, video: boolean): Call {
+    if (this.call) {
+      throw new LannerTransportError({
+        code: 'VALIDATION',
+        message: 'There is a call already',
+        retryable: false,
+      });
+    }
+    this.call = {
+      id: this.nextId('call'),
+      accountId,
+      chatId: chat.id,
+      title: chat.title,
+      avatarUrl: chat.avatarUrl,
+      incoming,
+      video,
+      state: incoming ? 'ringing' : 'calling',
+      muted: false,
+      camera: video,
+      demo: true,
+    };
+    this.emit({ type: 'call.changed', call: clone(this.call) });
+    return clone(this.call);
+  }
+
+  /** Does nothing when that call is over by then. */
+  private changeCall(id: string, change: Partial<Call>): void {
+    const { call } = this;
+    if (call?.id !== id) return;
+    Object.assign(call, change);
+    this.emit({ type: 'call.changed', call: clone(call) });
+    if (call.state !== 'ended') return;
+    this.call = null;
+
+    // What stays of it in the chat
+    const { chat, messages } = this.getChatStore(call.accountId, call.chatId);
+    const kind = call.video ? 'Video call' : 'Voice call';
+    const seconds = call.answeredAt ? Math.round((Date.now() - Date.parse(call.answeredAt)) / 1000) : 0;
+    const how = call.answeredAt
+      ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+      : { hungUp: 'cancelled', declined: 'declined', noAnswer: 'no answer', missed: 'missed' }[call.endReason ?? 'hungUp'];
+    const note: MessageRecord = {
+      id: this.nextId('msg'),
+      chatId: chat.id,
+      accountId: call.accountId,
+      senderId: call.incoming ? chat.id : 'me',
+      fromMe: !call.incoming,
+      kind: 'system',
+      body: `${kind}, ${how} (demo)`,
+      dir: 'ltr',
+      status: 'read',
+      reactions: [],
+      isStarred: false,
+      createdAt: new Date().toISOString(),
+    };
+    messages.push(note);
+    this.refreshChatMeta(chat, messages);
+    this.emit({ type: 'message.created', accountId: call.accountId, chatId: chat.id, message: clone(note) });
+    this.emitChat(call.accountId, chat);
+  }
+
+  async startCall(input: { accountId: AccountId; chatId: ChatId; video: boolean }): Promise<Call> {
+    const { chat } = this.getChatStore(input.accountId, input.chatId);
+    if (chat.isGroup || chat.isSelfChat || chat.isBlocked) {
+      throw new LannerTransportError({
+        code: 'VALIDATION',
+        message: 'This chat can’t be called',
+        retryable: false,
+      });
+    }
+    const call = this.newCall(input.accountId, chat, false, input.video);
+    const step = this.fastTimers ? 10 : 1100;
+    this.scheduleTimer(() => this.changeCall(call.id, { state: 'ringing' }), step);
+    this.scheduleTimer(() => {
+      if (this.call?.state === 'ringing') {
+        this.changeCall(call.id, { state: 'active', answeredAt: new Date().toISOString() });
+      }
+    }, step * 4);
+    return call;
+  }
+
+  async rehearseCall(input: { accountId: AccountId; video: boolean }): Promise<Call> {
+    const { chats } = this.getAccountStore(input.accountId);
+    const chat = Object.values(chats).find((c) => !c.isGroup && !c.isSelfChat && !c.isBlocked && c.avatarUrl);
+    if (!chat) {
+      throw new LannerTransportError({ code: 'NOT_FOUND', message: 'Nobody to call you', retryable: false });
+    }
+    const call = this.newCall(input.accountId, chat, true, input.video);
+    this.scheduleTimer(
+      () => {
+        if (this.call?.state === 'ringing') this.changeCall(call.id, { state: 'ended', endReason: 'missed' });
+      },
+      this.fastTimers ? 100 : 25_000,
+    );
+    return call;
+  }
+
+  async answerCall(input: { callId: string }): Promise<void> {
+    if (this.call?.state !== 'ringing' || !this.call.incoming) return;
+    this.changeCall(input.callId, { state: 'active', answeredAt: new Date().toISOString() });
+  }
+
+  async endCall(input: { callId: string }): Promise<void> {
+    const declined = this.call?.incoming && this.call.state === 'ringing';
+    this.changeCall(input.callId, { state: 'ended', endReason: declined ? 'declined' : 'hungUp' });
+  }
+
+  async setCall(input: { callId: string; muted?: boolean; camera?: boolean }): Promise<void> {
+    const { callId, ...change } = input;
+    this.changeCall(callId, change);
   }
 
   async togglePin(input: {

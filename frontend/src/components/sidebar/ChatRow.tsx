@@ -103,7 +103,7 @@ export const ChatRow = memo(function ChatRow({
                   <span className="shrink-0 text-green-text">Draft:</span>
                 ) : (
                   last?.fromMe &&
-                  !last.deleted && <Ticks status={last.status} className="shrink-0 text-ink3" />
+                  !last.deleted && last.kind !== 'system' && <Ticks status={last.status} className="shrink-0 text-ink3" />
                 )}
                 {sender && <bdi className="-me-0.5 max-w-[45%] shrink-0 truncate">{sender}</bdi>}
                 {/* Its own box with its own direction: cut off at its end, not its start */}

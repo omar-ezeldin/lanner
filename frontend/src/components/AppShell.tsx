@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { QuickSearch } from '@/components/command/QuickSearch';
 import { LannerMark } from '@/components/LannerMark';
 import { BottomBar, PINNED_HEIGHT } from '@/components/chat/Bars';
+import { CallWindow } from '@/components/call/CallWindow';
 import { Header, HEADER_HEIGHT } from '@/components/chat/Header';
 import { Timeline } from '@/components/chat/Timeline';
 import { Composer } from '@/components/composer/Composer';
@@ -279,6 +280,8 @@ export function AppShell() {
       </AnimatePresence>
 
       <PhotoViewer onJumpToMessage={jump} />
+      {/* Over an open photo too: somebody may be calling */}
+      <CallWindow />
       <SendAgain />
       <MessageInfo />
       <Ask />

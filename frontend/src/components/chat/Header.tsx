@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronDown, ChevronUp, EllipsisVertical, Info, Search, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, EllipsisVertical, Info, Phone, Search, Video, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PinnedBar } from '@/components/chat/Bars';
@@ -27,6 +27,12 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
   const pinMessage = useLannerStore((s) => s.pinMessage);
   const [menuAt, setMenuAt] = useState<MenuPoint | null>(null);
   const closeMenu = useCallback(() => setMenuAt(null), []);
+  const inCall = useLannerStore((s) => s.call !== null);
+  const startCall = useLannerStore((s) => s.startCall);
+  const call = (video: boolean) => {
+    void startCall(chat.id, video);
+    focusMessageBox();
+  };
   const typing = useLannerStore((s) => s.typingByChat[chat.id]);
   const infoOpen = useLannerStore((s) => s.rightDrawer !== null);
   const setRightDrawer = useLannerStore((s) => s.setRightDrawer);
@@ -94,6 +100,16 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
             </span>
           </span>
         </button>
+        {!chat.isGroup && !chat.isSelfChat && !chat.isBlocked && (
+          <>
+            <IconButton label="Voice call" disabled={inCall} onClick={() => call(false)}>
+              <Phone size={19} strokeWidth={1.75} aria-hidden="true" />
+            </IconButton>
+            <IconButton label="Video call" disabled={inCall} onClick={() => call(true)}>
+              <Video size={21} strokeWidth={1.75} aria-hidden="true" />
+            </IconButton>
+          </>
+        )}
         <IconButton
           label="Search in this chat (Ctrl F)"
           aria-expanded={searchOpen}
@@ -104,6 +120,8 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
         </IconButton>
         <IconButton
           label={infoOpen ? 'Close the details' : 'Open the details'}
+          // In a narrow window the name opens them
+          className="max-[760px]:hidden"
           aria-expanded={infoOpen}
           on={infoOpen}
           onClick={() => {

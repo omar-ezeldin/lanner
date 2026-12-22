@@ -35,6 +35,7 @@
   --c-link: #7fd6ff;
   --c-star: #e3b45e;
   --c-danger: #ff8a80;
+  --c-hangup: #c93a32;
   --c-doodle: rgba(214, 255, 233, 0.045);
   --c-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
   --c-scroll: rgba(226, 255, 240, 0.16);
@@ -66,6 +67,7 @@
   --c-link: #0a5f94;
   --c-star: #8a5a0c;
   --c-danger: #b3261e;
+  --c-hangup: #c93a32;
   --c-doodle: rgba(24, 74, 46, 0.075);
   --c-shadow: 0 8px 28px rgba(20, 44, 30, 0.18);
   --c-scroll: rgba(12, 48, 28, 0.2);
@@ -99,6 +101,7 @@
   --color-inset: var(--c-inset);
   --color-star: var(--c-star);
   --color-danger: var(--c-danger);
+  --color-hangup: var(--c-hangup);
   --font-sans: var(--font-sans);
   --font-arabic: var(--font-arabic);
   --font-mono: var(--font-mono);
@@ -395,6 +398,28 @@
   from {
     opacity: 0;
     transform: translateY(var(--swap-from, 4px));
+  }
+}
+
+/* Rings go out from the picture until somebody answers */
+@keyframes call-ring {
+  from {
+    opacity: 0.8;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+.call-ring {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .call-ring {
+    animation: call-ring calc(1600ms * var(--slow, 1)) ease-out infinite;
   }
 }
 

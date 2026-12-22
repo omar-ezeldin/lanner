@@ -205,6 +205,24 @@ interface MessageInfo {
   people?: Array<{ id: string; name: string; deliveredAt?: string; readAt?: string }>;
 }
 
+interface Call {
+  id: string;
+  accountId: AccountId;
+  chatId: ChatId;
+  title: string;
+  avatarUrl?: string;
+  incoming: boolean;
+  video: boolean;
+  /** `calling` until their phone rings. */
+  state: 'calling' | 'ringing' | 'active' | 'ended';
+  answeredAt?: string;
+  endReason?: 'hungUp' | 'declined' | 'noAnswer' | 'missed';
+  muted: boolean;
+  camera: boolean;
+  /** Only played through: no sound, no picture, nobody is called. */
+  demo?: boolean;
+}
+
 interface MessageRecord {
   id: MessageId;
   chatId: ChatId;
@@ -475,6 +493,14 @@ export interface Transport {
     chatId: ChatId;
     messageId: MessageId;
   }): Promise<MessageInfo>;
+  /** One call at a time, in all accounts together. All of these emit `call.changed`. */
+  startCall(input: { accountId: AccountId; chatId: ChatId; video: boolean }): Promise<Call>;
+  answerCall(input: { callId: string }): Promise<void>;
+  /** Hangs up, or declines one that rings. */
+  endCall(input: { callId: string }): Promise<void>;
+  setCall(input: { callId: string; muted?: boolean; camera?: boolean }): Promise<void>;
+  /** Only in the demo, to see what being called looks like. */
+  rehearseCall?(input: { accountId: AccountId; video: boolean }): Promise<Call>;
   togglePin(input: {
     accountId: AccountId;
     chatId: ChatId;
@@ -603,6 +629,12 @@ export type TransportEvent =
       emittedAt: string;
       type: 'account.updated';
       account: AccountSummary;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'call.changed';
+      call: Call;
     }
   | {
       seq: number;

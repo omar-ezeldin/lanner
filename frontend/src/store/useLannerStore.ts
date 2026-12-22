@@ -9,6 +9,7 @@ import {
   type ChatDetails,
   type ClipChoice,
   type ChatChange,
+  type Call,
   type MessageInfo,
   type GifPage,
   type Contact,
@@ -147,6 +148,8 @@ export interface LannerState {
   question: Question | null;
   /** The message whose readers are shown. */
   infoFor: MessageRecord | null;
+  /** The one call there is, in whichever account. */
+  call: Call | null;
   /** What there is to filter by: the labels in use, and whether any chat is a favorite. */
   chatTags: { labels: string[]; favorites: boolean };
   composer: ComposerState;
@@ -207,6 +210,12 @@ export interface LannerState {
   leaveGroup: (chatId: ChatId) => Promise<void>;
   setMember: (chatId: ChatId, memberId: string, role: 'admin' | 'member' | null) => Promise<void>;
   closeChat: () => void;
+  startCall: (chatId: ChatId, video: boolean) => Promise<void>;
+  /** Lets somebody from the demo call you. False when there is no demo. */
+  rehearseCall: (video: boolean) => boolean;
+  answerCall: () => Promise<void>;
+  endCall: () => Promise<void>;
+  setCall: (change: { muted?: boolean; camera?: boolean }) => Promise<void>;
   ask: (question: Question | null) => void;
   setInfoFor: (message: MessageRecord | null) => void;
   refreshChatTags: () => Promise<void>;
@@ -304,6 +313,7 @@ function createInitialDataState() {
     selected: null as MessageId[] | null,
     question: null as Question | null,
     infoFor: null as MessageRecord | null,
+    call: null as Call | null,
     chatTags: { labels: [] as string[], favorites: false },
     notice: null as Notice | null,
     composer: {
@@ -595,6 +605,21 @@ export const useLannerStore = create<LannerState>((set, get) => {
             chatDetailsById: nextDetails,
           };
         });
+        return;
+      }
+
+      case 'call.changed': {
+        const { call } = event;
+        set({ call });
+        // How it ended can be read for a moment; hung up yourself, it goes at once
+        if (call.state === 'ended') {
+          window.setTimeout(
+            () => {
+              if (get().call?.id === call.id) set({ call: null });
+            },
+            call.endReason === 'hungUp' || call.endReason === 'declined' ? 350 : 1600,
+          );
+        }
         return;
       }
 
@@ -1620,6 +1645,35 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const { activeAccountId: accountId } = get();
       if (!accountId) return undefined;
       return (await ensureTransport().getChat({ accountId, chatId })).phoneNumber;
+    },
+
+    startCall: async (chatId, video) => {
+      const { activeAccountId: accountId, call } = get();
+      if (!accountId || call) return;
+      await ensureTransport()
+        .startCall({ accountId, chatId, video })
+        .catch(() => get().showNotice('Couldn’t start the call. Try again.'));
+    },
+    rehearseCall: (video) => {
+      const { activeAccountId: accountId } = get();
+      const transport = ensureTransport();
+      if (!accountId || !transport.rehearseCall) return false;
+      transport.rehearseCall({ accountId, video }).catch(() => get().showNotice('There is a call already'));
+      return true;
+    },
+    answerCall: async () => {
+      const { call } = get();
+      if (!call) return;
+      get().pauseVoiceNote();
+      await ensureTransport().answerCall({ callId: call.id });
+    },
+    endCall: async () => {
+      const { call } = get();
+      if (call) await ensureTransport().endCall({ callId: call.id });
+    },
+    setCall: async (change) => {
+      const { call } = get();
+      if (call) await ensureTransport().setCall({ callId: call.id, ...change });
     },
 
     closeChat: () => {
