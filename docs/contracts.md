@@ -110,7 +110,8 @@ interface ChatSummary {
   title: string;
   subtitle?: string;
   isGroup: boolean;
-  isSelfChat?: boolean;
+  isSelfChat?: boolean; // its title is your own name with "(You)", its picture yours; both follow your profile
+  isOfficial?: boolean; // WhatsApp's own news (0@s.whatsapp.net): by the address, never by a name. Nobody can answer
   isNew?: boolean; // nothing was ever written: not in listChats, and chat.updated doesn't add it
   avatarColor: string;
   avatarUrl?: string;
@@ -582,6 +583,7 @@ export interface Transport {
   /** Looks where a link leads. Nobody there notices. */
   lookAtInvite(input: { accountId: AccountId; link: string }): Promise<GroupInvite>;
   joinGroup(input: { accountId: AccountId; link: string }): Promise<GroupResult>;
+  /** Name, About and picture are saved one after another. An error names the part that failed and what is saved already. */
   setProfile(input: { accountId: AccountId; change: ProfileChange }): Promise<void>;
 
   // Channels

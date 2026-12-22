@@ -160,6 +160,18 @@ Only the picture that the program put into the file is shown. Of 61 real files l
 
 Sources: [Apple, context menus](https://developer.apple.com/design/human-interface-guidelines/context-menus) and [menus](https://developer.apple.com/design/human-interface-guidelines/menus) (relevance, few items, about three groups, one level, hide what doesn't apply, no shortcuts); [Microsoft](https://learn.microsoft.com/en-us/windows/win32/uxguide/cmd-menus) (never the only way, "…", groups of seven or fewer); [GNOME](https://developer.gnome.org/hig/patterns/controls/menus.html) (3 to 12 items, submenus 3 to 6); [NN/g](https://www.nngroup.com/articles/contextual-menus-guidelines/) (secondary actions, a visible trigger, no mixing of unrelated things). Signal Desktop's own message menu was read for comparison: it also has a single Delete.
 
+## Emoji window
+
+All emoji up to version 17 (`frontend/src/data/emoji.json`), in nine groups, with a search and one skin colour for all that take one. New ones are only offered where they can be drawn: each is drawn once on a small canvas, and an empty box or loose parts leave it out (`frontend/src/lib/emojiList.ts`). An emoji that the person's own font lacks comes from the computer.
+
+## Start
+
+The bar under the filters has four steps that really happen: Lanner itself, the connection to it, the account, the chats (`frontend/src/lib/starting.ts`). Each is as wide as the time it took at the last start on this computer, and the bar never enters a step before it began. "About N seconds left" is only said when the last start is known, and "Longer than last time" when that is over. Never a percentage.
+
+## Photo editor
+
+Draw, highlight, arrow, box, hide, write. Ctrl and the wheel zoom at the pointer, the wheel or Space and dragging moves, Ctrl 0 shows all of it. A pen is as thick on the screen as its button says, also close up. "Hide" puts the mean of forty squares over the photo in place of what was there; it is part of the picture that is sent, and the original isn't.
+
 ## Emoji from a file
 
 Lanner shows the computer's own emoji, unless the person chooses a font file in Settings > Emoji (`frontend/src/lib/emojiFont.ts`). The file is copied into the app's own storage on that computer. Such fonts belong to others: none is ever in this repository, the installer, the website or a test page (`.gitignore` keeps them out). Only emoji use it; digits, © and ™ stay in the text font. Firefox can't draw fonts made of bitmaps, the installed app and Chrome can.

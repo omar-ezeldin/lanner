@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { hostOf, LinkPicture } from '@/components/chat/LinkCard';
 import { nextItem, withoutEmptyItem } from '@/lib/lists';
+import { loadEmojiList } from '@/lib/emojiList';
 import { firstLink } from '@/lib/markup';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -644,10 +645,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const wantsEmoji = typed?.kind === 'emoji';
   useEffect(() => {
     if (!wantsEmoji || emojiList) return;
-    import('@/data/emoji.json').then(
-      (file) => setEmojiList(file.default as unknown as EmojiList),
-      () => {},
-    );
+    loadEmojiList().then(setEmojiList, () => {});
   }, [emojiList, wantsEmoji]);
   const typedKey = typed && typed.start !== shut ? `${typed.kind}:${typed.query}` : null;
   const suggestions = useMemo((): Suggestion[] => {

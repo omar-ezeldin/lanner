@@ -109,6 +109,8 @@ function MenuBody({ at, label, onClose, children }: MenuProps & { at: MenuPoint 
         ...(level?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []),
       ].filter((item) => !item.closest('[inert]') && item.closest('[role="menu"]') === level);
       const i = items.indexOf(document.activeElement as HTMLElement);
+      // In a field of emoji up and down go by lines
+      const cols = Number(focused?.closest<HTMLElement>('[data-cols]')?.dataset.cols ?? 1);
       const field = e.target instanceof HTMLInputElement ? e.target : null;
       let next = -1;
       if (e.key === 'Escape' || e.key === 'Tab') {
@@ -121,8 +123,9 @@ function MenuBody({ at, label, onClose, children }: MenuProps & { at: MenuPoint 
         // In a search field the keys are for the text; only down goes on into the list
         if (e.key !== 'ArrowDown') return;
         next = items.findIndex((item) => field.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING);
-      } else if (e.key === 'ArrowDown') next = (i + 1) % items.length;
-      else if (e.key === 'ArrowUp') next = (i <= 0 ? items.length : i) - 1;
+      } else if (e.key === 'ArrowDown') next = cols > 1 ? Math.min(i + cols, items.length - 1) : (i + 1) % items.length;
+      else if (e.key === 'ArrowUp') next = cols > 1 ? Math.max(i - cols, 0) : (i <= 0 ? items.length : i) - 1;
+      else if (cols > 1 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) next = Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)));
       else if (e.key === 'Home') next = 0;
       else if (e.key === 'End') next = items.length - 1;
       else return;

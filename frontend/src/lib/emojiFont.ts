@@ -1,3 +1,5 @@
+import { forgetEmojiList } from '@/lib/emojiList';
+
 /**
  * Emoji from a font file of the person's own. It is kept in this app's storage on this
  * computer and goes nowhere else: such fonts belong to others, so none comes with Lanner.
@@ -45,6 +47,7 @@ async function show(file: Blob): Promise<void> {
     if (shown) document.fonts.delete(shown);
     document.fonts.add(font);
     shown = font;
+    forgetEmojiList();
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -101,5 +104,6 @@ export async function takeEmojiFile(file: File): Promise<string | null> {
 export async function removeEmojiFont(): Promise<void> {
   if (shown) document.fonts.delete(shown);
   shown = null;
+  forgetEmojiList();
   await storage('readwrite', (s) => s.delete('own'));
 }

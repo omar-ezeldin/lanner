@@ -109,7 +109,7 @@ export interface EmojiHit {
   emoji: string;
   name: string;
 }
-export type EmojiList = Array<[emoji: string, names: string, words: string]>;
+export type EmojiList = Array<[emoji: string, names: string, words: string, group?: number, takesSkin?: number, isNew?: number]>;
 
 /** Until something is used: what most people send most. */
 const USUAL = ['😂', '❤️', '👍', '🙏', '😭', '😍', '🔥', '🎉'];
