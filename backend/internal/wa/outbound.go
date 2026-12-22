@@ -414,7 +414,7 @@ func (a *WhatsmeowAdapter) PinMessage(ctx context.Context, chatID, senderID stri
 }
 
 func (a *WhatsmeowAdapter) SendPresence(ctx context.Context, chatID string, state domain.OutboundPresenceState) error {
-	if a.options.Quiet() {
+	if a.options.Hidden() {
 		return nil
 	}
 	chat, err := parseNonADJID(chatID)

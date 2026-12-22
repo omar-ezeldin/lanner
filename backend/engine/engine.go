@@ -38,7 +38,8 @@ type Engine struct {
 // Open starts the engine and connects every phone that is linked.
 func Open(cfg Config) (*Engine, error) {
 	var mgr *wa.Manager
-	options := wa.ClientOptions{SelfOnly: cfg.SelfOnly, Quiet: func() bool { return mgr == nil || mgr.Quiet() }}
+	options := wa.ClientOptions{SelfOnly: cfg.SelfOnly, Quiet: func() bool { return mgr == nil || mgr.Quiet() },
+		Hidden: func() bool { return mgr == nil || mgr.Hidden() }, Looking: func() bool { return mgr != nil && mgr.Looking() }}
 	mgr, err := wa.NewManager(cfg.DataDir,
 		wa.WithClientFactory(wa.NewWhatsmeowClientFactory(options)),
 		wa.WithAppVersion(cfg.Version, domain.UpdateChannel(cfg.Channel)))

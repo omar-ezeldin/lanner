@@ -645,9 +645,14 @@ export interface Transport {
   unlinkAccount(input: { accountId: AccountId }): Promise<void>;
   /** Tries the connection again now. */
   reconnectAccount(input: { accountId: AccountId }): Promise<void>;
-  /** Quiet: others don't see that you read, are online or type. */
+  /** Quiet: others don't see that you read. */
   getQuiet(): Promise<boolean>;
   setQuiet(input: { on: boolean }): Promise<void>;
+  /** Hidden: others don't see you online or typing. WhatsApp then doesn't tell you about them either. */
+  getHidden(): Promise<boolean>;
+  setHidden(input: { on: boolean }): Promise<void>;
+  /** Whether somebody is in front of the window: only then does the account show as online. */
+  setLooking(input: { on: boolean }): Promise<void>;
 
   /** The stickers this account has. */
   listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]>;

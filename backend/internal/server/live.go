@@ -47,6 +47,22 @@ func (s *Server) registerLiveRoutes() {
 			done(w, s.mgr.SetQuiet(in.On))
 		}
 	})
+	s.mux.HandleFunc("GET /api/hidden", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"on": s.mgr.Hidden()})
+	})
+	s.mux.HandleFunc("POST /api/hidden", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ On bool }
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.SetHidden(in.On))
+		}
+	})
+	s.mux.HandleFunc("POST /api/looking", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ On bool }
+		if decodeJSON(w, r, &in) {
+			s.mgr.SetLooking(in.On)
+			done(w, nil)
+		}
+	})
 
 	s.mux.HandleFunc("GET /api/contacts", func(w http.ResponseWriter, r *http.Request) {
 		answer(w)(s.mgr.Contacts(r.Context(), r.URL.Query().Get("accountId")))

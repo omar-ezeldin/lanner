@@ -54,6 +54,8 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) {
 	case *events.HistorySync:
 		a.handleHistory(ctx, evt.Data)
 	case *events.AppStateSyncComplete:
+		a.sayMe()
+		a.ShowOnline(ctx) // the first time it couldn't: that needs the name
 		if a.callbacks.OnSettled != nil {
 			go a.callbacks.OnSettled()
 		}

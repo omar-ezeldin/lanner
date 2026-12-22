@@ -49,6 +49,8 @@ type Phone interface {
 // live is the part of the manager that only matters with a real phone.
 type live struct {
 	quiet   atomic.Bool
+	hidden  atomic.Bool
+	looking atomic.Bool
 	link    *linking
 	loads   sync.Map // what is being loaded now -> chan struct{}
 	avatars sync.Mutex
@@ -70,6 +72,8 @@ func numberOf(chatID string) string {
 
 type settings struct {
 	Quiet bool `json:"quiet"`
+	// Not there: as Quiet, which was both at first
+	Hidden *bool `json:"hidden,omitempty"`
 }
 
 func (m *Manager) settingsFile() string { return filepath.Join(m.dataDir, "settings.json") }
@@ -80,24 +84,56 @@ func (m *Manager) loadSettings() {
 		_ = json.Unmarshal(raw, &s)
 	}
 	m.quiet.Store(s.Quiet)
+	m.hidden.Store(s.Quiet)
+	if s.Hidden != nil {
+		m.hidden.Store(*s.Hidden)
+	}
 }
 
-// Quiet says whether others are kept from seeing what is read here, and that somebody is here.
+// Quiet says whether others are kept from seeing what is read here.
 func (m *Manager) Quiet() bool { return m.quiet.Load() }
 
 // SetQuiet turns that on or off.
-func (m *Manager) SetQuiet(on bool) error {
-	raw, _ := json.Marshal(settings{Quiet: on})
+func (m *Manager) SetQuiet(on bool) error { return m.saveSettings(on, m.Hidden()) }
+
+// Hidden says whether others are kept from seeing that somebody is online or typing.
+func (m *Manager) Hidden() bool { return m.hidden.Load() }
+
+// SetHidden turns that on or off.
+func (m *Manager) SetHidden(on bool) error {
+	err := m.saveSettings(m.Quiet(), on)
+	if err == nil {
+		m.showOnline()
+	}
+	return err
+}
+
+// Looking says whether somebody is in front of the window.
+func (m *Manager) Looking() bool { return m.looking.Load() }
+
+// SetLooking is told by the window.
+func (m *Manager) SetLooking(on bool) {
+	if m.looking.Swap(on) != on {
+		m.showOnline()
+	}
+}
+
+func (m *Manager) saveSettings(quiet, hidden bool) error {
+	raw, _ := json.Marshal(settings{Quiet: quiet, Hidden: &hidden})
 	if err := os.WriteFile(m.settingsFile(), raw, 0o600); err != nil {
 		return domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
 	}
-	m.quiet.Store(on)
+	m.quiet.Store(quiet)
+	m.hidden.Store(hidden)
+	return nil
+}
+
+func (m *Manager) showOnline() {
 	for _, acc := range m.all() {
 		if p := acc.phone(); p != nil {
 			go p.ShowOnline(context.Background())
 		}
 	}
-	return nil
 }
 
 func (m *Manager) all() []*managedAccount {
@@ -192,10 +228,11 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 	c.OnPaired = func(phone string) { m.paired(accountID, phone) }
 	c.OnMe = func(name string) {
 		with(func(acc *managedAccount) {
-			if name = strings.TrimSpace(name); name == "" {
+			acc.mu.Lock()
+			if name = strings.TrimSpace(name); name == "" || name == acc.summary.DisplayName {
+				acc.mu.Unlock()
 				return
 			}
-			acc.mu.Lock()
 			acc.summary.DisplayName, acc.summary.Label = name, name
 			acc.mu.Unlock()
 			m.saveRegistry()
@@ -269,6 +306,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 	c.OnPicture = func(id string) {
 		with(func(acc *managedAccount) {
 			_ = os.Remove(acc.avatarFile(id))
+			_ = os.Remove(acc.avatarFile(communityPrefix + id))
 			m.emitChat(acc, id)
 		})
 	}

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,7 +39,8 @@ func linkedPhone(t *testing.T) (*Manager, *managedAccount, *WhatsmeowAdapter) {
 	t.Helper()
 	var m *Manager
 	// As the engine does it
-	options := ClientOptions{Quiet: func() bool { return m == nil || m.Quiet() }}
+	options := ClientOptions{Quiet: func() bool { return m == nil || m.Quiet() },
+		Hidden: func() bool { return m == nil || m.Hidden() }, Looking: func() bool { return m != nil && m.Looking() }}
 	m, err := NewManager(t.TempDir(), WithClientFactory(NewWhatsmeowClientFactory(options)))
 	if err != nil {
 		t.Fatal(err)
@@ -367,12 +370,56 @@ func TestQuietAloneTellsNobody(t *testing.T) {
 			t.Errorf("quiet, but told about %s: %v", what, err)
 		}
 	}
-	if err := m.SetQuiet(false); err != nil {
-		t.Fatal(err)
+	if m.SetQuiet(false) != nil || tries["typing"]() != nil || tries["read"]() == nil {
+		t.Error("showing what is read must not show the typing")
+	}
+	if m.SetHidden(false) != nil || m.Hidden() || m.Quiet() {
+		t.Fatal("not switched off")
 	}
 	for what, try := range tries {
 		if try() == nil {
 			t.Errorf("not quiet, but %s wasn't tried: this test proves nothing", what)
 		}
+	}
+}
+
+func TestSettingsFromBefore(t *testing.T) {
+	for text, want := range map[string][2]bool{
+		"": {true, true}, `{"quiet":false}`: {false, false}, `{"quiet":true}`: {true, true}, `{"quiet":true,"hidden":false}`: {true, false},
+	} {
+		dir := t.TempDir()
+		if text != "" {
+			if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m, err := NewManager(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := [2]bool{m.Quiet(), m.Hidden()}; got != want {
+			t.Errorf("%q: %v, not %v", text, got, want)
+		}
+		_ = m.Close()
+	}
+}
+
+func TestTheNameComesWithTheFirstLoad(t *testing.T) {
+	_, acc, a := linkedPhone(t)
+	acc.mu.Lock()
+	acc.summary.DisplayName, acc.summary.Label = "+15550000001", "+15550000001"
+	acc.mu.Unlock()
+	a.cli.Store.PushName = "Karim"
+	a.handleEvent(&events.AppStateSyncComplete{})
+	if s := acc.snapshot(); s.DisplayName != "Karim" || s.Label != "Karim" {
+		t.Fatalf("still called %q, %q", s.DisplayName, s.Label)
+	}
+}
+
+func TestCommunityPictureIsAskedForAsOne(t *testing.T) {
+	_, _, a := linkedPhone(t)
+	c := a.community(&types.GroupInfo{JID: club, GroupName: types.GroupName{Name: "Club"}})
+	if !strings.Contains(c.AvatarURL, "community%3A"+club.User) || c.ID != club.String() {
+		t.Fatalf("%+v", c)
 	}
 }

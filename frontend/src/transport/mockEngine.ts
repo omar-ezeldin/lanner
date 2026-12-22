@@ -404,6 +404,7 @@ export class MockEngine implements Transport {
   readonly demo = true;
   private linkRun = 0;
   private quiet = true;
+  private hidden = true;
 
   /** A made-up phone scans it after a while. */
   async startLink(input: { accountId?: AccountId; phoneNumber?: string }): Promise<LinkState> {
@@ -473,6 +474,18 @@ export class MockEngine implements Transport {
 
   async setQuiet(input: { on: boolean }): Promise<void> {
     this.quiet = input.on;
+  }
+
+  async getHidden(): Promise<boolean> {
+    return this.hidden;
+  }
+
+  async setHidden(input: { on: boolean }): Promise<void> {
+    this.hidden = input.on;
+  }
+
+  async setLooking(): Promise<void> {
+    // Nobody is there to see it
   }
 
   // --- Chats ---

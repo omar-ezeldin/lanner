@@ -77,7 +77,7 @@ func TestSentPagesDontRun(t *testing.T) {
 	if w.Code != 200 || h.Get("Content-Type") != "application/octet-stream" || !strings.HasPrefix(h.Get("Content-Disposition"), "attachment") || h.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("%d %v %s", w.Code, h, w.Body)
 	}
-	for _, path := range []string{"/api/quiet", "/api/link", "/api/stickers?accountId=acc"} {
+	for _, path := range []string{"/api/quiet", "/api/hidden", "/api/link", "/api/stickers?accountId=acc"} {
 		w := httptest.NewRecorder()
 		s.Inside().ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != 200 {

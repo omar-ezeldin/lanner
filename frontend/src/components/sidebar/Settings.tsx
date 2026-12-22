@@ -1,4 +1,4 @@
-import { AudioLines, ChevronRight, DownloadCloud, EyeOff, Gauge, HardDriveDownload, ImagePlay, PhoneIncoming, Moon, Smartphone, Unlink } from 'lucide-react';
+import { AudioLines, ChevronRight, DownloadCloud, EyeOff, Ghost, Gauge, HardDriveDownload, ImagePlay, PhoneIncoming, Moon, Smartphone, Unlink } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GifKey } from '@/components/composer/GifKey';
@@ -40,6 +40,8 @@ export function Settings() {
   const demo = useLannerStore((s) => s.demo);
   const getQuiet = useLannerStore((s) => s.getQuiet);
   const setQuiet = useLannerStore((s) => s.setQuiet);
+  const getHidden = useLannerStore((s) => s.getHidden);
+  const setHidden = useLannerStore((s) => s.setHidden);
   const openLinking = useLannerStore((s) => s.openLinking);
   const unlinkAccount = useLannerStore((s) => s.unlinkAccount);
   const ask = useLannerStore((s) => s.ask);
@@ -47,6 +49,10 @@ export function Settings() {
   useEffect(() => {
     getQuiet().then(setQuietShown, () => {});
   }, [getQuiet]);
+  const [hidden, setHiddenShown] = useState(true);
+  useEffect(() => {
+    getHidden().then(setHiddenShown, () => {});
+  }, [getHidden]);
   const setGifKey = useLannerStore((s) => s.setGifKey);
   const showNotice = useLannerStore((s) => s.showNotice);
   const [gifKey, setHasKey] = useState(false);
@@ -108,12 +114,25 @@ export function Settings() {
       <Row
         icon={<EyeOff size={20} strokeWidth={1.75} />}
         title="Read quietly"
-        detail="Others don’t see that you read, are online or type"
+        detail="Others don’t see that you read their messages"
         on={quiet}
         onClick={() => {
           setQuietShown(!quiet);
           setQuiet(!quiet).catch(() => {
             setQuietShown(quiet);
+            showNotice('Couldn’t change it. Try again.');
+          });
+        }}
+      />
+      <Row
+        icon={<Ghost size={20} strokeWidth={1.75} />}
+        title="Stay hidden"
+        detail="Nobody sees you online or typing, and you don’t see them"
+        on={hidden}
+        onClick={() => {
+          setHiddenShown(!hidden);
+          setHidden(!hidden).catch(() => {
+            setHiddenShown(hidden);
             showNotice('Couldn’t change it. Try again.');
           });
         }}

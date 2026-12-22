@@ -30,12 +30,17 @@ type ClientOptions struct {
 	// SelfOnly is for trying a build with a real number: whatever others could see is
 	// refused, except in the chat with oneself.
 	SelfOnly bool
-	// Quiet: others don't see that messages were read, or that somebody is online or typing.
+	// Quiet: others don't see that messages were read.
 	Quiet func() bool
+	// Hidden: others don't see that somebody is online or typing. WhatsApp then doesn't tell about them either.
+	Hidden func() bool
+	// Looking: somebody is in front of the window. The phone stays silent while a linked device is online.
+	Looking func() bool
 }
 
 // WhatsmeowAdapter is one linked phone. Its keys are in <accountDir>/whatsmeow.db.
 type WhatsmeowAdapter struct {
+	watched   atomic.Value // the chat that is open, as text
 	accountID string
 	db        *sql.DB
 	container *sqlstore.Container
@@ -74,6 +79,12 @@ func NewWhatsmeowAdapter(ctx context.Context, accountID, accountDir string, call
 	})
 	if options.Quiet == nil {
 		options.Quiet = func() bool { return true }
+	}
+	if options.Hidden == nil {
+		options.Hidden = options.Quiet
+	}
+	if options.Looking == nil {
+		options.Looking = func() bool { return true }
 	}
 	db, err := sqlite.Open(filepath.Join(accountDir, "whatsmeow.db"))
 	if err != nil {
@@ -240,6 +251,7 @@ func (a *WhatsmeowAdapter) handleConnection(raw any) {
 	case *events.Connected:
 		a.connected.Store(true)
 		a.say(domain.ConnectionStateConnected, "")
+		a.sayMe()
 		a.ShowOnline(context.Background())
 		go a.loadGroups(context.Background())
 	case *events.Disconnected:
@@ -274,11 +286,23 @@ func (a *WhatsmeowAdapter) ShowOnline(ctx context.Context) {
 	if !a.IsConnected() || a.cli.Store.PushName == "" || a.options.SelfOnly {
 		return
 	}
-	state := types.PresenceAvailable
-	if a.options.Quiet() {
-		state = types.PresenceUnavailable
+	if a.options.Hidden() || !a.options.Looking() {
+		_ = a.cli.SendPresence(ctx, types.PresenceUnavailable)
+		return
 	}
-	_ = a.cli.SendPresence(ctx, state)
+	// Only who is online is told about others, and what was asked for before is forgotten
+	if a.cli.SendPresence(ctx, types.PresenceAvailable) == nil {
+		if id, _ := a.watched.Load().(string); id != "" {
+			a.Watch(ctx, id)
+		}
+	}
+}
+
+// sayMe passes on the name its owner gave himself. It comes with the first big load, which isn't told as a change.
+func (a *WhatsmeowAdapter) sayMe() {
+	if name := a.cli.Store.PushName; name != "" && a.callbacks.OnMe != nil {
+		a.callbacks.OnMe(name)
+	}
 }
 
 func onlyDigits(s string) string {

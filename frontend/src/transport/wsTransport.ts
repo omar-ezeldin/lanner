@@ -661,6 +661,18 @@ export class WsTransport implements Transport {
     return this.request<void>('POST', '/api/quiet', { body: input, expectVoid: true });
   }
 
+  async getHidden(): Promise<boolean> {
+    return (await this.request<{ on: boolean }>('GET', '/api/hidden')).on;
+  }
+
+  setHidden(input: { on: boolean }): Promise<void> {
+    return this.request<void>('POST', '/api/hidden', { body: input, expectVoid: true });
+  }
+
+  setLooking(input: { on: boolean }): Promise<void> {
+    return this.request<void>('POST', '/api/looking', { body: input, expectVoid: true });
+  }
+
   // Chats
   /** All of them, unless a `limit` or a `cursor` asks for one page. */
   async listChats(input: {

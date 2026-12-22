@@ -181,11 +181,13 @@ func (a *WhatsmeowAdapter) Avatar(ctx context.Context, id string) ([]byte, error
 	if !a.IsConnected() {
 		return nil, errOffline
 	}
+	id, community := strings.CutPrefix(id, communityPrefix)
 	jid, err := parseNonADJID(id)
 	if err != nil {
 		return nil, err
 	}
-	info, err := a.cli.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: true})
+	// Asked for as a group's, a community's picture is refused
+	info, err := a.cli.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: true, IsCommunity: community})
 	if errors.Is(err, whatsmeow.ErrProfilePictureNotSet) || errors.Is(err, whatsmeow.ErrProfilePictureUnauthorized) || (err == nil && info == nil) {
 		return nil, nil
 	}
@@ -207,9 +209,10 @@ func (a *WhatsmeowAdapter) Avatar(ctx context.Context, id string) ([]byte, error
 	return io.ReadAll(io.LimitReader(answer.Body, 2<<20))
 }
 
-// Watch asks to be told when somebody is online. WhatsApp only tells who is seen themselves.
+// Watch asks to be told when somebody is online or types. WhatsApp only tells who is seen themselves.
 func (a *WhatsmeowAdapter) Watch(ctx context.Context, id string) {
-	if a.options.Quiet() || a.options.SelfOnly || !a.IsConnected() {
+	a.watched.Store(id)
+	if a.options.Hidden() || !a.options.Looking() || a.options.SelfOnly || !a.IsConnected() {
 		return
 	}
 	if jid, err := parseNonADJID(id); err == nil && jid.Server != types.GroupServer {
@@ -257,7 +260,7 @@ func (a *WhatsmeowAdapter) loadGroups(ctx context.Context) {
 	parents := map[types.JID]*domain.ChatCommunity{}
 	for _, g := range groups {
 		if g.IsParent {
-			parents[g.JID] = &domain.ChatCommunity{ID: g.JID.String(), Title: g.Name, AvatarURL: a.avatar(g.JID)}
+			parents[g.JID] = a.community(g)
 		}
 	}
 	out := make([]domain.ChatDetails, 0, len(groups))
@@ -284,10 +287,18 @@ func (a *WhatsmeowAdapter) Group(ctx context.Context, id string) (domain.ChatDet
 	d := a.group(ctx, info)
 	if !info.LinkedParentJID.IsEmpty() {
 		if parent, err := a.cli.GetGroupInfo(ctx, info.LinkedParentJID); err == nil {
-			d.Community = &domain.ChatCommunity{ID: parent.JID.String(), Title: parent.Name, AvatarURL: a.avatar(parent.JID)}
+			d.Community = a.community(parent)
 		}
 	}
 	return d, nil
+}
+
+// communityPrefix marks the picture of a community, which is asked for in another way than a group's.
+const communityPrefix = "community:"
+
+func (a *WhatsmeowAdapter) community(g *types.GroupInfo) *domain.ChatCommunity {
+	return &domain.ChatCommunity{ID: g.JID.String(), Title: g.Name,
+		AvatarURL: "/api/avatar?accountId=" + url.QueryEscape(a.accountID) + "&id=" + url.QueryEscape(communityPrefix+g.JID.String())}
 }
 
 func (a *WhatsmeowAdapter) group(ctx context.Context, g *types.GroupInfo) domain.ChatDetails {

@@ -214,6 +214,8 @@ export interface LannerState {
   reconnectAccount: (accountId: AccountId) => Promise<void>;
   getQuiet: () => Promise<boolean>;
   setQuiet: (on: boolean) => Promise<void>;
+  getHidden: () => Promise<boolean>;
+  setHidden: (on: boolean) => Promise<void>;
   loadOlder: (chatId: ChatId) => Promise<void>;
   /** Loads back until this message is there. False when it isn't in the chat. */
   loadUntil: (chatId: ChatId, messageId: MessageId) => Promise<boolean>;
@@ -573,9 +575,30 @@ const loadingOlder = new Set<string>();
 /** Is somebody in front of this window? */
 const isLooking = () => typeof document === 'undefined' || (!document.hidden && document.hasFocus());
 
+/** A look at another window isn't leaving. */
+const LEFT_AFTER = 10_000;
+let leaving: ReturnType<typeof setTimeout> | undefined;
+
+/** Online is only who is in front of the window: the phone stays silent while a linked device is online. */
+function tellLooking() {
+  clearTimeout(leaving);
+  const tell = (on: boolean) => void activeTransport?.setLooking({ on }).catch(() => {});
+  if (isLooking()) tell(true);
+  else leaving = setTimeout(() => tell(false), LEFT_AFTER);
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('blur', tellLooking);
+  document.addEventListener('visibilitychange', tellLooking);
+}
+
+/** Who types says so again every few seconds. Without that they stopped, even if nobody said so. */
+const TYPING_LASTS = 25_000;
+const typingEnds = new Map<ChatId, ReturnType<typeof setTimeout>>();
+
 // What came in while it was behind others is read once somebody is back
 if (typeof window !== 'undefined') {
   window.addEventListener('focus', () => {
+    tellLooking();
     const { activeChatId, chats, markChatRead, initialized } = useLannerStore.getState();
     if (initialized && activeChatId && (chats.find((c) => c.id === activeChatId)?.unreadCount ?? 0) > 0) {
       void markChatRead(activeChatId).catch(() => {});
@@ -822,6 +845,12 @@ export const useLannerStore = create<LannerState>((set, get) => {
       case 'typing.changed': {
         if (event.accountId !== state.activeAccountId) {
           return;
+        }
+        clearTimeout(typingEnds.get(event.chatId));
+        typingEnds.delete(event.chatId);
+        if (event.state === 'typing' || event.state === 'recording') {
+          const end = () => set((prev) => ({ typingByChat: { ...prev.typingByChat, [event.chatId]: null } }));
+          typingEnds.set(event.chatId, setTimeout(end, TYPING_LASTS));
         }
         set((prev) => ({
           typingByChat: {
@@ -1243,6 +1272,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           demo: Boolean(transport.demo),
           startError: null,
         });
+        tellLooking();
 
         if (firstAccountId) {
           await get().switchAccount(firstAccountId);
@@ -1374,6 +1404,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
     reconnectAccount: (accountId) => ensureTransport().reconnectAccount({ accountId }),
     getQuiet: () => ensureTransport().getQuiet(),
     setQuiet: (on) => ensureTransport().setQuiet({ on }),
+    getHidden: () => ensureTransport().getHidden(),
+    setHidden: (on) => ensureTransport().setHidden({ on }),
 
     loadOlder: async (chatId) => {
       const { activeAccountId: accountId, olderByChat } = get();
