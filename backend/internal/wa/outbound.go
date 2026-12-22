@@ -421,8 +421,8 @@ func (a *WhatsmeowAdapter) SendPresence(ctx context.Context, chatID string, stat
 	if err != nil {
 		return err
 	}
-	if a.may(chat) != nil {
-		return nil // nobody has to know that this didn't get out
+	if err := a.may(chat); err != nil {
+		return err
 	}
 	kind, how := types.ChatPresencePaused, types.ChatPresenceMediaText
 	if state != domain.OutboundPresencePaused {

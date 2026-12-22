@@ -963,7 +963,9 @@ func (m *Manager) SendPresence(ctx context.Context, accountID, chatID string, st
 		return domain.NewTransportError(domain.ErrCodeNotFound, fmt.Sprintf("chat %q not found", chatID), false)
 	}
 	if cli := acc.getClient(); cli != nil {
-		return cli.SendPresence(ctx, chatID, state)
+		if err := cli.SendPresence(ctx, chatID, state); err != nil && err != errOffline && err != errSelfOnly {
+			return err // that nobody saw the typing is no news for the window
+		}
 	}
 	return nil
 }

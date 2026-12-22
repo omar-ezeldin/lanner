@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
+	"github.com/omar-ezeldin/lanner/backend/internal/store"
 )
 
 var (
@@ -34,7 +35,10 @@ var (
 // linkedPhone is a manager with one linked phone that isn't connected to anything.
 func linkedPhone(t *testing.T) (*Manager, *managedAccount, *WhatsmeowAdapter) {
 	t.Helper()
-	m, err := NewManager(t.TempDir(), WithClientFactory(NewWhatsmeowClientFactory(ClientOptions{})))
+	var m *Manager
+	// As the engine does it
+	options := ClientOptions{Quiet: func() bool { return m == nil || m.Quiet() }}
+	m, err := NewManager(t.TempDir(), WithClientFactory(NewWhatsmeowClientFactory(options)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,5 +344,35 @@ func TestWrongFileIsExplained(t *testing.T) {
 	}
 	if fileError(nil) != nil || !errors.Is(fileError(whatsmeow.ErrMediaDownloadFailedWith410), whatsmeow.ErrMediaDownloadFailedWith410) {
 		t.Fatal("the others stay as they are")
+	}
+}
+
+// Without the limit of a test build, quiet mode alone has to keep others from noticing.
+// This phone has no connection, so an attempt to tell somebody shows as an error.
+func TestQuietAloneTellsNobody(t *testing.T) {
+	m, _, a := linkedPhone(t)
+	a.connected.Store(true)
+	ctx, unread := context.Background(), []store.Unread{{ID: "M1", SenderJID: annaLID.String()}}
+	tries := map[string]func() error{
+		"read":          func() error { return a.MarkRead(ctx, annaJID.String(), unread) },
+		"read in group": func() error { return a.MarkRead(ctx, club.String(), unread) },
+		"typing":        func() error { return a.SendPresence(ctx, annaJID.String(), domain.OutboundPresenceComposing) },
+		"recording":     func() error { return a.SendPresence(ctx, annaJID.String(), domain.OutboundPresenceRecording) },
+	}
+	if a.options.SelfOnly || !m.Quiet() || !a.options.Quiet() {
+		t.Fatal("quiet has to be on by itself")
+	}
+	for what, try := range tries {
+		if err := try(); err != nil {
+			t.Errorf("quiet, but told about %s: %v", what, err)
+		}
+	}
+	if err := m.SetQuiet(false); err != nil {
+		t.Fatal(err)
+	}
+	for what, try := range tries {
+		if try() == nil {
+			t.Errorf("not quiet, but %s wasn't tried: this test proves nothing", what)
+		}
 	}
 }
