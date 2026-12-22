@@ -181,6 +181,7 @@ export interface LannerState {
   accounts: AccountSummary[];
   activeAccountId: AccountId | null;
   chats: ChatSummary[];
+  chatsKnown: boolean;
   activeChatId: ChatId | null;
   chatFilter: ChatFilter;
   chatSearchQuery: string;
@@ -424,6 +425,8 @@ function createInitialDataState() {
     accounts: [] as AccountSummary[],
     activeAccountId: null as AccountId | null,
     chats: [] as ChatSummary[],
+    /** False until the list was asked for once: empty means nothing before that. */
+    chatsKnown: false,
     activeChatId: null as ChatId | null,
     chatFilter: 'all' as ChatFilter,
     chatSearchQuery: '',
@@ -1425,6 +1428,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         activeAccountId: accountId,
         activeChatId: null,
         chats: [],
+        chatsKnown: false,
         chatFilter: 'all',
         chatSearchQuery: '',
         messagesByChat: {},
@@ -1474,6 +1478,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
       set({
         chats: chatsRes.items,
+        chatsKnown: true,
         backups,
         activeChatId: firstChat?.id ?? null,
       });

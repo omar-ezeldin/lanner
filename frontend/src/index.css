@@ -209,6 +209,10 @@
   }
 }
 
+.shapes-in {
+  animation: fade-in 200ms var(--ease) 300ms backwards;
+}
+
 .content-in {
   animation: content-in calc(200ms * var(--slow, 1)) var(--ease) backwards;
 }

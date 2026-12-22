@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ListPage } from '@/components/rail/Rail';
 import { Connection } from '@/components/sidebar/Connection';
+import { ROW_STEP } from '@/components/sidebar/ChatRow';
 import { ChatList } from '@/components/sidebar/ChatList';
 import { NewChat } from '@/components/sidebar/NewChat';
 import { SearchResults } from '@/components/sidebar/SearchResults';
@@ -44,6 +45,7 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
     (s) => s.accounts.find((a) => a.id === s.activeAccountId)?.label ?? 'Chats',
   );
   const chats = useLannerStore((s) => s.chats);
+  const waiting = useLannerStore((s) => !s.chatsKnown && !s.startError && !(s.initialized && s.accounts.length === 0));
   const filter = useLannerStore((s) => s.chatFilter);
   const setChatFilter = useLannerStore((s) => s.setChatFilter);
   const query = useLannerStore((s) => s.chatSearchQuery);
@@ -185,6 +187,8 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
         />
         {shown.length > 0 ? (
           <ChatList chats={shown} label="Chat list" grouped={groupsCommunities(shownFilter.id)} onOpen={open} />
+        ) : waiting ? (
+          <Waiting />
         ) : (
           <p className="px-6 pt-14 text-center text-[14px] text-ink2">{shownFilter.empty}</p>
         )}
@@ -237,6 +241,23 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
         )}
       </AnimatePresence>
     </aside>
+  );
+}
+
+/** Where the chats will be, if they take longer than a blink. They stand still: nothing here is news. */
+function Waiting() {
+  return (
+    <div role="status" aria-label="Opening your chats" className="shapes-in min-h-0 flex-1 overflow-hidden px-4">
+      {[62, 44, 70, 52, 38, 66, 48, 58, 42].map((width) => (
+        <div key={width} className="flex items-center gap-3" style={{ height: ROW_STEP }}>
+          <span className="h-11 w-11 shrink-0 rounded-full bg-raised" />
+          <span className="flex flex-1 flex-col gap-2.5">
+            <span className="h-3 rounded-full bg-raised" style={{ width: `${width}%` }} />
+            <span className="h-2.5 rounded-full bg-raised" style={{ width: `${130 - width}%` }} />
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }
 

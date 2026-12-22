@@ -24,6 +24,7 @@ import (
 	"github.com/omar-ezeldin/lanner/backend/engine"
 	"github.com/omar-ezeldin/lanner/desktop/updater"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
 
@@ -178,12 +179,15 @@ func main() {
 	handed.app, handed.window = app, window
 	back.chats = func() *engine.Engine { return running.Load() }
 	back.start()
+	// The chats open while the page is being drawn, not after it
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go start() })
 	go up.Run(ctx)
 	// No other Lanner was there to be ended
 	if slices.Contains(os.Args, quitArg) {
 		return
 	}
 	err = app.Run()
+	start() // closed while they were opening: wait for that
 	if chats != nil {
 		chats.Close()
 	}

@@ -68,3 +68,19 @@ it('opens documents, never programs', () => {
   expect(canOpen(undefined, 'image/jpeg')).toBe(true);
   for (const name of ['photo.pdf.exe', 'a.lnk', 'a.js', 'photo\u202Efdp.exe', 'a.exe. ', 'a.docm', 'pdf']) expect(canOpen(name, 'application/pdf')).toBe(false);
 });
+
+it('never calls a list empty that was not asked for yet', async () => {
+  resetStore();
+  const engine = new MockEngine({ fastTimers: true, disableAutoReply: true });
+  const asked = engine.listChats.bind(engine);
+  let give = () => {};
+  engine.listChats = async (input) => {
+    await new Promise<void>((done) => (give = done));
+    return asked(input);
+  };
+  const started = initStore(engine);
+  await vi.waitFor(() => expect(useLannerStore.getState().initialized).toBe(true));
+  expect(useLannerStore.getState()).toMatchObject({ chats: [], chatsKnown: false });
+  await vi.waitFor(() => { give(); expect(useLannerStore.getState().chatsKnown).toBe(true); });
+  await started;
+});
