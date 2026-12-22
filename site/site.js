@@ -5,7 +5,7 @@
   // size is a part of its width; `tall` is for phones.
   const SCENES = {
     open: { x: 0.56, y: 0.36, size: 0.225, fold: 0, flap: 0.3, bank: 0.2, pitch: 0.36, yaw: 0.52, tint: 0, sky: '#2fd67c', land: '#1fae62', far: '#28c36f', speed: 0, mark: 0, tall: { x: 0.5, y: 0.31, size: 0.3 } },
-    fast: { x: 0.7, y: 0.57, size: 0.2, fold: 0.3, flap: -0.12, bank: -0.12, pitch: 0.3, yaw: 1.02, tint: 0, sky: '#a5efbf', land: '#2fc874', far: '#6fe09b', speed: 1, mark: 0, rise: 0.34, tall: { x: 0.52, y: 0.5, size: 0.27, rise: 0.52 } },
+    fast: { x: 0.7, y: 0.57, size: 0.2, fold: 0.3, flap: -0.12, bank: -0.12, pitch: 0.3, yaw: 1.02, tint: 0, sky: '#a5efbf', land: '#2fc874', far: '#6fe09b', speed: 1, mark: 0, rise: 0.34, tall: { x: 0.52, y: 0.27, size: 0.27, rise: 0, ride: 1 } },
     quiet: { x: 0.74, y: 0.42, size: 0.25, fold: 0.05, flap: 0.42, bank: -0.3, pitch: 0.5, yaw: -0.5, tint: 0.86, sky: '#07110c', land: '#0a1811', far: '#0c1d15', speed: 1.6, mark: 0, tall: { x: 0.56, y: 0.25, size: 0.3 } },
     app: { x: 0.8, y: 0.17, size: 0.1, fold: 0.1, flap: 0.5, bank: 0.35, pitch: 0.7, yaw: 0.7, tint: 0, sky: '#e4f0e0', land: '#c4e3c6', far: '#d5ebd3', speed: 2.1, mark: 0, ride: 1, tall: { x: 0.62, y: 0.17, size: 0.18 } },
     missing: { x: 0.85, y: 0.25, size: 0.13, fold: 0.1, flap: 0.45, bank: -0.25, pitch: 0.45, yaw: -0.6, tint: 0, sky: '#8fe8b0', land: '#2fc874', far: '#62da93', speed: 2.5, mark: 0, ride: 1, tall: { x: 0.62, y: 0.15, size: 0.18 } },
@@ -80,6 +80,13 @@
   const go = () => { if (!going) going = requestAnimationFrame(frame); };
   addEventListener('scroll', go, { passive: true }); document.addEventListener('visibilitychange', go);
   const sizes = new ResizeObserver(() => { measure(); go(); }); sizes.observe(document.body); sizes.observe(canvas);
+
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  const show = (tab) => tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; document.getElementById(t.getAttribute('aria-controls')).toggleAttribute('data-off', !on); });
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => show(t));
+    t.addEventListener('keydown', (e) => { const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: -1 }[e.key]; if (n === undefined) return; e.preventDefault(); const to = tabs.at(n % tabs.length); show(to); to.focus(); });
+  });
 
   const button = document.getElementById('switch'), she = document.getElementById('she');
   button.addEventListener('click', () => {

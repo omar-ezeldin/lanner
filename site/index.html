@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lanner</title>
-<meta name="claude:search" content="Website of Lanner, a Windows app for WhatsApp named after a falcon. A falcon made of flat faces flies down the page as you scroll and folds into the logo at the end. Says how fast it is, shows with a switch how reading quietly works, what is missing, and links to the download.">
+<meta name="claude:search" content="Website of Lanner, a Windows app for WhatsApp named after a falcon. A falcon made of flat faces flies down the page as you scroll and folds into the logo at the end. Says how fast it is, shows with a switch how reading quietly works, what is in it, what is missing, and links to the download.">
 <meta name="description" content="Lanner is an app for WhatsApp on Windows. You read your chats, and nobody is told.">
 <link rel="icon" href="icon.svg">
 <link rel="preload" href="fonts/plus-jakarta-sans-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -16,14 +16,14 @@
   <a class="home" href="#top" aria-label="Lanner, to the top">
     <svg viewBox="3 3 18.5 17" aria-hidden="true"><path class="a" d="M4.25 18.75L18.6 4.4C19.2 3.8 20.2 4.22 20.15 5.07L19.45 12.15C19.38 12.88 18.92 13.52 18.25 13.82L7.2 18.75H4.25Z"/><path class="b" d="M5.4 13.6L12.7 6.3C13.15 5.85 13.92 6.17 13.88 6.81L13.5 10.65C13.45 11.15 13.14 11.58 12.68 11.79L5.4 15.05V13.6Z"/></svg>Lanner
   </a>
-  <nav><a href="#quiet">Quiet</a><a href="#missing">What’s missing</a><a href="https://github.com/omar-ezeldin/lanner">Source</a></nav>
+  <nav><a href="#quiet">Quiet</a><a href="#inside">What’s in it</a><a href="#missing">What it can’t do</a><a href="https://github.com/omar-ezeldin/lanner">Source</a></nav>
 </header>
 
 <main id="top">
   <section class="open" data-scene="open">
     <h1><span>Sees everything.</span> <span>Seen by nobody.</span></h1>
     <div>
-      <p>Lanner is an app for WhatsApp on Windows, named after a falcon. You read your chats, and nobody is told.</p>
+      <p>An independent app for WhatsApp on Windows, named after a falcon. You read your chats, and nobody is told.</p>
       <p class="get"><a class="button" href="https://github.com/omar-ezeldin/lanner/releases/download/v0.1.0-canary.17/Lanner-Canary-0.1.0-canary.17-windows-amd64-setup.exe">Download for Windows</a><small>9 MB. An early version.</small></p>
     </div>
   </section>
@@ -54,24 +54,52 @@
     </div>
   </section>
 
-  <section class="app" data-scene="app">
+  <section class="app" id="inside" data-scene="app">
     <h2>Everything lands in one place.</h2>
-    <img src="app.webp" width="1920" height="1200" loading="lazy" alt="Lanner with made-up chats: the list on the left, a conversation with photos, a video and a voice note on the right.">
+    <div class="tabs" role="tablist" aria-label="What’s in Lanner">
+      <button role="tab" id="t-chats" aria-controls="p-chats" aria-selected="true">Chats</button>
+      <button role="tab" id="t-status" aria-controls="p-status" aria-selected="false" tabindex="-1">Status</button>
+      <button role="tab" id="t-channels" aria-controls="p-channels" aria-selected="false" tabindex="-1">Channels</button>
+      <button role="tab" id="t-groups" aria-controls="p-groups" aria-selected="false" tabindex="-1">Groups</button>
+      <button role="tab" id="t-day" aria-controls="p-day" aria-selected="false" tabindex="-1">By day</button>
+    </div>
+    <div class="panes">
+      <div role="tabpanel" id="p-chats" aria-labelledby="t-chats">
+        <p>Photos, videos, voice messages, files, polls, replies and reactions. Arabic and English, each its own way round, in the same chat.</p>
+        <img src="shots/chats.webp" width="1920" height="1200" loading="lazy" decoding="async" alt="Lanner with made-up chats: the list on the left, a family group with a poll, a voice message and Arabic messages on the right.">
+      </div>
+      <div role="tabpanel" id="p-status" aria-labelledby="t-status" data-off>
+        <p>Watch, answer, or post your own. While you read quietly, nobody learns that you watched.</p>
+        <img src="shots/status.webp" width="1920" height="1200" loading="lazy" decoding="async" alt="Lanner with made-up chats: a photo somebody posted, with the box to answer it below.">
+      </div>
+      <div role="tabpanel" id="p-channels" aria-labelledby="t-channels" data-off>
+        <p>On a page of their own. They never sit between your chats, and never make a sound.</p>
+        <img src="shots/channels.webp" width="1920" height="1200" loading="lazy" decoding="async" alt="Lanner with made-up chats: a channel about ferries, with a photo, two posts and reactions.">
+      </div>
+      <div role="tabpanel" id="p-groups" aria-labelledby="t-groups" data-off>
+        <p>Make one, join one with a link, change its name and rules. Communities stay together.</p>
+        <img src="shots/groups.webp" width="1920" height="1200" loading="lazy" decoding="async" alt="Lanner with made-up chats: a group with its details open beside it.">
+      </div>
+      <div role="tabpanel" id="p-day" aria-labelledby="t-day" data-off>
+        <p>The same app with the light on.</p>
+        <img src="shots/day.webp" width="1920" height="1200" loading="lazy" decoding="async" alt="Lanner with made-up chats: the family group again, in light colours.">
+      </div>
+    </div>
     <ul>
       <li><b>Your old chats come along.</b> The phone hands them over when you link it.</li>
       <li><b>They stay on this computer.</b> Lanner has no server of its own.</li>
-      <li><b>Arabic and English, each its own way round,</b> in the same chat.</li>
+      <li><b>Answer from the notification,</b> without opening anything.</li>
       <li><b>It updates itself</b> when you close it. You install it once.</li>
     </ul>
   </section>
 
   <section class="missing" id="missing" data-scene="missing">
-    <h2>It can’t do everything yet.</h2>
+    <h2>What it can’t do.</h2>
     <dl>
       <div><dt>Calls</dt><dd>Your phone still has to ring.</dd></div>
-      <div><dt>Status</dt><dd>Next on the list.</dd></div>
-      <div><dt>Making and joining groups</dt><dd>You can write in the ones you’re in.</dd></div>
+      <div><dt>Photos to be seen once</dt><dd>They open on your phone only.</dd></div>
       <div><dt>Mac, Linux, phones</dt><dd>Windows only for now.</dd></div>
+      <div><dt>Promise you anything</dt><dd>It’s early, and WhatsApp doesn’t support apps like this one. It may block a number that uses one.</dd></div>
     </dl>
   </section>
 
