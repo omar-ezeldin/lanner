@@ -1,4 +1,5 @@
 import { LannerTransportError } from './types';
+import { askNotice } from './notice';
 import { WsTransport } from './wsTransport';
 import type { DesktopSettings, Transport, TransportEvent, UpdateInfo, UpdateState } from './types';
 
@@ -79,10 +80,11 @@ export function withDesktop(engine: Transport): Transport {
 
   const own: Partial<Transport> = {
     getDesktopSettings: async () => {
-      const { keepRunning, notify, notifyText } = await settings();
-      return { keepRunning, notify, notifyText };
+      const { keepRunning, notify, notifyText, notifyStyle, notifyPlace, notifySeconds } = await settings();
+      return { keepRunning, notify, notifyText, notifyStyle, notifyPlace, notifySeconds };
     },
     setDesktopSettings: async (change) => void (await settings(change)),
+    previewNotification: () => askNotice({ do: 'preview' }),
     openFile: async (input) => void (await file({ do: 'open', ...input })),
     keepFile: (input) => file({ do: 'save', ...input }),
     showKept: async (input) => void (await file({ do: 'show', ...input })),

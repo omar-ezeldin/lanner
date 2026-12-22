@@ -12,6 +12,8 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      // The second page is the installed app's own notifications
+      input: ['index.html', 'notice.html'],
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;

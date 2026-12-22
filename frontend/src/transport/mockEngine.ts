@@ -498,6 +498,8 @@ export class MockEngine implements Transport {
 
   async setDesktopSettings(): Promise<void> {}
 
+  async previewNotification(): Promise<void> {}
+
   async setLooking(): Promise<void> {
     // Nobody is there to see it
   }
@@ -1782,7 +1784,7 @@ export class MockEngine implements Transport {
             mimeType: msg.media.mimeType,
             fileName: msg.media.fileName,
             url: msg.media.fullUrl ?? msg.media.thumbUrl,
-            thumbUrl: msg.media.thumbUrl ?? msg.media.fullUrl,
+            thumbUrl: msg.media.thumbUrl ?? (msg.media.kind === 'video' ? undefined : msg.media.fullUrl),
             caption: msg.media.caption ?? (msg.body || undefined),
             sizeBytes: msg.media.sizeBytes,
             width: msg.media.width,

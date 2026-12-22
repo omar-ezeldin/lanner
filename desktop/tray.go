@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -49,6 +50,7 @@ type background struct {
 	queue    chan func()
 	unread   atomic.Int64
 	counting atomic.Bool
+	cards    cards
 
 	// A chat asked for before the page was there
 	mu   sync.Mutex
@@ -72,17 +74,20 @@ func (b *background) start() {
 		if r.Error != nil || chat == "" {
 			return
 		}
-		b.mu.Lock()
-		b.open = map[string]string{"accountId": account, "chatId": chat}
-		b.mu.Unlock()
-		if chats := b.chats(); chats != nil {
-			chats.ShowChat(account, chat)
-		}
+		b.openChat(account, chat)
 	})
+	b.cards.b, b.cards.news = b, make(chan order, 32)
+	// Whoever looks at Lanner sees the messages there
+	b.window.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) { b.cards.clear() })
 
 	b.window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		if b.quitting.Load() || !b.settings.get().KeepRunning {
+		if b.quitting.Load() {
+			return
+		}
+		if !b.settings.get().KeepRunning {
+			// The window of the notifications would keep it running
 			b.quitting.Store(true)
+			go b.app.Quit()
 			return
 		}
 		e.Cancel()
@@ -116,6 +121,16 @@ func (b *background) start() {
 	})
 }
 
+// openChat shows the window with this chat.
+func (b *background) openChat(account, chat string) {
+	b.mu.Lock()
+	b.open = map[string]string{"accountId": account, "chatId": chat}
+	b.mu.Unlock()
+	if chats := b.chats(); chats != nil {
+		chats.ShowChat(account, chat)
+	}
+}
+
 // quit ends the program for good; an update that is ready goes in on the way (main).
 func (b *background) quit() {
 	b.quitting.Store(true)
@@ -146,9 +161,21 @@ func (b *background) later(work func()) {
 func (b *background) watch(chats *engine.Engine) {
 	chats.OnNews(
 		func(n engine.News) {
-			b.later(func() { b.group.Add(notify.Note{Account: n.AccountID, Chat: n.ChatID, Title: n.Title, Text: n.Text}) })
+			b.later(func() {
+				note := notify.Note{Account: n.AccountID, Chat: n.ChatID, Title: n.Title, Text: n.Text}
+				// Own ones count for themselves. In a full screen game or with Do not disturb, Windows
+				// keeps the message in its list and stays quiet
+				if s := b.settings.get(); s.Notify && s.NotifyStyle != "windows" && !b.inFront() && welcome() {
+					b.cards.show(note, n.Avatar, n.IsGroup, s)
+					return
+				}
+				b.group.Add(note)
+			})
 		},
 		func(total int) {
+			if total == 0 {
+				b.later(b.cards.clear)
+			}
 			// Many come at once after a start. The icon is drawn by the window's own thread, so once is enough
 			if b.unread.Swap(int64(total)) != int64(total) && !b.counting.Swap(true) {
 				time.AfterFunc(400*time.Millisecond, func() {
@@ -198,7 +225,11 @@ func (b *background) opened() map[string]string {
 // serveSettings answers the page: what is chosen, and a chat that waits to be opened.
 func (b *background) serveSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
-		var ask struct{ KeepRunning, Notify, NotifyText *bool }
+		var ask struct {
+			KeepRunning, Notify, NotifyText *bool
+			NotifyStyle, NotifyPlace        *string
+			NotifySeconds                   *int
+		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&ask); err != nil {
 			http.Error(w, "not settings", http.StatusBadRequest)
 			return
@@ -208,6 +239,15 @@ func (b *background) serveSettings(w http.ResponseWriter, r *http.Request) {
 				if c.from != nil {
 					*c.to = *c.from
 				}
+			}
+			if ask.NotifyStyle != nil && slices.Contains([]string{"card", "pill", "windows"}, *ask.NotifyStyle) {
+				s.NotifyStyle = *ask.NotifyStyle
+			}
+			if ask.NotifyPlace != nil && slices.Contains([]string{"", "bottom-right", "top-right", "top", "bottom-left"}, *ask.NotifyPlace) {
+				s.NotifyPlace = *ask.NotifyPlace
+			}
+			if ask.NotifySeconds != nil && *ask.NotifySeconds >= 0 && *ask.NotifySeconds <= 60 {
+				s.NotifySeconds = *ask.NotifySeconds
 			}
 		})
 		if err != nil {

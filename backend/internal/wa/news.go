@@ -14,6 +14,9 @@ type News struct {
 	AccountID, ChatID string
 	// Title is the chat; Text the message in one line, in a group with who wrote it.
 	Title, Text string
+	// Avatar is the address of the chat's picture in the app.
+	Avatar  string
+	IsGroup bool
 }
 
 // What is older arrived while this computer slept or was offline: the unread counts tell about it.
@@ -62,7 +65,7 @@ func (m *Manager) news(accountID string, msg *domain.MessageRecord) (News, bool)
 	if chat.IsGroup && msg.SenderName != "" {
 		text = msg.SenderName + ": " + text
 	}
-	return News{AccountID: accountID, ChatID: msg.ChatID, Title: chat.Title, Text: text}, true
+	return News{AccountID: accountID, ChatID: msg.ChatID, Title: chat.Title, Text: text, Avatar: chat.AvatarURL, IsGroup: chat.IsGroup}, true
 }
 
 func toMe(msg *domain.MessageRecord) bool {

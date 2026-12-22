@@ -247,6 +247,7 @@ export interface LannerState {
   setHidden: (on: boolean) => Promise<void>;
   getDesktopSettings: () => Promise<DesktopSettings | null>;
   setDesktopSettings: (change: Partial<DesktopSettings>) => Promise<void>;
+  previewNotification: () => Promise<void>;
   loadOlder: (chatId: ChatId) => Promise<void>;
   /** Loads back until this message is there. False when it isn't in the chat. */
   loadUntil: (chatId: ChatId, messageId: MessageId) => Promise<boolean>;
@@ -1518,6 +1519,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
     getHidden: () => ensureTransport().getHidden(),
     getDesktopSettings: () => ensureTransport().getDesktopSettings(),
     setDesktopSettings: (change) => ensureTransport().setDesktopSettings(change),
+    previewNotification: () => ensureTransport().previewNotification(),
     setHidden: (on) => ensureTransport().setHidden({ on }),
 
     loadOlder: async (chatId) => {

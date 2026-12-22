@@ -516,6 +516,12 @@ export interface DesktopSettings {
   notify: boolean;
   /** Notifications show what was written; without it only who wrote. */
   notifyText: boolean;
+  /** Lanner's own card or pill, or what Windows shows. */
+  notifyStyle: 'card' | 'pill' | 'windows';
+  /** Empty: where the style usually is. */
+  notifyPlace: '' | 'bottom-right' | 'top-right' | 'top' | 'bottom-left';
+  /** 0: until it is closed. */
+  notifySeconds: number;
 }
 
 export type TransportEvent =
@@ -707,6 +713,8 @@ export interface Transport {
   /** What the installed app does by itself; null in a browser, where it can't. */
   getDesktopSettings(): Promise<DesktopSettings | null>;
   setDesktopSettings(change: Partial<DesktopSettings>): Promise<void>;
+  /** Shows a made-up notification in the chosen style. */
+  previewNotification(): Promise<void>;
 
   /** Favorites first, then the ones sent lately, then those that came in chats; each once. */
   listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]>;

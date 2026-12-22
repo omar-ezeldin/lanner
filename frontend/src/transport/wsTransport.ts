@@ -678,6 +678,8 @@ export class WsTransport implements Transport {
 
   async setDesktopSettings(): Promise<void> {}
 
+  async previewNotification(): Promise<void> {}
+
   setLooking(input: { on: boolean }): Promise<void> {
     return this.request<void>('POST', '/api/looking', { body: input, expectVoid: true });
   }

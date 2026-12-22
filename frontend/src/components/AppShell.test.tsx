@@ -246,6 +246,7 @@ describe('AppShell', () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^settings/i }));
+    await user.click(screen.getByRole('button', { name: /^look/i }));
     await user.click(screen.getByRole('switch', { name: /slow animations/i }));
     expect(useLannerStore.getState().slowMo).toBe(true);
     await user.click(screen.getByRole('button', { name: /turn off/i }));

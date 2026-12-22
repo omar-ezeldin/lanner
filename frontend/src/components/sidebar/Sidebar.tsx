@@ -1,11 +1,12 @@
 import { ArrowLeft, Search, SquarePen, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ListPage } from '@/components/rail/Rail';
 import { Connection } from '@/components/sidebar/Connection';
 import { ROW_STEP } from '@/components/sidebar/ChatRow';
 import { ChatList } from '@/components/sidebar/ChatList';
 import { NewChat } from '@/components/sidebar/NewChat';
+import { Page } from '@/components/sidebar/Page';
 import { SearchResults } from '@/components/sidebar/SearchResults';
 import { Settings } from '@/components/sidebar/Settings';
 import { Caret } from '@/components/ui/Caret';
@@ -265,36 +266,6 @@ function Waiting({ bar }: { bar: boolean }) {
         </div>
       ))}
     </div>
-  );
-}
-
-/** Lies over the list; the list itself stays as it was. */
-function Page({
-  title,
-  onBack,
-  children,
-}: {
-  title: string;
-  onBack: () => void;
-  children: ReactNode;
-}) {
-  const { ref } = useSlidePresence<HTMLElement>('x', -1);
-  return (
-    <section ref={ref} aria-label={title} className="absolute inset-0 z-20 flex flex-col bg-panel">
-      <header className="flex h-[60px] shrink-0 items-center gap-1 px-2.5">
-        <IconButton
-          label="Back to chats"
-          onClick={() => {
-            onBack();
-            focusMessageBox();
-          }}
-        >
-          <ArrowLeft size={20} strokeWidth={1.75} aria-hidden="true" />
-        </IconButton>
-        <h2 className="text-[20px] font-semibold text-ink">{title}</h2>
-      </header>
-      {children}
-    </section>
   );
 }
 

@@ -1,0 +1,278 @@
+import { ArrowUp, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Avatar } from '@/components/ui/Avatar';
+import { getBidiProps } from '@/lib/bidi';
+import { cn } from '@/lib/cn';
+import { SPRING_FLUID } from '@/motion/springs';
+import {
+  answerFromNotice,
+  askNotice,
+  listenForNotices,
+  muteFromNotice,
+  readFromNotice,
+  type NoticeCard,
+} from '@/transport/notice';
+
+interface Shown extends NoticeCard {
+  key: string;
+  count: number;
+  /** Changes with every message, so the time starts again. */
+  at: number;
+}
+
+/** More than this fill the screen; the others are in the chat list. */
+const MOST = 3;
+/** The room for what pointing at a card opens. The window has it from the start, so nothing has to move then. */
+const ANSWER_ROOM = 84;
+const REST_MS = 180;
+const OUT = { duration: 0.16, ease: 'easeIn' } as const;
+
+const quietly = (doing: Promise<void>) => void doing.catch(() => {});
+
+/** Lanner's own notifications, alone in a small window of their own. */
+export function Notices() {
+  const [cards, setCards] = useState<Shown[]>([]);
+  // Whoever points at one, or answers, still reads: the time of all of them waits
+  const [held, setHeld] = useState(false);
+  const [typing, setTyping] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const drop = (key: string) => {
+    setTyping((now) => (now === key ? null : now));
+    setCards((now) => now.filter((c) => c.key !== key));
+  };
+
+  useEffect(
+    () =>
+      listenForNotices((order) => {
+        if (order.do === 'clear') {
+          setCards([]);
+          setTyping(null);
+        }
+        const card = order.card;
+        if (order.do !== 'add' || !card) return;
+        document.documentElement.dataset.theme = card.dark ? 'obsidian' : 'alabaster';
+        document.documentElement.classList.toggle('dark', card.dark);
+        const key = `${card.accountId}\n${card.chatId}`;
+        setCards((now) => {
+          const old = now.find((c) => c.key === key);
+          const next: Shown = { ...card, key, count: (old?.count ?? 0) + 1, at: Date.now() };
+          // One of the same chat stays where it is and says the newest
+          if (old) return now.map((c) => (c.key === key ? next : c));
+          return card.style === 'pill' ? [next] : [...now, next].slice(-MOST);
+        });
+      }),
+    [],
+  );
+
+  const last = cards[cards.length - 1];
+  const place = useRef<NoticeCard['place']>('bottom-right');
+  const pill = useRef(false);
+  if (last) [place.current, pill.current] = [last.place, last.style === 'pill'];
+  const top = place.current.startsWith('top');
+
+  // The window is as large as what is in it, or it would swallow clicks meant for what lies behind
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || cards.length === 0) return;
+    const say = () =>
+      quietly(askNotice({ do: 'size', width: el.offsetWidth, height: el.offsetHeight + (pill.current ? 0 : ANSWER_ROOM) }));
+    say();
+    const watch = new ResizeObserver(() => {
+      if (!el.matches(':hover') && !el.contains(document.activeElement)) say();
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [cards.length]);
+
+  return (
+    <div className={cn('fixed inset-0 flex overflow-hidden', top ? 'items-start' : 'items-end', place.current === 'top' ? 'justify-center' : 'justify-end')}>
+      <div
+        ref={box}
+        role="log"
+        aria-label="New messages"
+        className="flex w-max flex-col gap-2 p-3"
+        onMouseEnter={() => setHeld(true)}
+        onMouseLeave={() => setHeld(false)}
+      >
+        <AnimatePresence onExitComplete={() => cards.length === 0 && quietly(askNotice({ do: 'hide' }))}>
+          {cards.map((card) => {
+            const Look = card.style === 'pill' ? Pill : Card;
+            const from = card.style === 'pill' ? { y: card.place.startsWith('bottom') ? 24 : -24 } : { x: card.place === 'bottom-left' ? -32 : 32 };
+            return (
+              <motion.div
+                key={card.key}
+                layout="position"
+                initial={{ opacity: 0, ...from }}
+                animate={{ opacity: 1, x: 0, y: 0 }}
+                exit={{ opacity: 0, ...from, transition: OUT }}
+                transition={SPRING_FLUID}
+              >
+                <Clock run={!held && !typing} card={card} onEnd={() => drop(card.key)} />
+                <Look card={card} typing={typing === card.key} onTyping={(on) => setTyping(on ? card.key : null)} onGone={() => drop(card.key)} />
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+/** Takes the card away after its time. Pointing at it starts the time again. */
+function Clock({ run, card, onEnd }: { run: boolean; card: Shown; onEnd: () => void }) {
+  const end = useRef(onEnd);
+  useEffect(() => {
+    end.current = onEnd;
+  });
+  useEffect(() => {
+    if (!run || card.seconds === 0) return;
+    const id = window.setTimeout(() => end.current(), card.seconds * 1000);
+    return () => window.clearTimeout(id);
+  }, [run, card.at, card.seconds]);
+  return null;
+}
+
+interface LookProps {
+  card: Shown;
+  typing: boolean;
+  onTyping: (on: boolean) => void;
+  onGone: () => void;
+}
+
+function openChat(card: Shown, onGone: () => void) {
+  quietly(askNotice({ do: 'open', accountId: card.accountId, chatId: card.chatId }));
+  onGone();
+}
+
+function Pill({ card, onGone }: LookProps) {
+  return (
+    <button
+      type="button"
+      onClick={() => openChat(card, onGone)}
+      className="focus-ring flex h-12 max-w-[460px] items-center gap-2.5 rounded-full border border-line bg-raised ps-2 pe-5 text-start"
+    >
+      <Avatar name={card.title} seed={card.chatId} url={card.avatarUrl} isGroup={card.isGroup} size={32} />
+      <bdi className="max-w-[180px] shrink-0 truncate text-[14px] font-semibold text-ink">{card.title}</bdi>
+      <bdi className="min-w-0 truncate text-[14px] text-ink2">{card.text}</bdi>
+      {card.count > 1 && <Count n={card.count} />}
+    </button>
+  );
+}
+
+function Count({ n }: { n: number }) {
+  return (
+    <span aria-label={`${n} new messages`} className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-green px-1.5 text-[12px] font-semibold text-green-ink tabular-nums">
+      {n}
+    </span>
+  );
+}
+
+function Card({ card, typing, onTyping, onGone }: LookProps) {
+  const [text, setText] = useState('');
+  const [state, setState] = useState<'' | 'sending' | 'failed'>('');
+  const sample = !card.chatId;
+  // A card at the bottom grows upwards: only when the mouse rests, or Close would slide away from under it
+  const [open, setOpen] = useState(false);
+  const rest = useRef(0);
+  const wait = () => {
+    window.clearTimeout(rest.current);
+    rest.current = window.setTimeout(() => setOpen(true), REST_MS);
+  };
+  useEffect(() => () => window.clearTimeout(rest.current), []);
+  const send = () => {
+    const body = text.trim();
+    if (!body || state === 'sending') return;
+    setState('sending');
+    answerFromNotice(card, body).then(onGone, () => setState('failed'));
+  };
+  const act = (doing: () => Promise<void>) => () => {
+    if (!sample) quietly(doing());
+    onGone();
+  };
+  return (
+    <div
+      data-open={open || typing || undefined}
+      onMouseEnter={wait}
+      onMouseLeave={() => {
+        window.clearTimeout(rest.current);
+        setOpen(false);
+      }}
+      className="notice-card relative w-[380px] rounded-2xl border border-line bg-raised"
+    >
+      <button type="button" onClick={() => openChat(card, onGone)} className="focus-ring flex w-full gap-3 rounded-2xl p-3.5 pe-11 text-start">
+        <Avatar name={card.title} seed={card.chatId} url={card.avatarUrl} isGroup={card.isGroup} size={44} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <bdi className="truncate text-[15px] font-semibold text-ink">{card.title}</bdi>
+            {card.count > 1 && <Count n={card.count} />}
+          </span>
+          <span {...getBidiProps(card.text)} className="line-clamp-2 text-[14px] leading-5 break-words text-ink2">
+            {card.text}
+          </span>
+        </span>
+      </button>
+      <button
+        type="button"
+        aria-label="Close"
+        title="Close"
+        onClick={onGone}
+        onMouseEnter={() => window.clearTimeout(rest.current)}
+        onMouseLeave={wait}
+        className="press focus-ring absolute end-2 top-2 flex h-8 w-8 items-center justify-center rounded-full text-ink3 hover:bg-hover hover:text-ink"
+      >
+        <X size={16} strokeWidth={2} />
+      </button>
+      <div className="notice-answer px-3.5">
+        <div className="flex items-center gap-2">
+          <input
+            dir="auto"
+            value={text}
+            aria-label={`Answer ${card.title}`}
+            placeholder={state === 'failed' ? 'Not sent. Try again' : 'Reply'}
+            disabled={sample}
+            onPointerDown={() => quietly(askNotice({ do: 'type' }))}
+            onFocus={() => onTyping(true)}
+            onBlur={() => !text && onTyping(false)}
+            onChange={(e) => {
+              setText(e.target.value);
+              setState('');
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === 'Enter' && !e.repeat) send();
+              else if (e.key === 'Escape') onGone();
+            }}
+            className="h-9 min-w-0 flex-1 rounded-[10px] border border-line bg-inset px-3 text-[14px] text-ink outline-none placeholder:text-ink3 focus:border-green-text"
+          />
+          <button
+            type="button"
+            aria-label="Send"
+            disabled={!text.trim() || state === 'sending'}
+            onClick={send}
+            className="press focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-green text-green-ink disabled:opacity-40"
+          >
+            <ArrowUp size={18} strokeWidth={2.25} />
+          </button>
+        </div>
+        <p role="status" className="sr-only">
+          {state === 'failed' ? 'Not sent. Try again.' : ''}
+        </p>
+        <div className="flex gap-1 py-1.5 text-[13px] text-ink2">
+          {state === 'failed' ? (
+            <span className="px-2 py-1.5 text-danger">Not sent. Press Enter to try again.</span>
+          ) : (
+            <>
+              <button type="button" onClick={act(() => readFromNotice(card))} className="focus-ring rounded-lg px-2 py-1.5 hover:bg-hover hover:text-ink">
+                Mark as read
+              </button>
+              <button type="button" onClick={act(() => muteFromNotice(card, 60))} className="focus-ring rounded-lg px-2 py-1.5 hover:bg-hover hover:text-ink">
+                Mute for 1 hour
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

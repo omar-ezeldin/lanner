@@ -14,6 +14,11 @@ type settings struct {
 	Notify      bool `json:"notify"`
 	// NotifyText shows what was written; without it only who wrote.
 	NotifyText bool `json:"notifyText"`
+	// NotifyStyle is "card", "pill" or "windows"; NotifyPlace "" is where that style usually is.
+	NotifyStyle string `json:"notifyStyle"`
+	NotifyPlace string `json:"notifyPlace"`
+	// NotifySeconds is how long one stays; 0 until it is closed.
+	NotifySeconds int `json:"notifySeconds"`
 	// Told: it was explained once that closing doesn't end the program.
 	Told bool `json:"told"`
 	// SaveIn is the folder the last file was saved in.
@@ -27,7 +32,7 @@ type settingsFile struct {
 }
 
 func openSettings(path string) *settingsFile {
-	f := &settingsFile{path: path, now: settings{KeepRunning: true, Notify: true, NotifyText: true}}
+	f := &settingsFile{path: path, now: settings{KeepRunning: true, Notify: true, NotifyText: true, NotifyStyle: "card", NotifySeconds: 6}}
 	if raw, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(raw, &f.now)
 	}

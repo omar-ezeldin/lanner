@@ -598,3 +598,14 @@
     transform: none;
   }
 }
+
+/* Lanner's own notifications: resting on a card opens the answer. Its room is there already (Notices.tsx) */
+.notice-answer {
+  display: none;
+}
+
+.notice-card:focus-within .notice-answer,
+.notice-card[data-open] .notice-answer {
+  display: block;
+  animation: content-in calc(160ms * var(--slow, 1)) ease-out;
+}

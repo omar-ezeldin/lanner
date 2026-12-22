@@ -110,7 +110,11 @@ func main() {
 						return
 					}
 					if r.Method == http.MethodPost && r.URL.Path == "/api/desktop/frame" {
-						paintFrame(window, w, r)
+						back.cards.dark.Store(paintFrame(window, w, r))
+						return
+					}
+					if r.Method == http.MethodPost && r.URL.Path == "/api/desktop/notice" {
+						back.cards.serve(w, r)
 						return
 					}
 					if r.URL.Path == "/api/desktop/settings" {
@@ -217,7 +221,7 @@ func openOutside(app *application.App, w http.ResponseWriter, r *http.Request) {
 }
 
 // paintFrame gives the title bar the colours of the theme that is on.
-func paintFrame(window *application.WebviewWindow, w http.ResponseWriter, r *http.Request) {
+func paintFrame(window *application.WebviewWindow, w http.ResponseWriter, r *http.Request) (dark bool) {
 	var ask struct {
 		Bar  string `json:"bar"`
 		Text string `json:"text"`
@@ -228,9 +232,10 @@ func paintFrame(window *application.WebviewWindow, w http.ResponseWriter, r *htt
 	text, badText := colour(ask.Text)
 	if err != nil || badBar != nil || badText != nil || window == nil || window.NativeWindow() == nil {
 		http.Error(w, "not a colour", http.StatusBadRequest)
-		return
+		return ask.Dark
 	}
 	frame(window.NativeWindow(), bar, text, ask.Dark)
+	return ask.Dark
 }
 
 // colour turns #rrggbb into the 0x00bbggrr that Windows wants.
