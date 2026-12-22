@@ -92,8 +92,8 @@
     const day = (c, d) => c.map((x, i) => mix(x, hex(d)[i], v.tint > 0.05 ? seen * Math.min(1, v.tint / 0.62) : 0));
     const sky = day(v.sky, '#2fd67c');
     g.fillStyle = rgb(sky); g.fillRect(0, 0, w, h);
-    g.fillStyle = rgb(day(v.far, '#28c36f')); hills((v.speed + drift) * w * 0.16, h * 0.86, h * 0.17, Math.max(120, w * 0.13), 3);
-    g.fillStyle = rgb(day(v.land, '#1fae62')); hills((v.speed + drift) * w * 0.42, h * 1.0, h * 0.17, Math.max(90, w * 0.09), 8);
+    g.fillStyle = rgb(day(v.far, '#28c36f')); hills(v.speed * w * 0.16, h * 0.86, h * 0.17, Math.max(120, w * 0.13), 3);
+    g.fillStyle = rgb(day(v.land, '#1fae62')); hills(v.speed * w * 0.42, h * 1.0, h * 0.17, Math.max(90, w * 0.09), 8);
     const k = (w < 760 ? w * 0.62 : Math.min(w * 0.4, h * 0.62)) / 17;
     const strips = v.mark > 0 ? MARK.map((s) => ({ tone: s.tone, p: s.p.map((q) => [w * v.x + q[0] * k, h * v.y + q[1] * k]) })) : null;
     // The slices are straight and cut the curves short: once they have landed, the whole shape takes over
@@ -136,23 +136,25 @@
   // --- What makes it live ---
   // Where it is follows from the page alone. Its wings don't: they beat in runs, with a glide between, as a falcon's do,
   // and harder when it is hurried. `work` says how much of that a place asks for.
-  let phase = 0, power = 0, clock = 0, drift = 0, rest = 0, hurry = 0, hop = 0;
-  const life = (dt, v, moved) => {
-    if (still.matches) { rest = v.bird?.sits ? 1 : 0; return; }
-    const o = v.bird ?? {}, run = Math.sin(clock * 0.0011) > -0.35 ? 1 : 0;
-    clock += dt; hurry = mix(hurry, Math.min(1, (Math.abs(moved) / dt) * 0.5), 1 - Math.exp(-dt / 180)); hop = Math.max(0, hop - dt / 620);
-    const want = o.sits ? (hop > 0 ? 1 : 0) : Math.max(o.work ?? 0.3 + 0.7 * run, hurry * 0.9) * (o.lazy ? 0.35 + 0.65 * Math.max(seenGoal, run) : 1);
-    power = mix(power, want, 1 - Math.exp(-dt / 170)); phase += dt * (0.0098 + 0.0042 * power);
-    rest = mix(rest, o.sits && hop <= 0 ? 1 : 0, 1 - Math.exp(-dt / 130));
-    // While it flies the land goes by, also when nobody scrolls. When it sits, that rests too
-    drift += (dt / 1000) * 0.085 * (v.gone || o.sits ? 0 : o.wind ?? 1) * (1 - v.mark);
+  // The wings follow from where the page is, like the way it flies: a beat for so much of the page, still when it stands
+  // still, backwards when it goes back. Only what it does by itself while it sits has a clock: looking round, and a hop
+  // At the top of the page the wings are spread (1.85)
+  const BEAT = 0.36;
+  let phase = 0, power = 0, clock = 0, rest = 0, hop = 0;
+  const life = (dt, v, y) => {
+    const o = v.bird ?? {};
+    if (still.matches) { rest = o.sits ? 1 : 0; return; }
+    clock += dt; hop = o.sits ? Math.max(0, hop - dt / 620) : 0;
+    phase = 1.85 + (y / (h * BEAT)) * Math.PI * 2 + (1 - hop) * (hop ? Math.PI * 4 : 0);
+    power = o.sits ? 1 : o.lazy ? 0.5 + 0.3 * seen : o.work ?? 0.8;
+    rest = o.sits ? smooth(perch.land, perch.land + 0.1 * h, y) * (1 - Math.min(1, 5 * hop, 5 * (1 - hop))) : 0;
   };
   // The arm leads and the hand follows; on the way up the hand is drawn in, on the way down the feathers bend; and each beat lifts the body
   function alive(o, much = 1) {
-    const a = phase + 0.25 * Math.sin(phase), p = power * much, c = Math.cos(a), flap = o.flap ?? 0.16, sway = still.matches ? 0 : Math.sin(clock / 900) * much;
-    return { x: o.x, y: o.y + o.px * (0.07 * p * c + 0.02 * sway), size: o.px, pose: {
-      fold: o.fold ?? 0, bank: o.bank + 0.03 * sway, pitch: o.pitch - 0.05 * p * Math.sin(a), yaw: o.yaw,
-      flap: flap + p * (0.05 + 0.85 * c), hand: flap + p * (0.05 + 1.1 * Math.cos(a - 0.75)) - 0.05 * sway, tuck: 0.5 * p * Math.max(0, -Math.sin(a - 0.3)), flex: 0.16 * p * Math.sin(a),
+    const a = phase + 0.25 * Math.sin(phase), p = power * much, c = Math.cos(a), flap = o.flap ?? 0.16;
+    return { x: o.x, y: o.y + o.px * 0.07 * p * c, size: o.px, pose: {
+      fold: o.fold ?? 0, bank: o.bank, pitch: o.pitch - 0.05 * p * Math.sin(a), yaw: o.yaw,
+      flap: flap + p * (0.05 + 0.85 * c), hand: flap + p * (0.05 + 1.1 * Math.cos(a - 0.75)), tuck: 0.5 * p * Math.max(0, -Math.sin(a - 0.3)), flex: 0.16 * p * Math.sin(a),
       brake: o.brake ?? 0, nod: o.nod ?? 0, look: o.look ?? 0, legs: o.legs > 0.02 ? o.legs : 0, rest: o.rest ?? 0 } };
   }
   // Round to its place at night: in on the left, on over the words, always the way it looks
@@ -176,7 +178,7 @@
   function onward(y) {
     const quiet = stops.find((s) => s.name === 'quiet'), missing = stops.find((s) => s.name === 'missing'), from = quiet.to, { px, x, edge, land, leave } = perch, start = hunting(from), out = mix(from, land, 0.42), back = mix(from, land, 0.52), top = (at) => edge - at;
     if (y < out) return along([ // on, and out on the right
-      { ...start, t: from, lazy: 0, work: 0.5 }, { ...start, t: mix(from, out, 0.5), x: start.x + 0.1 * w, y: start.y - 0.05 * h, yaw: 1.12, bank: 0.3, pitch: -0.18, lazy: 0, work: 0.9 },
+      { ...start, t: from, lazy: 0, work: 0.5 + 0.3 * seen }, { ...start, t: mix(from, out, 0.5), x: start.x + 0.1 * w, y: start.y - 0.05 * h, yaw: 1.12, bank: 0.3, pitch: -0.18, lazy: 0, work: 0.9 },
       { ...start, t: out, x: w + 1.5 * start.px, y: start.y - 0.02 * h, yaw: 1.3, bank: 0.35, pitch: 0, lazy: 0, work: 1 }], y);
     if (y < back) return null;
     if (y < land) { // Back from there, low, and up to the edge with open wings and its feet first
@@ -185,15 +187,15 @@
         { t: mix(back, land, 0.45), x: mix(x, w, 0.75), y: 0.42 * h - top(mix(back, land, 0.45)), px, yaw: -1.2, bank: -0.2, pitch: 0.3, flap: 0.16, nod: -0.05, legs: 0, brake: 0, work: 0.25 },
         { t: mix(back, land, 0.78), x: mix(x, w, 0.3), y: 0.02 * h - px * 0.5, px, yaw: -1.12, bank: -0.08, pitch: -0.35, flap: 0.3, nod: 0.3, legs: 0.5, brake: 0.6, work: 0.8 },
         { t: land, x: x - FOOT.x * px, y: -FOOT.y * px, px, ...SITS, flap: 0.45, brake: 1, work: 1 }], y);
-      return { ...o, y: o.y + top(y), wind: 0, rest: 0 };
+      return { ...o, y: o.y + top(y), rest: 0 };
     }
     if (y <= leave.from) return { sits: true };
     if (y < leave.to) {
       const o = along([
-        { t: leave.from, x: x - FOOT.x * px, y: -FOOT.y * px, px, ...SITS, flap: 0.5, brake: 0.3, work: 1 },
+        { t: leave.from, x: x - FOOT.x * px, y: -FOOT.y * px, px, ...SITS, flap: 0.3, brake: -0.8, work: 1 },
         { t: mix(leave.from, leave.to, 0.3), x: x - 0.5 * px, y: -1.15 * px, px, yaw: -1.1, bank: 0, pitch: -0.75, nod: 0.6, legs: 0.7, flap: 0.3, brake: 0.3, work: 1 },
         { t: leave.to, x: x - 0.2 * w, y: -0.42 * h, px, yaw: -1.15, bank: -0.15, pitch: -0.45, nod: 0.25, legs: 0, flap: 0.2, brake: 0, work: 1 }], y);
-      return { ...o, y: o.y + top(y), wind: 0, rest: rest * (1 - smooth(leave.from, mix(leave.from, leave.to, 0.3), y)) };
+      return { ...o, y: o.y + top(y), rest: 1 - smooth(leave.from, mix(leave.from, leave.to, 0.3), y) };
     }
     // Through the empty air above the list of what it can't do, along with the page
     const lane = missing.top + h * (w < 760 ? 0.2 : 0.18), a = lane - 0.98 * h, b = lane - 0.12 * h, u = (y - a) / (b - a), big = px * 1.15;
@@ -224,7 +226,7 @@
       if (clock > blink + 130) blink = clock + 1800 + Math.random() * 3600;
       turned = mix(turned, goal, 1 - Math.exp(-dt / 55)); lean = mix(lean, bow, 1 - Math.exp(-dt / 70));
     } else turned = 0.75;
-    const jump = Math.sin(Math.min(1, hop) * Math.PI), o = alive({ ...SITS, x: W / 2 - FOOT.x * px, y: H - BELOW * px - FOOT.y * px - jump * 0.42 * px, px, flap: 0.3, brake: -0.8 * rest, rest, look: turned, nod: SITS.nod + lean }, 1 - rest);
+    const jump = Math.sin(Math.min(1, hop) * Math.PI), o = alive({ ...SITS, x: W / 2 - FOOT.x * px, y: H - BELOW * px - FOOT.y * px - jump * 0.42 * px, px, flap: mix(0.45, 0.3, rest), brake: mix(1, -0.8, rest), rest, look: turned, nod: SITS.nod + lean }, 1 - rest);
     if (rest > 0.5) o.y = H - BELOW * px - FOOT.y * px;
     t.clearRect(0, 0, W, H); drawFalcon(t, { ...o, tones: clock > blink ? ASLEEP : TONES });
   }
@@ -238,7 +240,7 @@
   // How far the page is through the flight, 0 to 1, and where the falcon is then. The empty sky takes little of it
   const WAY = [[0, 0], [0.163, 0.2], [0.19, 0.27], [0.633, 0.66], [1, 1]];
   const flown = (y) => { const p = Math.min(1, Math.max(0, (y - pin) / (h * RANGE))), n = Math.max(1, WAY.findIndex((q) => p <= q[0])), a = WAY[n - 1], b = WAY[n]; return mix(a[1], b[1], (p - a[0]) / (b[0] - a[0])); };
-  let last = 0, going = 0, was = 0;
+  let last = 0, going = 0;
   function frame(time) {
     going = 0; const dt = Math.min(50, time - last || 16); last = time;
     // Everything follows from where the page is, and from nothing else: scrolled fast it flies fast, and back it goes the
@@ -250,7 +252,7 @@
     const turned = night !== sweep >= SWAP; night = sweep >= SWAP; if (turned) root.classList.toggle('night', night);
     shown = wanted(still.matches ? scrollY : pos); gone = !!shown.gone;
     seen = mix(seen, seenGoal, still.matches ? 1 : 1 - Math.exp(-dt / 160));
-    life(dt, shown, pos - was); was = pos; draw(shown, time); drawSitting(Boolean(shown.bird?.sits), dt); drawClose(still.matches ? 0 : sweep, time); if (!still.matches && !document.hidden) go();
+    life(dt, shown, pos); draw(shown, time); drawSitting(Boolean(shown.bird?.sits), dt); drawClose(still.matches ? 0 : sweep, time); if (!still.matches && !document.hidden) go();
   }
   const go = () => { if (!going) going = requestAnimationFrame(frame); };
   addEventListener('scroll', go, { passive: true }); document.addEventListener('visibilitychange', go);
