@@ -6,6 +6,7 @@ import { ChatList } from '@/components/sidebar/ChatList';
 import { NewChat } from '@/components/sidebar/NewChat';
 import { SearchResults } from '@/components/sidebar/SearchResults';
 import { Settings } from '@/components/sidebar/Settings';
+import { Caret } from '@/components/ui/Caret';
 import { IconButton } from '@/components/ui/IconButton';
 import { Swap } from '@/components/ui/Swap';
 import { cn } from '@/lib/cn';
@@ -132,6 +133,7 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
             }}
             className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink3"
           />
+          <Caret />
           <AnimatePresence>
             {query && (
               <Pop key="clear" away="scale(0.5)">

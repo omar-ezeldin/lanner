@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronDown, ChevronUp, Info, Search, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
+import { Caret } from '@/components/ui/Caret';
 import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/IconButton';
 import { focusMessageBox } from '@/lib/focus';
@@ -176,7 +177,7 @@ function SearchBar({
 
   return (
     <div className="overflow-hidden">
-      <div ref={ref} className="flex h-12 items-center gap-1 border-b border-line bg-panel ps-4 pe-3">
+      <div ref={ref} className="relative flex h-12 items-center gap-1 border-b border-line bg-panel ps-4 pe-3">
         <Search size={18} strokeWidth={1.75} aria-hidden="true" className="text-ink3" />
         <input
           ref={inputRef}
@@ -200,6 +201,7 @@ function SearchBar({
           placeholder="Search in this chat"
           className="ms-2 min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-ink3"
         />
+        <Caret />
         <span role="status" className="px-2 text-[12px] text-ink2 tabular-nums">
           {hits && (count > 0 ? `${at + 1} of ${formatCount(count)}` : 'Nothing found')}
         </span>

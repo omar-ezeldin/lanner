@@ -1,6 +1,7 @@
 import { Phone, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Marked } from '@/components/sidebar/SearchResults';
+import { Caret } from '@/components/ui/Caret';
 import { Avatar, toneFor } from '@/components/ui/Avatar';
 import { getBidiProps } from '@/lib/bidi';
 import { normalizeSearchText } from '@/lib/format';
@@ -57,7 +58,7 @@ export function NewChat({ onOpenChat }: { onOpenChat: (chatId: string) => void }
   return (
     <>
       <div className="px-3 pb-2">
-        <label className="flex h-10 items-center rounded-full bg-raised px-1 focus-within:outline-2 focus-within:outline-green-text">
+        <label className="relative flex h-10 items-center rounded-full bg-raised px-1 focus-within:outline-2 focus-within:outline-green-text">
           <span className="flex w-9 justify-center text-ink2">
             <Search size={18} strokeWidth={1.75} aria-hidden="true" />
           </span>
@@ -91,6 +92,7 @@ export function NewChat({ onOpenChat }: { onOpenChat: (chatId: string) => void }
             }}
             className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink3"
           />
+          <Caret />
         </label>
         {failed && (
           <p role="alert" className="content-in px-3 pt-2 text-[14px] text-danger">

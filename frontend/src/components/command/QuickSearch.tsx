@@ -3,6 +3,7 @@ import {
 } from 'lucide-react';
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Marked } from '@/components/sidebar/SearchResults';
+import { Caret } from '@/components/ui/Caret';
 import { Avatar } from '@/components/ui/Avatar';
 import { Dialog } from '@/components/ui/Dialog';
 import { getBidiProps } from '@/lib/bidi';
@@ -184,7 +185,7 @@ function Body({ close, onNewChat, onOpenChat, onOpenMessage }: QuickSearchProps 
 
   return (
     <>
-      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
+      <div className="relative flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
         <Search {...icon} aria-hidden="true" className="shrink-0 text-ink2" />
         <input
           data-first
@@ -211,6 +212,7 @@ function Body({ close, onNewChat, onOpenChat, onOpenMessage }: QuickSearchProps 
           }}
           className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink3"
         />
+        <Caret />
       </div>
       <div
         ref={listRef}

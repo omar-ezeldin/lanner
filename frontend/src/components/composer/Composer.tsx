@@ -2,6 +2,7 @@ import { Check, FileText, Image as ImageIcon, Mic, Plus, SendHorizontal, Smile, 
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
+import { Caret } from '@/components/ui/Caret';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
@@ -437,7 +438,7 @@ export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProp
         >
           <div
             inert={isRecording}
-            className="travel flex items-end gap-0.5 p-1"
+            className="relative travel flex items-end gap-0.5 p-1"
             style={{ transform: isRecording ? 'translateX(-40px)' : 'none', opacity: isRecording ? 0 : 1 }}
           >
             <IconButton
@@ -508,6 +509,7 @@ export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProp
               }}
               className="min-h-10 flex-1 resize-none bg-transparent px-1.5 py-[9px] text-[15px] leading-[22px] text-ink outline-none placeholder:text-ink3"
             />
+            <Caret key={chatId} />
             <button
               type="button"
               aria-label={isEditing ? 'Save' : canSend ? 'Send' : 'Record a voice message'}

@@ -63,7 +63,8 @@ None at the moment. The filters, rows and panes move with `transform` instead, w
 - **Message you were taken to:** Bubble and tail change colour together (`bubble-lit`).
 - **Reply / edit strip:** Takes its full height in one step and slides up from behind the message box (`useSlidePresence`), while the message list glides by the same distance on the same frame. On its way out it no longer takes up room.
 - **Voice speed:** a wheel with the three speeds in a button of fixed size; it rolls up, and back down from 2× to 1×.
-- **Voice progress:** The played bars show through a window that slides over them; only `transform` changes per frame, the time text once a second.
+- **Voice progress:** The played bars show through a window that slides over them. The line is one long browser animation (`motion/useVoiceProgress.ts`), so it glides between pixels; a click makes it slide there. Pausing keeps the place.
+- **Text cursor:** slides to its next place in 90 ms and blinks softly (`ui/Caret.tsx`), in every text field. A password that is hidden keeps the browser's own.
 - **Message buttons:** two small ones beside the bubble that is pointed at, never on top of it.
 - **Menus and pickers:** grow out of what opened them and shrink back into it (`usePopPresence`).
 - **Windows and quick search:** fade in, rise 12 px and take the same way back (`ui/Dialog.tsx`). The focus is inside from the first frame and goes back at once on closing.

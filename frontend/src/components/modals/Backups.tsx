@@ -1,5 +1,6 @@
 import { Eye, EyeOff, Lock } from 'lucide-react';
 import { useCallback, useState } from 'react';
+import { Caret } from '@/components/ui/Caret';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { IconButton } from '@/components/ui/IconButton';
@@ -112,7 +113,7 @@ function Body() {
 
       {/* Its place stays when it is off: the window must not change height under the pointer */}
       <div className={cn('fade', !locked && 'opacity-40')}>
-        <div className="mt-1 flex h-11 items-center rounded-xl bg-inset ps-4 pe-1 focus-within:outline-2 focus-within:outline-green">
+        <div className="relative mt-1 flex h-11 items-center rounded-xl bg-inset ps-4 pe-1 focus-within:outline-2 focus-within:outline-green">
           <input
             id="backup-password"
             data-first
@@ -131,6 +132,7 @@ function Body() {
             onKeyDown={(e) => e.key === 'Enter' && !busy && void start()}
             className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink3"
           />
+          <Caret />
           <IconButton
             label={visible ? 'Hide the password' : 'Show the password'}
             size={36}

@@ -338,6 +338,11 @@
     opacity calc(160ms * var(--slow, 1)) ease;
 }
 
+/* The text cursor (ui/Caret.tsx sets the time). Short: it must not lag behind the typing */
+.caret {
+  transition: transform 0s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 /* Starts softly: a small distance with a fast start looks like a jump */
 .wheel {
   transition-property: transform;
@@ -355,6 +360,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .travel,
+  .caret,
   .wheel,
   .clip-travel {
     transition: none;
