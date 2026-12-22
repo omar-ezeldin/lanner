@@ -59,7 +59,7 @@ None at the moment. The filters, rows and panes move with `transform` instead, w
 > **Undo plays backwards.** What has an animation when you do it has the matching one when you undo it: it leaves the way it came, a little faster, and turns round from where it is if you change your mind halfway. Neither may hold up a click or a key.
 
 - **Send-flight:** The list is scrolled to its end in the layout phase, before the first paint, then the whole list glides from its old place to the new one (`transform` on the list's content, 260 ms) while the new bubble fades and grows in from its own corner (`message-arrive`). Only a message that arrives now moves: opening or switching chats is complete and still.
-- **Chat list:** When one chat changes place, arrives or leaves (pin, archive, a new message), the rows travel to their new places and the chat fades in or out (`useListShift`). Another filter, a search or another account stays instant.
+- **Chat list:** When one chat changes place, arrives or leaves (pin, archive, a new message), the rows travel to their new places and the chat fades in or out (`useListShift`). A community that opens or folds is a curtain: its groups stand still while the rows under them slide down to show them, or up to cover them. Another filter, a search or another account stays instant.
 - **Message you were taken to:** Bubble and tail change colour together (`bubble-lit`).
 - **Reply / edit strip:** Takes its full height in one step and slides up from behind the message box (`useSlidePresence`), while the message list glides by the same distance on the same frame. On its way out it no longer takes up room.
 - **Voice speed:** a wheel with the three speeds in a button of fixed size; it rolls up, and back down from 2× to 1×.

@@ -1,6 +1,8 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useMemo, useRef } from 'react';
 import { ChatRow, ROW_HEIGHT } from '@/components/sidebar/ChatRow';
+import { CommunityRow } from '@/components/sidebar/CommunityRow';
+import { listRows, openKey, type ListRow } from '@/lib/communities';
 import { useListShift } from '@/motion/useListShift';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary } from '@/transport';
@@ -9,27 +11,46 @@ import type { ChatSummary } from '@/transport';
 export function ChatList({
   chats,
   label,
+  grouped = false,
   onOpen,
 }: {
   chats: ChatSummary[];
   label: string;
+  /** The groups of a community under one row. */
+  grouped?: boolean;
   onOpen: (chatId: string) => void;
 }) {
   const activeChatId = useLannerStore((s) => s.activeChatId);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const ids = useMemo(() => chats.map((c) => c.id), [chats]);
-  useListShift(scrollRef, ids, ROW_HEIGHT);
+  const accountId = useLannerStore((s) => s.activeAccountId);
+  const openCommunities = useLannerStore((s) => s.openCommunities);
+  const setCommunityOpen = useLannerStore((s) => s.setCommunityOpen);
+  const rows = useMemo<ListRow[]>(
+    () =>
+      grouped
+        ? listRows(chats, (id) => openCommunities.includes(openKey(accountId, id)))
+        : chats.map((chat) => ({ kind: 'chat', id: chat.id, chat, inside: false })),
+    [accountId, chats, grouped, openCommunities],
+  );
+  const ids = useMemo(() => rows.map((r) => r.id), [rows]);
+  const inside = useMemo(() => new Set(rows.flatMap((r) => (r.kind === 'chat' && r.inside ? [r.id] : []))), [rows]);
+  useListShift(scrollRef, ids, ROW_HEIGHT, inside);
 
   const virtualizer = useVirtualizer({
-    count: chats.length,
+    count: rows.length,
     getScrollElement: () => scrollRef.current,
-    getItemKey: (i) => chats[i]?.id ?? i,
+    getItemKey: (i) => ids[i] ?? i,
     estimateSize: () => ROW_HEIGHT,
     overscan: 6,
     initialRect: { width: 340, height: 720 },
   });
 
-  const at = activeChatId ? ids.indexOf(activeChatId) : -1;
+  // Folded away, the open chat is marked on its community
+  const at = activeChatId
+    ? rows.findIndex((r) =>
+        r.kind === 'chat' ? r.id === activeChatId : !r.open && r.chats.some((c) => c.id === activeChatId),
+      )
+    : -1;
   const lastAt = useRef(at);
   if (at !== -1) lastAt.current = at;
 
@@ -40,13 +61,19 @@ export function ChatList({
       aria-label={label}
       className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pb-2"
       onKeyDown={(e) => {
+        const here = (e.target as HTMLElement).closest<HTMLElement>('[data-row-id]')?.dataset.rowId;
+        const row = rows.find((r) => r.id === here);
+        if (row?.kind === 'community' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+          e.preventDefault();
+          setCommunityOpen(row.community.id, e.key === 'ArrowRight');
+          return;
+        }
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-        const here = (e.target as HTMLElement).dataset.chatId;
         const next = here ? ids[ids.indexOf(here) + (e.key === 'ArrowDown' ? 1 : -1)] : undefined;
         if (!next) return;
         e.preventDefault();
         virtualizer.scrollToIndex(ids.indexOf(next));
-        e.currentTarget.querySelector<HTMLElement>(`[data-chat-id="${CSS.escape(next)}"]`)?.focus();
+        e.currentTarget.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(next)}"] button`)?.focus();
       }}
     >
       <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
@@ -60,16 +87,26 @@ export function ChatList({
           }}
         />
         {virtualizer.getVirtualItems().map((item) => {
-          const chat = chats[item.index];
-          if (!chat) return null;
+          const row = rows[item.index];
+          if (!row) return null;
           return (
             <div
-              key={chat.id}
-              data-row-id={chat.id}
+              key={row.id}
+              data-row-id={row.id}
               className="absolute inset-x-0 top-0"
               style={{ height: ROW_HEIGHT, transform: `translateY(${item.start}px)` }}
             >
-              <ChatRow chat={chat} active={chat.id === activeChatId} onOpen={onOpen} />
+              {row.kind === 'community' ? (
+                <CommunityRow community={row.community} chats={row.chats} open={row.open} active={item.index === at} />
+              ) : (
+                <ChatRow
+                  chat={row.chat}
+                  active={row.id === activeChatId}
+                  inside={row.inside}
+                  named={!grouped}
+                  onOpen={onOpen}
+                />
+              )}
             </div>
           );
         })}

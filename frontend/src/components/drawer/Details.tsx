@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { ArrowLeft } from 'lucide-react';
 import { LabelChoices } from '@/components/chat/ChatMenu';
@@ -33,7 +33,7 @@ import { saveChat } from '@/lib/saveChat';
 import { Member } from '@/components/drawer/Member';
 import { useSlidePresence } from '@/motion/useSlidePresence';
 import { useLannerStore, VOICE_SPEEDS } from '@/store/useLannerStore';
-import type { ChatDetails, ChatSummary, MediaItem } from '@/transport';
+import type { ChatCommunity, ChatDetails, ChatSummary, MediaItem } from '@/transport';
 
 const NOTHING: MediaItem[] = [];
 
@@ -200,6 +200,8 @@ export function Details({
           </MenuItem>
         </Menu>
 
+        {chat.community && <CommunityGroups community={chat.community} chatId={chat.id} onOpenChat={onOpenChat} />}
+
         {chat.isGroup && details && (
           <>
             <h3 className="px-3 pt-5 pb-1 text-[12px] font-semibold text-green-text">
@@ -240,6 +242,53 @@ export function Details({
         )}
       </AnimatePresence>
     </aside>
+  );
+}
+
+/** The other groups of its community, one click away. */
+function CommunityGroups({
+  community,
+  chatId,
+  onOpenChat,
+}: {
+  community: ChatCommunity;
+  chatId: string;
+  onOpenChat: (chatId: string) => void;
+}) {
+  const listCommunityChats = useLannerStore((s) => s.listCommunityChats);
+  const [groups, setGroups] = useState<ChatSummary[]>([]);
+  useEffect(() => {
+    let gone = false;
+    listCommunityChats(community.id).then(
+      (list) => !gone && setGroups(list),
+      () => {},
+    );
+    return () => {
+      gone = true;
+    };
+  }, [community.id, listCommunityChats]);
+  const others = groups.filter((g) => g.id !== chatId);
+  if (others.length === 0) return null;
+  return (
+    <section className="content-in">
+      <h3 className="truncate px-3 pt-5 pb-1 text-[12px] font-semibold text-green-text">
+        Also in <bdi>{community.title}</bdi>
+      </h3>
+      <ul>
+        {others.map((g) => (
+          <li key={g.id}>
+            <button
+              type="button"
+              onClick={() => onOpenChat(g.id)}
+              className="focus-ring-in flex h-12 w-full items-center gap-3 rounded-xl px-3 text-start text-[14px] hover:bg-hover"
+            >
+              <Avatar name={g.title} seed={g.id} url={g.avatarUrl} isGroup size={32} />
+              <bdi className="min-w-0 flex-1 truncate">{g.title}</bdi>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

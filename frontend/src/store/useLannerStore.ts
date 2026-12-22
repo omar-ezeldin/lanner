@@ -1,5 +1,6 @@
 import type { Drawing } from '@/lib/marks';
 import { create } from 'zustand';
+import { openKey, saveOpenCommunities, savedOpenCommunities } from '@/lib/communities';
 import {
   createTransport,
   type AccountId,
@@ -46,6 +47,8 @@ export interface Recipient {
   avatarUrl?: string;
   isGroup?: boolean;
   isSelfChat?: boolean;
+  /** The community it is a group of. */
+  community?: string;
   /** Set when the chat has to be started first. */
   contactId?: string;
 }
@@ -83,11 +86,11 @@ export interface Question {
   run: (value: string) => unknown;
 }
 
-/** Can something be written in this chat? Not to somebody blocked, not in a group you left. */
+/** Can something be written in this chat? Not to somebody blocked, in a group you left, or where only admins write. */
 export function canWriteIn(chatId: ChatId): boolean {
   const { chats, chatDetailsById } = useLannerStore.getState();
   const chat = chats.find((c) => c.id === chatId) ?? chatDetailsById[chatId];
-  return !chat?.isBlocked && !chat?.hasLeft;
+  return !chat?.isBlocked && !chat?.hasLeft && !chat?.adminsOnly;
 }
 
 export interface ComposerState {
@@ -233,6 +236,10 @@ export interface LannerState {
   deleteMessages: (chatId: ChatId, messageIds: MessageId[], scope: 'me' | 'everyone') => Promise<void>;
   /** What you deleted for everyone since the app was opened, so it isn't lost to you. */
   takenBack: Record<string, MessageRecord>;
+  /** Unfolded in the chat list; keys from `openKey`. Remembered on this computer. */
+  openCommunities: string[];
+  setCommunityOpen: (communityId: string, open: boolean) => void;
+  listCommunityChats: (communityId: string) => Promise<ChatSummary[]>;
   /** A text goes back into the message box, anything else is sent once more. */
   bringBack: (message: MessageRecord) => Promise<void>;
   markChatRead: (chatId: ChatId) => Promise<void>;
@@ -325,6 +332,7 @@ function createInitialDataState() {
     chatTags: { labels: [] as string[], favorites: false },
     notice: null as Notice | null,
     takenBack: {} as Record<string, MessageRecord>,
+    openCommunities: savedOpenCommunities(),
     composer: {
       mode: 'idle' as ComposerMode,
       targetMessage: null as MessageRecord | null,
@@ -1586,7 +1594,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
       ]);
       const known = new Set(items.flatMap((c) => (c.isGroup ? [c.id] : [c.id, c.title])));
       return [
-        ...items.filter((c) => !c.isBlocked && !c.hasLeft).map(({ id, title, avatarUrl, isGroup, isSelfChat }) => ({ id, title, avatarUrl, isGroup, isSelfChat })),
+        ...items
+          .filter((c) => !c.isBlocked && !c.hasLeft && !c.adminsOnly)
+          .map(({ id, title, avatarUrl, isGroup, isSelfChat, community }) => ({
+            id, title, avatarUrl, isGroup, isSelfChat, community: community?.title,
+          })),
         ...contacts
           .filter((c) => !known.has(c.id) && !known.has(c.displayName))
           .map((c) => ({ id: c.id, title: c.displayName, avatarUrl: c.avatarUrl, contactId: c.id })),
@@ -1942,6 +1954,20 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const next: ThemeMode = get().theme === 'obsidian' ? 'alabaster' : 'obsidian';
       switchThemeOnDocument(next, origin);
       set({ theme: next });
+    },
+
+    setCommunityOpen: (communityId, open) => {
+      const key = openKey(get().activeAccountId, communityId);
+      const rest = get().openCommunities.filter((k) => k !== key);
+      const openCommunities = open ? [...rest, key] : rest;
+      saveOpenCommunities(openCommunities);
+      set({ openCommunities });
+    },
+    listCommunityChats: async (communityId) => {
+      const { activeAccountId: accountId } = get();
+      if (!accountId) return [];
+      const { items } = await ensureTransport().listChats({ accountId, filter: 'groups' });
+      return items.filter((c) => c.community?.id === communityId);
     },
 
     setListHidden: (listHidden) => set({ listHidden }),

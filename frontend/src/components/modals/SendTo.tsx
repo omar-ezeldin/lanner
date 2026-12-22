@@ -59,7 +59,7 @@ function Body({ first, withText, onSend }: Omit<SendToProps, 'open'>) {
 
   const words = normalizeSearchText(query.trim());
   const shown = useMemo(
-    () => (all ?? []).filter((r) => normalizeSearchText(r.title).includes(words)),
+    () => (all ?? []).filter((r) => normalizeSearchText(`${r.title} ${r.community ?? ''}`).includes(words)),
     [all, words],
   );
   const to = chosen.flatMap((id) => all?.find((r) => r.id === id) ?? []);
@@ -128,6 +128,7 @@ function Body({ first, withText, onSend }: Omit<SendToProps, 'open'>) {
                 <bdi className="block truncate text-left text-[15px] text-ink">
                   <Marked text={r.title} query={query} />
                 </bdi>
+                {r.id !== first && r.community && <bdi className="block truncate text-left text-[12px] text-ink2">{r.community}</bdi>}
                 {r.id === first && <span className="block text-[12px] text-ink2">This chat</span>}
               </span>
               <span

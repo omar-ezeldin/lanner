@@ -77,6 +77,12 @@ interface AccountSummary {
   lastSyncedAt?: string;
 }
 
+interface ChatCommunity {
+  id: string;
+  title: string;
+  avatarUrl?: string;
+}
+
 interface ChatSummary {
   id: ChatId;
   accountId: AccountId;
@@ -103,6 +109,10 @@ interface ChatSummary {
   isBlocked?: boolean;
   /** You are no longer in this group; what was written stays. */
   hasLeft?: boolean;
+  /** The community this group belongs to. */
+  community?: ChatCommunity;
+  /** Announcements: only admins write there, and you are not one. */
+  adminsOnly?: boolean;
   /** Kept on this computer only, never sent to WhatsApp. A label is there as long as a chat has it. */
   labels?: string[];
   /** Voice messages in this chat start at this speed; none: the usual one. */

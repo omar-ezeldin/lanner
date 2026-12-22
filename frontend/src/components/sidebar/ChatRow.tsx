@@ -17,10 +17,16 @@ export const ROW_HEIGHT = 70;
 export const ChatRow = memo(function ChatRow({
   chat,
   active,
+  inside = false,
+  named = false,
   onOpen,
 }: {
   chat: ChatSummary;
   active: boolean;
+  /** Under its community. */
+  inside?: boolean;
+  /** Says which community it is from, where it stands alone. */
+  named?: boolean;
   onOpen: (chatId: string) => void;
 }) {
   const typing = useLannerStore((s) => s.typingByChat[chat.id]);
@@ -41,6 +47,7 @@ export const ChatRow = memo(function ChatRow({
 
   return (
     <div className="group/row relative h-full px-2">
+      {inside && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-[30px] z-10 w-px bg-line" />}
       <button
         type="button"
         data-chat-id={chat.id}
@@ -51,7 +58,8 @@ export const ChatRow = memo(function ChatRow({
           setMenuAt({ x: e.clientX, y: e.clientY, byKey: e.clientX === 0 });
         }}
         className={cn(
-          'focus-ring-in flex h-full w-full items-center gap-3 rounded-xl px-2.5 text-start',
+          'focus-ring-in flex h-full w-full items-center gap-3 rounded-xl pe-2.5 text-start',
+          inside ? 'ps-9' : 'ps-2.5',
           // A file is held over it
           'data-drop:outline-2 data-drop:-outline-offset-2 data-drop:outline-green-text data-drop:outline-dashed',
           !active && 'hover:bg-hover',
@@ -65,7 +73,7 @@ export const ChatRow = memo(function ChatRow({
             url={chat.avatarUrl}
             isGroup={chat.isGroup}
             isSelfChat={chat.isSelfChat}
-            size={48}
+            size={inside ? 40 : 48}
           />
         </span>
         <span className="min-w-0 flex-1">
@@ -77,6 +85,9 @@ export const ChatRow = memo(function ChatRow({
             >
               {chat.title}
             </bdi>
+            {named && chat.community && (
+              <bdi className="max-w-[38%] shrink-0 truncate text-[12px] text-ink3">{chat.community.title}</bdi>
+            )}
             <time
               dateTime={chat.lastActivityAt}
               className={cn(

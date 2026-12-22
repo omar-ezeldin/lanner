@@ -982,10 +982,14 @@ export class MockEngine implements Transport {
       }
     }
 
-    if (chat.isBlocked || chat.hasLeft) {
+    if (chat.isBlocked || chat.hasLeft || chat.adminsOnly) {
       throw new LannerTransportError({
         code: 'VALIDATION',
-        message: chat.isBlocked ? 'This person is blocked' : 'You are not in this group',
+        message: chat.isBlocked
+          ? 'This person is blocked'
+          : chat.hasLeft
+            ? 'You are not in this group'
+            : 'Only admins can write in this group',
         retryable: false,
       });
     }

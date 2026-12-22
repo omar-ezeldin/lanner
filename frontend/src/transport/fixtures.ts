@@ -1,5 +1,6 @@
 import { detectTextDirection } from '@/lib/bidi';
 import type {
+  ChatCommunity,
   ClipChoice,
   AccountId,
   AccountSummary,
@@ -80,11 +81,11 @@ interface MessageSeed {
 }
 
 /** A big group to look at long lists with. All of these names are made up. */
-const CLASSMATES: ChatParticipant[] = ['Hana', 'Yara', 'Seif', 'Malak', 'Adham', 'Jana', 'Marwan', 'Farida', 'Hazem'].flatMap((first, i) =>
-  ['Mansour', 'Fouad', 'El Naggar', 'Zaki', 'Shawky'].map((last, k) => ({
-    id: `user-class-${i * 5 + k}`,
+const CLASSMATES: ChatParticipant[] = ['Mansour', 'Fouad', 'El Naggar', 'Zaki', 'Shawky'].flatMap((last, i) =>
+  ['Hana', 'Yara', 'Seif', 'Malak', 'Adham', 'Jana', 'Marwan', 'Farida', 'Hazem'].map((first, k) => ({
+    id: `user-class-${i * 9 + k}`,
     displayName: `${first} ${last}`,
-    phoneNumber: `+20 100 000 0${200 + i * 5 + k}`,
+    phoneNumber: `+20 100 000 0${200 + i * 9 + k}`,
     avatarColor: '#64748B',
     role: 'member' as const,
   })),
@@ -159,6 +160,8 @@ function createChatDetails(params: {
   participants: ChatParticipant[];
   messages: MessageRecord[];
   createdAt: string;
+  community?: ChatCommunity;
+  adminsOnly?: boolean;
 }): ChatDetails {
   const lastMessage = params.messages[params.messages.length - 1];
   const starredCount = params.messages.filter((m) => m.isStarred && !m.deleted).length;
@@ -188,6 +191,8 @@ function createChatDetails(params: {
     presence: params.presence ?? 'offline',
     lastSeenAt: params.lastSeenAt,
     participants: params.participants,
+    community: params.community,
+    adminsOnly: params.adminsOnly,
     starredCount,
     mediaCount,
     createdAt: params.createdAt,
@@ -688,6 +693,42 @@ export function createInitialFixtureState(): InitialFixtureState {
     },
   ]);
 
+  // A made-up community: announcements, a busy group, quiet ones and a muted one
+  const club: ChatCommunity = { id: 'community-robotics', title: 'Robotics Club', avatarUrl: '/avatars/robot.svg' };
+  type ClubGroup = { id: string; title: string; unread?: number; muted?: boolean; adminsOnly?: boolean; said: Array<[who: number, body: string, minutesAgo: number]> };
+  const clubGroups: ClubGroup[] = [
+    { id: 'chat-club-news', title: 'Announcements', unread: 1, adminsOnly: true, said: [[0, 'The lab is open until 9 pm all this week.', 1500], [0, 'Test day is on Saturday at 10. Bring your own laptop and a charger.', 52]] },
+    { id: 'chat-club-rover', title: 'Rover build', unread: 4, said: [[7, 'The new wheels are here', 95], [12, 'المواتير وصلت كمان، هنركبها بكرة؟', 84], [7, 'Yes, after the lecture. Who has the 4 mm hex key?', 70], [21, 'I do. I will leave it on the bench', 47]] },
+    { id: 'chat-club-code', title: 'Code and vision', said: [[16, 'Camera runs at 60 fps now', 420], [-1, 'Nice. Did you change the exposure too?', 410], [16, 'Only the format. Exposure is next', 402]] },
+    { id: 'chat-club-money', title: 'Sponsors', said: [[30, 'Two companies said yes, one is still thinking', 1700]] },
+    { id: 'chat-club-fun', title: 'Off topic', unread: 38, muted: true, said: [[25, 'Who is up for football on Thursday?', 160], [33, 'أنا جاي 😂', 131]] },
+  ];
+  const clubMessages = (g: ClubGroup) =>
+    buildMessages('acc-personal', g.id, g.said.map(([who, body, minutesAgo], i) => ({
+      id: `msg-${g.id}-${i}`,
+      senderId: who < 0 ? 'me' : CLASSMATES[who]!.id,
+      senderName: who < 0 ? 'Karim Adel' : CLASSMATES[who]!.displayName,
+      fromMe: who < 0,
+      body,
+      minutesAgo,
+    })));
+  const clubChat = (g: ClubGroup) =>
+    createChatDetails({
+      id: g.id,
+      accountId: 'acc-personal',
+      title: g.title,
+      isGroup: true,
+      avatarColor: '#0D9488',
+      unreadCount: g.unread ?? 0,
+      isPinned: false,
+      mutedUntil: g.muted ? '2099-12-31T23:59:59Z' : null,
+      participants: [mePersonal, { ...CLASSMATES[0]!, role: 'admin' }, ...CLASSMATES.slice(1, 40)],
+      messages: clubMessages(g),
+      createdAt: isoMinutesAgo(50_000),
+      community: club,
+      adminsOnly: g.adminsOnly,
+    });
+
   const cse131Messages = buildMessages('acc-personal', 'chat-cse131', [
     {
       id: 'msg-cse-1',
@@ -938,6 +979,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       messages: cse131Messages,
       createdAt: isoMinutesAgo(40_000),
     }),
+    ...Object.fromEntries(clubGroups.map((g) => [g.id, clubChat(g)])),
     'chat-youssef': createChatDetails({
       id: 'chat-youssef',
       avatarUrl: '/avatars/peak.svg',
@@ -983,6 +1025,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     'chat-lanner-core': coreTeamMessages,
     'chat-nour': nourMessages,
     'chat-cse131': cse131Messages,
+    ...Object.fromEntries(clubGroups.map((g) => [g.id, clubMessages(g)])),
     'chat-youssef': youssefMessages,
     'chat-delivery': deliveryMessages,
   };

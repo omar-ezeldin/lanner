@@ -46,7 +46,7 @@ export function SearchResults({ query, chats, onOpenChat, onOpenMessage }: Searc
 
   const named = useMemo(() => {
     const q = normalizeSearchText(query.trim());
-    return chats.filter((c) => normalizeSearchText(c.title).includes(q));
+    return chats.filter((c) => normalizeSearchText(`${c.title} ${c.community?.title ?? ''}`).includes(q));
   }, [chats, query]);
   const hits = found?.hits ?? [];
   const done = found?.query === query;
@@ -82,6 +82,11 @@ export function SearchResults({ query, chats, onOpenChat, onOpenMessage }: Searc
           <bdi className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">
             <Marked text={chat.title} query={query} />
           </bdi>
+          {chat.community && (
+            <bdi className="max-w-[45%] shrink-0 truncate text-[12px] text-ink3">
+              <Marked text={chat.community.title} query={query} />
+            </bdi>
+          )}
           {chat.isArchived && <span className="text-[12px] text-ink3">Archived</span>}
         </button>
       ))}

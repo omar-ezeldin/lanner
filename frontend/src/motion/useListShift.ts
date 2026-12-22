@@ -2,19 +2,26 @@ import { useLayoutEffect, useRef } from 'react';
 import { playGlide, prefersReducedMotion } from '@/motion/springs';
 import { useLannerStore } from '@/store/useLannerStore';
 
+const NOBODY: ReadonlySet<string> = new Set();
+
 /**
  * Lets rows travel when one chat changes place, arrives or leaves: pin and
  * unpin, archive and unarchive, a new message. Rows are found by `data-row-id`.
  * A bigger change (another filter, a search, another account) stays instant.
+ *
+ * A community that opens or folds is a curtain: its groups stand still, and the
+ * rows under them slide down to show them, or up to cover them.
  */
 export function useListShift(
   boxRef: React.RefObject<HTMLElement | null>,
   ids: string[],
   rowHeight: number,
+  inside: ReadonlySet<string> = NOBODY,
 ): void {
-  const last = useRef<{ ids: string[]; rows: Map<string, HTMLElement> }>({
+  const last = useRef<{ ids: string[]; rows: Map<string, HTMLElement>; inside: ReadonlySet<string> }>({
     ids: [],
     rows: new Map(),
+    inside,
   });
 
   const runningRef = useRef(new WeakMap<HTMLElement, Animation>());
@@ -25,15 +32,19 @@ export function useListShift(
     for (const el of boxRef.current?.querySelectorAll<HTMLElement>('[data-row-id]') ?? []) {
       rows.set(el.dataset.rowId ?? '', el);
     }
-    last.current = { ids, rows };
+    last.current = { ids, rows, inside };
 
     const gone = before.ids.filter((id) => !ids.includes(id));
     const came = ids.filter((id) => !before.ids.includes(id));
+    const curtain =
+      gone.length + came.length > 1 &&
+      gone.every((id) => before.inside.has(id)) &&
+      came.every((id) => inside.has(id));
     const box = boxRef.current;
     if (
       !box ||
       before.ids.length === 0 ||
-      gone.length + came.length > 1 ||
+      (gone.length + came.length > 1 && !curtain) ||
       typeof box.animate !== 'function' ||
       prefersReducedMotion() ||
       ids.join() === before.ids.join()
@@ -86,6 +97,10 @@ export function useListShift(
         mover = el;
       }
       running.set(el, animation);
+      if (curtain) {
+        el.style.zIndex = '1';
+        el.style.backgroundColor = 'var(--c-panel)';
+      }
       animation.onfinish = () => {
         running.delete(el);
         el.style.zIndex = '';
@@ -93,9 +108,9 @@ export function useListShift(
       };
     }
     // The one that jumped passes over the others, not through them
-    if (mover && longest > 1) {
+    if (mover && longest > 1 && !curtain) {
       mover.style.zIndex = '1';
       mover.style.backgroundColor = 'var(--c-panel)';
     }
-  }, [boxRef, ids, rowHeight]);
+  }, [boxRef, ids, inside, rowHeight]);
 }

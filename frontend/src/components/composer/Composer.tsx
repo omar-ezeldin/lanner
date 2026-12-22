@@ -14,6 +14,7 @@ import type { DroppedFiles } from '@/lib/useFileDrop';
 import { focusMessageBox, setMessageBox } from '@/lib/focus';
 import { formatBytes, formatDuration } from '@/lib/format';
 import { drawOnto, marksOf, type Drawing } from '@/lib/marks';
+import { useHoldSpace } from '@/lib/useHoldSpace';
 import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
@@ -150,6 +151,10 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   /** The attached photo that is being drawn on. */
   const [editing, setEditing] = useState<number | null>(null);
   const [recordingMs, setRecordingMs] = useState(0);
+  /** The recording: running while Space is held, running by a click, or finished and waiting to be sent. */
+  const [take, setTake] = useState<'held' | 'running' | 'done'>('running');
+  const recordingRef = useRef<HTMLDivElement>(null);
+  const sendingVoice = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
@@ -197,7 +202,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const draft = composer.draftByChat[chatId] ?? '';
   const target = composer.targetMessage;
   const isEditing = composer.mode === 'edit' && target !== null;
-  const isReplying = composer.mode === 'reply' && target !== null;
+  // A voice message can be the answer too
+  const isReplying = (composer.mode === 'reply' || composer.mode === 'voice') && target !== null;
   const isRecording = composer.mode === 'voice';
   const canSend = draft.trim().length > 0 || attached.length > 0;
   const stripOpen = isReplying || isEditing || attached.length > 0;
@@ -233,6 +239,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   // Open a chat, answer, edit, stop recording: the cursor is in the box
   useEffect(() => {
     if (!isRecording) focusMessageBox();
+    // Here Enter sends and Esc throws away
+    else recordingRef.current?.focus({ preventScroll: true });
   }, [chatId, isRecording, target?.id]);
 
   // Editing starts at the end of the text
@@ -267,8 +275,13 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
 
   // Voice recording elapsed clock + outbound recording presence signal
   useEffect(() => {
+    if (isRecording && take === 'done') {
+      emitPaused(chatId);
+      return;
+    }
     if (!isRecording) {
       setRecordingMs(0);
+      setTake('running');
       if (lastPresenceStateRef.current === 'recording') {
         emitPaused(chatId);
       }
@@ -281,9 +294,22 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     const id = window.setInterval(() => {
       setRecordingMs(Date.now() - startedAt);
     }, 200);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearInterval(id);
+      setRecordingMs(Date.now() - startedAt);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRecording, chatId]);
+  }, [isRecording, take === 'done', chatId]);
+
+  const record = (how: 'held' | 'running') => {
+    setTake(how);
+    setComposerMode('voice', isReplying ? target : null);
+  };
+  const holdSpace = useHoldSpace(
+    () => record('held'),
+    // Thrown away with Esc while it was held: nothing left to finish
+    () => useLannerStore.getState().composer.mode === 'voice' && setTake('done'),
+  );
 
   // Up in an empty box edits your last message; Up again goes further back, Down
   // comes forward and then out. A changed text stays put: the arrows move the
@@ -380,22 +406,32 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   };
 
   const sendVoice = async () => {
+    if (sendingVoice.current) return;
+    sendingVoice.current = true;
     const durationMs = Math.max(1000, recordingMs);
     const waveform = Array.from({ length: 32 }, (_, i) =>
       Number((0.22 + Math.abs(Math.sin(i * 0.62 + durationMs * 0.002)) * 0.72).toFixed(2)),
     );
     emitPaused(chatId);
-    clearComposerTarget();
-    await sendMessage('', {
-      kind: 'voice',
-      voiceNote: {
-        url: '/mock-media/voice-note-demo.ogg',
-        mimeType: 'audio/ogg; codecs=opus',
-        durationMs,
-        waveform,
-        listened: false,
-      },
-    });
+    // Sending closes the recording; if it fails, the recording is still there
+    setTake('done');
+    try {
+      await sendMessage('', {
+        kind: 'voice',
+        replyToMessageId: target?.id,
+        voiceNote: {
+          url: '/mock-media/voice-note-demo.ogg',
+          mimeType: 'audio/ogg; codecs=opus',
+          durationMs,
+          waveform,
+          listened: false,
+        },
+      });
+    } catch {
+      showNotice('Couldn’t send it. Your recording is still here.');
+    } finally {
+      sendingVoice.current = false;
+    }
   };
 
   /** Goes out at once. What is typed stays in the box. */
@@ -526,6 +562,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                   label={isEditing ? 'Stop editing' : 'Cancel reply'}
                   size={32}
                   onClick={() => {
+                    if (isRecording) return setComposerMode('voice');
                     clearComposerTarget();
                     focusMessageBox();
                   }}
@@ -600,6 +637,10 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
               }}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
+                if (draft === '' && attached.length === 0 && !isEditing && holdSpace(e)) {
+                  e.preventDefault();
+                  return;
+                }
                 if (
                   (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
                   !e.shiftKey &&
@@ -620,11 +661,11 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
             <button
               type="button"
               aria-label={isEditing ? 'Save' : canSend ? 'Send' : 'Record a voice message'}
-              title={isEditing ? 'Save (Enter)' : canSend ? 'Send (Enter)' : 'Record a voice message'}
+              title={isEditing ? 'Save (Enter)' : canSend ? 'Send (Enter)' : 'Record a voice message (hold Space)'}
               disabled={isEditing && !canSend}
               onClick={() => {
                 if (canSend) void submit();
-                else setComposerMode('voice');
+                else record('running');
               }}
               className="press focus-ring-in relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full disabled:opacity-40"
             >
@@ -651,8 +692,22 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
               <Pop
                 key="recording"
                 away="translateX(48px)"
-                className="absolute inset-0 flex items-center gap-3 ps-2 pe-1"
+                className="absolute inset-0"
               >
+                <div
+                  ref={recordingRef}
+                  tabIndex={-1}
+                  role="group"
+                  aria-label="Voice message"
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === 'Enter' && !e.repeat && take !== 'held') void sendVoice();
+                    else if (e.code !== 'Space') return;
+                    e.preventDefault();
+                  }}
+                  // The same gap on every side of the round buttons at both ends
+                  className="flex h-full items-center gap-3 px-1 outline-none"
+                >
                 <IconButton
                   label="Throw the recording away (Esc)"
                   className="hover:text-danger"
@@ -663,7 +718,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                 >
                   <Trash2 size={20} strokeWidth={1.75} aria-hidden="true" />
                 </IconButton>
-                <span aria-hidden="true" className="rec-dot h-2.5 w-2.5 rounded-full bg-danger" />
+                <span aria-hidden="true" className={cn('fade h-2.5 w-2.5 shrink-0 rounded-full', take === 'done' ? 'bg-ink3' : 'rec-dot bg-danger')} />
                 <span role="timer" className="w-10 text-[15px] text-ink tabular-nums">
                   {formatDuration(recordingMs)}
                 </span>
@@ -676,21 +731,28 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                           '--peak': 0.35 + Math.abs(Math.sin(i * 1.7)) * 0.65,
                           animationDuration: `${640 + ((i * 137) % 420)}ms`,
                           animationDelay: `${(i * -97) % 700}ms`,
+                          animationPlayState: take === 'done' ? 'paused' : 'running',
                         } as React.CSSProperties
                       }
                       className="rec-bar h-full w-[3px] shrink-0 rounded-full bg-ink3"
                     />
                   ))}
                 </span>
+                {take !== 'running' && (
+                  <span key={take} role="status" className="content-in shrink-0 text-[14px] text-ink2 max-[560px]:sr-only">
+                    {take === 'held' ? 'Let go to stop' : 'Enter to send'}
+                  </span>
+                )}
                 <button
                   type="button"
                   aria-label="Send voice message"
-                  title="Send voice message"
+                  title="Send (Enter)"
                   onClick={() => void sendVoice()}
                   className="press focus-ring-in flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green text-green-ink"
                 >
                   <SendHorizontal size={19} strokeWidth={2} aria-hidden="true" />
                 </button>
+                </div>
               </Pop>
             )}
           </AnimatePresence>

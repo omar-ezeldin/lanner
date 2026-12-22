@@ -112,6 +112,8 @@ Lanner is designed for natural **English + Arabic** conversations (including mix
 
 **A sticker with sound shows a crossed-out speaker** until it is pressed, so nobody expects or fears a sound.
 
+**Communities.** The groups of a community share one row in the list, where the newest of them would be. It has a square picture, so it isn't taken for a chat. Folded it shows the newest message with the group's name and all unread together (muted groups count only when nothing else is new); open, each group shows its own. One group alone and pinned groups keep their own rows. Under the other filters, in the archive and in a search, where groups stand alone, a small label names the community. What was open stays open.
+
 ## 6. Menus
 
 A right-click menu is a short way to what is likely now. It is not a list of everything the app can do.

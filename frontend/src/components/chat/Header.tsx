@@ -58,9 +58,10 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
     status = `${who}${typing.state === 'recording' ? 'recording a voice message…' : 'typing…'}`;
   } else if (chat.isSelfChat) status = 'Message yourself';
   else if (chat.isGroup) {
-    status =
+    const people =
       details?.participants.map((p) => (p.id === 'me' ? 'You' : p.displayName.split(' ')[0])).join(', ') ??
       'Group';
+    status = chat.community ? `${chat.community.title} · ${people}` : people;
   } else if (chat.presence === 'online') status = 'online';
   else if (chat.lastSeenAt) status = formatLastSeen(chat.lastSeenAt);
   // Not known: their number says more than "offline"

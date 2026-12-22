@@ -10,6 +10,7 @@ import { Caret } from '@/components/ui/Caret';
 import { IconButton } from '@/components/ui/IconButton';
 import { Swap } from '@/components/ui/Swap';
 import { cn } from '@/lib/cn';
+import { groupsCommunities } from '@/lib/communities';
 import { focusMessageBox } from '@/lib/focus';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
@@ -181,7 +182,7 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
           onPick={(id) => void setChatFilter(id)}
         />
         {shown.length > 0 ? (
-          <ChatList chats={shown} label="Chat list" onOpen={open} />
+          <ChatList chats={shown} label="Chat list" grouped={groupsCommunities(shownFilter.id)} onOpen={open} />
         ) : (
           <p className="px-6 pt-14 text-center text-[14px] text-ink2">{shownFilter.empty}</p>
         )}

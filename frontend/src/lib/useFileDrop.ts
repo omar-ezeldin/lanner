@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLannerStore } from '@/store/useLannerStore';
 
 /** Long enough to pass over a chat on the way to another one. */
 const OPEN_AFTER_MS = 450;
@@ -32,7 +33,9 @@ export function useFileDrop(openChatId: string | null, onOpenChat: (chatId: stri
       if (!next) return;
       next.setAttribute('data-drop', '');
       timer = window.setTimeout(() => {
-        const id = next.dataset.chatId;
+        const { chatId: id, community } = next.dataset;
+        // Resting on a folded community shows its groups
+        if (community) useLannerStore.getState().setCommunityOpen(community, true);
         if (id && id !== now.current.openChatId) now.current.onOpenChat(id);
       }, OPEN_AFTER_MS);
     };
@@ -43,7 +46,7 @@ export function useFileDrop(openChatId: string | null, onOpenChat: (chatId: stri
     const placeOf = (e: DragEvent) => {
       const el = e.target instanceof Element ? e.target : null;
       return {
-        row: el?.closest<HTMLElement>('[data-chat-id]') ?? null,
+        row: el?.closest<HTMLElement>('[data-chat-id], [data-community]') ?? null,
         pane: now.current.openChatId !== null && Boolean(el?.closest('main')),
       };
     };
@@ -55,7 +58,7 @@ export function useFileDrop(openChatId: string | null, onOpenChat: (chatId: stri
       const place = placeOf(e);
       point(place.row);
       setOverPane(place.pane);
-      e.dataTransfer!.dropEffect = place.row || place.pane ? 'copy' : 'none';
+      e.dataTransfer!.dropEffect = place.row?.dataset.chatId || place.pane ? 'copy' : 'none';
     };
     const leave = (e: DragEvent) => {
       if (e.relatedTarget === null) end();

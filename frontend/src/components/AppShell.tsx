@@ -11,6 +11,7 @@ import { Composer } from '@/components/composer/Composer';
 import { Details } from '@/components/drawer/Details';
 import { Ask } from '@/components/modals/Ask';
 import { Backups } from '@/components/modals/Backups';
+import { groupsCommunities, listRows } from '@/lib/communities';
 import { MessageInfo } from '@/components/modals/MessageInfo';
 import { Reacted } from '@/components/modals/Reacted';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
@@ -141,10 +142,19 @@ export function AppShell() {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           const q = normalizeSearchText(s.chatSearchQuery.trim());
           const list = q ? s.chats.filter((c) => normalizeSearchText(c.title).includes(q)) : s.chats;
-          const at = list.findIndex((c) => c.id === s.activeChatId);
-          const next = list[at + (e.key === 'ArrowDown' ? 1 : -1)];
+          // In the order they are seen, through the folded groups too
+          const order =
+            !q && groupsCommunities(s.chatFilter)
+              ? listRows(s.chats, () => true).flatMap((r) => (r.kind === 'chat' ? [r] : []))
+              : list.map((chat) => ({ chat, inside: false }));
+          const at = order.findIndex((r) => r.chat.id === s.activeChatId);
+          const next = order[at + (e.key === 'ArrowDown' ? 1 : -1)];
           e.preventDefault();
-          if (next) openChat(next.id);
+          if (next) {
+            const { community } = next.chat;
+            if (next.inside && community) s.setCommunityOpen(community.id, true);
+            openChat(next.chat.id);
+          }
         } else if (e.code === 'KeyN') {
           e.preventDefault();
           newChat();
@@ -225,7 +235,7 @@ export function AppShell() {
             />
             <Composer
               chatId={chat.id}
-              away={selecting || Boolean(chat.isBlocked || chat.hasLeft)}
+              away={selecting || Boolean(chat.isBlocked || chat.hasLeft || chat.adminsOnly)}
               onHeightChange={setDockHeight}
               onShowMessage={show}
               dropped={dropped}

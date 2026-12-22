@@ -250,12 +250,12 @@ describe('MockEngine', () => {
 
     const beforeAccounts = await engine.listAccounts();
     const personalBefore = beforeAccounts.find((a) => a.id === 'acc-personal')!;
-    expect(personalBefore.unreadTotal).toBe(6);
+    expect(personalBefore.unreadTotal).toBe(49);
 
     await engine.markRead({ accountId: 'acc-personal', chatId: 'chat-family' });
     const afterAccounts = await engine.listAccounts();
     const personalAfter = afterAccounts.find((a) => a.id === 'acc-personal')!;
-    expect(personalAfter.unreadTotal).toBe(3);
+    expect(personalAfter.unreadTotal).toBe(46);
 
     const archived = await engine.toggleArchive({
       accountId: 'acc-personal',
