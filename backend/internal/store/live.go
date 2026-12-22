@@ -202,6 +202,10 @@ func (s *AccountStore) SetReaction(messageID string, r domain.Reaction) (domain.
 	if !s.HasMessage(messageID) {
 		return domain.MessageRecord{}, ErrNotFound
 	}
+	at := r.UpdatedAt
+	if at == "" {
+		at = nowISO()
+	}
 	err := s.write(func(tx *sql.Tx) error {
 		if _, err := tx.Exec("DELETE FROM message_reactions WHERE message_id = ? AND sender_id = ?;", messageID, r.SenderID); err != nil {
 			return err
@@ -210,7 +214,7 @@ func (s *AccountStore) SetReaction(messageID string, r domain.Reaction) (domain.
 			return nil
 		}
 		_, err := tx.Exec("INSERT INTO message_reactions (message_id, sender_id, emoji, sender_name, from_me, updated_at) VALUES (?, ?, ?, ?, ?, ?);",
-			messageID, r.SenderID, r.Emoji, r.SenderName, boolToInt(r.FromMe), nowISO())
+			messageID, r.SenderID, r.Emoji, r.SenderName, boolToInt(r.FromMe), at)
 		return err
 	})
 	if err != nil {

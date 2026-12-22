@@ -172,24 +172,26 @@ type AccountSummary struct {
 
 // ChatSummary describes a conversation row in the sidebar.
 type ChatSummary struct {
-	ID             ChatId         `json:"id"`
-	AccountID      AccountId      `json:"accountId"`
-	Title          string         `json:"title"`
-	Subtitle       string         `json:"subtitle,omitempty"`
-	IsGroup        bool           `json:"isGroup"`
-	IsSelfChat     bool           `json:"isSelfChat,omitempty"`
-	AvatarColor    string         `json:"avatarColor"`
-	AvatarURL      string         `json:"avatarUrl,omitempty"`
-	UnreadCount    int            `json:"unreadCount"`
-	IsPinned       bool           `json:"isPinned"`
-	IsArchived     bool           `json:"isArchived"`
-	IsMuted        bool           `json:"isMuted"`
-	MutedUntil     *string        `json:"mutedUntil,omitempty"`
-	LastMessage    *MessageRecord `json:"lastMessage,omitempty"`
-	LastActivityAt string         `json:"lastActivityAt"`
-	DraftText      string         `json:"draftText,omitempty"`
-	Presence       PresenceState  `json:"presence,omitempty"`
-	LastSeenAt     string         `json:"lastSeenAt,omitempty"`
+	ID          ChatId         `json:"id"`
+	AccountID   AccountId      `json:"accountId"`
+	Title       string         `json:"title"`
+	Subtitle    string         `json:"subtitle,omitempty"`
+	IsGroup     bool           `json:"isGroup"`
+	IsSelfChat  bool           `json:"isSelfChat,omitempty"`
+	AvatarColor string         `json:"avatarColor"`
+	AvatarURL   string         `json:"avatarUrl,omitempty"`
+	UnreadCount int            `json:"unreadCount"`
+	IsPinned    bool           `json:"isPinned"`
+	IsArchived  bool           `json:"isArchived"`
+	IsMuted     bool           `json:"isMuted"`
+	MutedUntil  *string        `json:"mutedUntil,omitempty"`
+	LastMessage *MessageRecord `json:"lastMessage,omitempty"`
+	// LastReaction is newer than LastMessage, and to something you wrote or your own.
+	LastReaction   *LastReaction `json:"lastReaction,omitempty"`
+	LastActivityAt string        `json:"lastActivityAt"`
+	DraftText      string        `json:"draftText,omitempty"`
+	Presence       PresenceState `json:"presence,omitempty"`
+	LastSeenAt     string        `json:"lastSeenAt,omitempty"`
 	ChatExtra
 }
 
@@ -205,6 +207,14 @@ type ChatExtra struct {
 	VoiceSpeed   float64        `json:"voiceSpeed,omitempty"`
 	// DisappearAfter: messages here vanish after so many seconds. What is sent has to say so too.
 	DisappearAfter uint32 `json:"disappearAfter,omitempty"`
+}
+
+// LastReaction is a reaction as the chat list tells about it.
+type LastReaction struct {
+	Emoji      string        `json:"emoji"`
+	SenderName string        `json:"senderName"`
+	FromMe     bool          `json:"fromMe"`
+	Message    MessageRecord `json:"message"`
 }
 
 // ChatCommunity is the community a group belongs to.
@@ -451,6 +461,7 @@ type SendMessageInput struct {
 	KeepDraft        bool                  `json:"keepDraft,omitempty"`
 
 	// Filled in by the manager for the client.
+	ResendID       string         `json:"-"` // a message that failed before
 	Quoted         *MessageRecord `json:"-"`
 	File           []byte         `json:"-"`
 	Thumb          []byte         `json:"-"`

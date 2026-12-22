@@ -174,12 +174,12 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 		return
 	}
 	if rm := msg.GetReactionMessage(); rm != nil {
-		a.reaction(chat, sender, a.name(ctx, a.known(ctx, evt.Info.Sender, evt.Info.SenderAlt), evt.Info.PushName), rm)
+		a.reaction(chat, sender, a.name(ctx, a.known(ctx, evt.Info.Sender, evt.Info.SenderAlt), evt.Info.PushName), evt.Info.Timestamp, rm)
 		return
 	}
 	if msg.GetEncReactionMessage() != nil {
 		if rm, err := a.cli.DecryptReaction(ctx, evt); err == nil {
-			a.reaction(chat, sender, a.name(ctx, a.known(ctx, evt.Info.Sender, evt.Info.SenderAlt), evt.Info.PushName), rm)
+			a.reaction(chat, sender, a.name(ctx, a.known(ctx, evt.Info.Sender, evt.Info.SenderAlt), evt.Info.PushName), evt.Info.Timestamp, rm)
 		}
 		return
 	}
@@ -201,9 +201,9 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 	}
 }
 
-func (a *WhatsmeowAdapter) reaction(chat, sender, name string, rm *waE2E.ReactionMessage) {
+func (a *WhatsmeowAdapter) reaction(chat, sender, name string, at time.Time, rm *waE2E.ReactionMessage) {
 	if id := rm.GetKey().GetID(); id != "" && a.callbacks.OnReaction != nil {
-		a.callbacks.OnReaction(chat, id, sender, name, sender == "me", rm.GetText())
+		a.callbacks.OnReaction(chat, id, domain.Reaction{SenderID: sender, SenderName: name, FromMe: sender == "me", Emoji: rm.GetText(), UpdatedAt: domain.FormatTimestamp(at)})
 	}
 }
 

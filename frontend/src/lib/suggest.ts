@@ -1,4 +1,4 @@
-import type { ChatParticipant, Mention } from '@/transport';
+import type { ChatSummary, ChatParticipant, Mention } from '@/transport';
 
 /** What is being typed at the cursor: `@` and a name, or `:` and an emoji's name. */
 export interface Typed {
@@ -39,12 +39,21 @@ const EVERYONE_LIMIT = 32;
 export const canMentionAll = (people: ChatParticipant[]) =>
   people.length <= EVERYONE_LIMIT || people.some((p) => p.id === 'me' && p.role === 'admin');
 
-/** `recent`: who wrote lately, the last one first. */
-export function findPeople(people: ChatParticipant[], query: string, recent: string[] = []): Mention[] {
+/** The two in a chat that isn't a group. */
+export const pairOf = (chat: ChatSummary, me: string): ChatParticipant[] =>
+  chat.isGroup || chat.isSelfChat
+    ? []
+    : [
+        { id: chat.id, displayName: chat.title, phoneNumber: '', avatarColor: chat.avatarColor, avatarUrl: chat.avatarUrl, role: 'member' },
+        { id: 'me', displayName: me, phoneNumber: '', avatarColor: '', role: 'member' },
+      ];
+
+/** `recent`: who wrote lately, the last one first. `direct`: a chat of two, where you are named too and "all" isn't. */
+export function findPeople(people: ChatParticipant[], query: string, recent: string[] = [], direct = false): Mention[] {
   // "@ " is somebody who writes about something else
   if (query.startsWith(' ')) return [];
   const q = plain(query);
-  const others = people.filter((p) => p.id !== 'me');
+  const others = people.filter((p) => direct || p.id !== 'me');
   // Already written out: what follows is the message
   if (others.some((p) => q.startsWith(`${plain(p.displayName)} `)) || /^all\s/.test(q)) return [];
   const place = (p: ChatParticipant) => {
@@ -58,19 +67,19 @@ export function findPeople(people: ChatParticipant[], query: string, recent: str
       return { p, rank };
     })
     .filter(({ rank }) => rank < 2)
-    .sort((a, b) => a.rank - b.rank || place(a.p) - place(b.p))
+    .sort((a, b) => a.rank - b.rank || Number(a.p.id === 'me') - Number(b.p.id === 'me') || place(a.p) - place(b.p))
     .map(({ p }) => ({ id: p.id, name: p.displayName }));
-  if (!canMentionAll(people)) return found;
+  if (direct || !canMentionAll(people)) return found;
   if (q === '') return [...found, EVERYONE];
   return EVERYONE_WORDS.some((word) => word.startsWith(q)) ? [EVERYONE, ...found] : found;
 }
 
 /** Who a finished text mentions. `picked`: whom the list gave, for two with one name. */
-export function mentionsIn(text: string, people: ChatParticipant[], picked: Mention[] = []): Mention[] {
+export function mentionsIn(text: string, people: ChatParticipant[], picked: Mention[] = [], direct = false): Mention[] {
   const known = [
     ...picked,
-    ...people.filter((p) => p.id !== 'me').map((p) => ({ id: p.id, name: p.displayName })),
-    ...(canMentionAll(people) ? [EVERYONE] : []),
+    ...people.filter((p) => direct || p.id !== 'me').map((p) => ({ id: p.id, name: p.displayName })),
+    ...(!direct && canMentionAll(people) ? [EVERYONE] : []),
   ].sort((a, b) => b.name.length - a.name.length);
   const found = new Map<string, Mention>();
   for (const part of splitMentions(text, known)) if (typeof part !== 'string') found.set(part.id, part);

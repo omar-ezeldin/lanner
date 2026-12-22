@@ -558,3 +558,125 @@ func TestNamesFromEveryPlace(t *testing.T) {
 		}
 	}
 }
+
+// sender notes what would go to WhatsApp.
+type sender struct {
+	Phone
+	err    error
+	ids    chan string
+	online chan bool
+}
+
+func (s *sender) IsConnected() bool { return true }
+func (s *sender) SendMessage(_ context.Context, in domain.SendMessageInput, id string) (SendReceipt, error) {
+	s.ids <- id + " " + in.Body
+	return SendReceipt{MessageID: id, Timestamp: time.Now(), SenderJID: meJID.String()}, s.err
+}
+func (s *sender) ShowOnline(context.Context) { s.online <- true }
+
+// What is written shows at once, keeps the id the window gave it, and can be tried again.
+func TestSendingDoesNotWait(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	a.handleEvent(event(annaJID, annaJID, false, "M1", says("one")))
+	p := &sender{Phone: a, err: errOffline, ids: make(chan string), online: make(chan bool, 4)}
+	acc.client = p
+	const id = "3EB0AABBCCDDEEFF001122"
+	// Nobody takes it from the channel yet: the answer comes all the same
+	msg, err := m.SendMessage(context.Background(), domain.SendMessageInput{AccountID: "acc", ChatID: annaJID.String(), Body: "x", ClientTempID: id})
+	if err != nil || msg.ID != id || msg.Status != domain.MessageStatusSending {
+		t.Fatalf("%+v %v", msg, err)
+	}
+	status := func(want domain.MessageStatus) {
+		t.Helper()
+		for range 200 {
+			if got, _ := acc.store.GetMessage(id); got.Status == want {
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatal("never became", want)
+	}
+	if got := <-p.ids; got != id+" x" {
+		t.Fatal(got)
+	}
+	status(domain.MessageStatusFailed)
+	p.err = nil
+	if _, err := m.Resend(context.Background(), "acc", annaJID.String(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-p.ids; got != id+" x" {
+		t.Fatal("tried again as another message:", got)
+	}
+	status(domain.MessageStatusSent)
+	if _, err := m.Resend(context.Background(), "acc", annaJID.String(), id); err == nil {
+		t.Fatal("sent twice")
+	}
+	// An id that isn't one, or is taken, isn't used
+	go func() { <-p.ids }()
+	if msg, err = m.SendMessage(context.Background(), domain.SendMessageInput{AccountID: "acc", ChatID: annaJID.String(), Body: "y", ClientTempID: id}); err != nil || msg.ID == id {
+		t.Fatal(msg.ID, err)
+	}
+}
+
+// Typing goes where messages go, and only somebody online is seen typing.
+func TestTypingArrives(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	ctx := context.Background()
+	if got := a.reach(ctx, annaJID); got != annaLID {
+		t.Error("to", got)
+	}
+	other := types.NewJID("15550009999", types.DefaultUserServer)
+	group := types.NewJID("123", types.GroupServer)
+	if a.reach(ctx, other) != other || a.reach(ctx, group) != group {
+		t.Error("changed what has no other address")
+	}
+	a.handleEvent(event(annaJID, annaJID, false, "M1", says("one")))
+	p := &sender{Phone: a, online: make(chan bool, 4)}
+	acc.client = p
+	for _, state := range []domain.OutboundPresenceState{domain.OutboundPresencePaused, domain.OutboundPresenceComposing, domain.OutboundPresenceComposing} {
+		if err := m.SendPresence(ctx, "acc", annaJID.String(), state); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(p.online) != 1 || !m.Looking() {
+		t.Error("online said", len(p.online), "times")
+	}
+}
+
+// The chat list tells about a reaction to what I wrote, until something newer comes or it is taken back.
+func TestReactionInTheList(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	ago := func(d time.Duration) string { return domain.FormatTimestamp(time.Now().Add(-d)) }
+	a.handleEvent(event(annaJID, annaJID, false, "M1", says("hers")))
+	mine := domain.MessageRecord{ID: "M2", ChatID: annaJID.String(), AccountID: "acc", SenderID: "me", FromMe: true, Kind: domain.MessageKindText, Body: "mine", CreatedAt: domain.NowISO(), Reactions: []domain.Reaction{}}
+	if err := acc.store.UpsertMessage(mine); err != nil {
+		t.Fatal(err)
+	}
+	last := func() *domain.LastReaction {
+		d, err := m.GetChat("acc", annaJID.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.LastReaction
+	}
+	react := func(id, emoji, at string) {
+		a.callbacks.OnReaction(annaJID.String(), id, domain.Reaction{SenderID: annaJID.String(), SenderName: "Anna", Emoji: emoji, UpdatedAt: at})
+	}
+	soon := domain.FormatTimestamp(time.Now().Add(time.Second))
+	react("M1", "👍", soon)
+	if last() != nil {
+		t.Error("not about me")
+	}
+	react("M2", "👍", ago(time.Hour))
+	if last() != nil {
+		t.Error("older than the last message")
+	}
+	react("M2", "🍊", soon)
+	if r := last(); r == nil || r.Emoji != "🍊" || r.Message.Body != "mine" || r.FromMe {
+		t.Errorf("%+v", r)
+	}
+	react("M2", "", soon)
+	if last() != nil {
+		t.Error("taken back, still there")
+	}
+}

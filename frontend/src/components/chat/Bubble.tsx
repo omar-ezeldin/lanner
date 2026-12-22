@@ -1,4 +1,4 @@
-import { Ban, Check, Download, FileText, Forward, LoaderCircle, Mic, Pin, SmilePlus, Star } from 'lucide-react';
+import { AlertCircle, Ban, Check, Download, FileText, Forward, LoaderCircle, Mic, Pin, SmilePlus, Star } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MessageMenu } from '@/components/chat/MessageMenu';
@@ -12,10 +12,12 @@ import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { TICK_WORDS, Ticks } from '@/components/ui/Ticks';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
-import { saveFile } from '@/lib/copy';
+import { saveFile, openFile } from '@/lib/copy';
 import { focusMessageBox, focusNextMessage } from '@/lib/focus';
 import { fileFacts } from '@/lib/filePreview';
 import { fileTitle, formatMessageTime } from '@/lib/format';
+import { canOpen } from '@/lib/openable';
+import { mentionsIn, pairOf } from '@/lib/suggest';
 import { messagePreview } from '@/lib/preview';
 import { groupReactions, shortNames, shownReactions } from '@/lib/reactions';
 import { playGrowFrom } from '@/motion/growFrom';
@@ -201,12 +203,36 @@ export const Bubble = memo(function Bubble({
     </span>
   );
 
+  // In a chat of two a name after @ comes as plain text
+  const pair = useLannerStore((s) => (message.mentions?.length || !message.body.includes('@') ? undefined : s.chats.find((c) => c.id === message.chatId)));
+  const me = useLannerStore((s) => s.accounts.find((a) => a.id === s.activeAccountId)?.displayName ?? '');
+  const mentions = pair ? mentionsIn(message.body, pairOf(pair, me), [], true) : message.mentions;
+
   // The phone may have to send it first, or doesn't have it any more
   const saving = useLannerStore((s) => !!message.media?.fullUrl && s.savingFiles.includes(message.media.fullUrl));
   const save = (e: React.MouseEvent, url?: string, name?: string) => {
     e.preventDefault();
     if (url) saveFile(url, name ?? 'File');
   };
+  // Pressed anywhere else than on the arrow a file opens, where Lanner can do that
+  const opens = useLannerStore((s) => s.opensFiles) && Boolean(message.media) && canOpen(message.media?.fileName, message.media?.mimeType);
+  const press = (e: React.MouseEvent, url?: string, name?: string) => {
+    if (!opens) return save(e, url, name);
+    e.preventDefault();
+    if (url) openFile(url, name ?? '');
+  };
+  const saveButton = (url?: string, name?: string) => (
+    <button
+      type="button"
+      onClick={(e) => save(e, url, name)}
+      onDoubleClick={(e) => e.stopPropagation()}
+      aria-label="Save"
+      title="Save"
+      className="press focus-ring-in flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-(--meta) transition-colors hover:bg-hover hover:text-ink"
+    >
+      <SaveMark busy={saving} />
+    </button>
+  );
 
   const openMenu = (e: React.MouseEvent) => {
     if (deleted) return;
@@ -285,6 +311,7 @@ export const Bubble = memo(function Bubble({
           className={cn(
             'bubble relative max-w-full min-w-0 rounded-[10px] text-ink',
             highlighted && 'bubble-lit',
+            fromMe && message.status === 'sending' && 'bubble-sending',
             tail && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
             wide
               ? 'p-0'
@@ -443,15 +470,17 @@ export const Bubble = memo(function Bubble({
             )}
 
             {page && (
-              <a
-                href={page.fullUrl}
-                download={page.fileName}
-                onClick={(e) => save(e, page.fullUrl, page.fileName)}
-                aria-busy={saving}
-                title="Save"
-                className="focus-ring-in relative block rounded-[10px]"
-              >
-                <span className={cn('relative block overflow-hidden border-b border-line bg-inset', !above && 'rounded-t-[10px]')}>
+              <div>
+                <a
+                  href={page.fullUrl}
+                  download={page.fileName}
+                  onClick={(e) => press(e, page.fullUrl, page.fileName)}
+                  // The name under it is the same thing to press
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  title={opens ? 'Open' : 'Save'}
+                  className={cn('relative block overflow-hidden border-b border-line bg-inset', !above && 'rounded-t-[10px]')}
+                >
                   <img
                     src={page.thumbUrl}
                     alt=""
@@ -461,40 +490,48 @@ export const Bubble = memo(function Bubble({
                     style={{ aspectRatio: Math.max(1.5, (page.width || 3) / (page.height || 4)) }}
                   />
                   <span
-                    aria-hidden="true"
                     className="fade pointer-events-none absolute inset-0 bg-green/35"
                     style={{ opacity: highlighted ? 1 : 0 }}
                   />
-                </span>
-                <span className="flex items-center gap-2.5 px-2.5 py-2.5">
-                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-inset text-(--meta)">
-                    <SaveMark busy={saving} />
-                  </span>
-                  <span className="min-w-0 flex-1">
+                </a>
+                <div className="flex items-center gap-2.5 ps-2.5">
+                  <span className="shrink-0 rounded-full bg-inset">{saveButton(page.fullUrl, page.fileName)}</span>
+                  <a
+                    href={page.fullUrl}
+                    download={page.fileName}
+                    onClick={(e) => press(e, page.fullUrl, page.fileName)}
+                    aria-busy={saving}
+                    title={opens ? 'Open' : 'Save'}
+                    className="focus-ring-in min-w-0 flex-1 rounded-[10px] py-2.5 pe-2.5"
+                  >
                     <bdi className="line-clamp-2 text-[14px] leading-5 font-semibold break-words">{fileTitle(page.fileName, page.mimeType)}</bdi>
                     <span className={cn('block truncate text-[12px] leading-[18px] text-(--meta) tabular-nums', !text && 'pe-24')}>
                       {fileFacts(page.fileName, page.sizeBytes, page.pageCount)}
                     </span>
-                  </span>
-                </span>
-              </a>
+                  </a>
+                </div>
+              </div>
             )}
 
             {file && !page && (
+              <div className="-mx-1 flex w-[300px] max-w-[calc(100%+8px)] min-w-[calc(100%+8px)] items-center rounded-lg bg-inset">
               <a
                 href={file.fullUrl}
                 download={file.fileName}
-                onClick={(e) => save(e, file.fullUrl, file.fileName)}
+                onClick={(e) => press(e, file.fullUrl, file.fileName)}
                 aria-busy={saving}
-                className="focus-ring-in -mx-1 flex w-[300px] max-w-[calc(100%+8px)] min-w-[calc(100%+8px)] items-center gap-3 rounded-lg bg-inset px-3 py-2.5"
+                title={opens ? 'Open' : 'Save'}
+                className="focus-ring-in flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5"
               >
                 <FileText size={26} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-(--meta)" />
                 <span className="min-w-0 flex-1">
                   <bdi className="block truncate text-[14px] font-semibold">{fileTitle(file.fileName, file.mimeType)}</bdi>
                   <span className="text-[12px] text-(--meta) tabular-nums">{fileFacts(file.fileName, file.sizeBytes, file.pageCount)}</span>
                 </span>
-                <SaveMark busy={saving} label className="text-(--meta)" />
+                {!opens && <SaveMark busy={saving} label className="text-(--meta)" />}
               </a>
+              {opens && <span className="flex pe-1.5">{saveButton(file.fullUrl, file.fileName)}</span>}
+              </div>
             )}
 
             {voice && (
@@ -526,7 +563,7 @@ export const Bubble = memo(function Bubble({
             ) : text ? (
               <TextWithTime
                 text={text}
-                mentions={message.mentions}
+                mentions={mentions}
                 dir={dir}
                 big={bigEmoji}
                 inset={wide ? 'photo' : quote ? 'quote' : undefined}
@@ -562,6 +599,19 @@ export const Bubble = memo(function Bubble({
           ) : null}
         </div>
 
+        {fromMe && message.status === 'failed' && !deleted && (
+          <span className="mt-1 flex items-center gap-1.5 text-[13px] text-danger">
+            <AlertCircle size={15} strokeWidth={2} aria-hidden="true" />
+            Not sent
+            <button
+              type="button"
+              onClick={() => void useLannerStore.getState().resendMessage(message.chatId, message.id)}
+              className="press focus-ring rounded-md px-1.5 py-1 font-semibold text-ink underline decoration-current/40 underline-offset-2 hover:decoration-current"
+            >
+              Try again
+            </button>
+          </span>
+        )}
         <Reactions message={message} hidden={Boolean(deleted)} />
         {touched.current && (
           <MessageMenu

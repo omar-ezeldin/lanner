@@ -1,6 +1,6 @@
 import { formatDuration } from '@/lib/format';
 import { withoutMarks } from '@/lib/markup';
-import type { MessageRecord } from '@/transport';
+import type { ChatSummary, MessageRecord } from '@/transport';
 
 /** A message as one line: in the chat list, in a quote, above the message box. */
 export function messagePreview(message: MessageRecord): string {
@@ -19,4 +19,13 @@ export function messagePreview(message: MessageRecord): string {
   if (message.media?.kind === 'image') return 'Photo';
   if (message.media?.kind === 'video') return 'Video';
   return message.media?.fileName ?? 'Attachment';
+}
+
+/** "Reacted 🍊 to: see you there", in a row of the chat list; null when a message is newer. */
+export function reactionPreview(chat: ChatSummary): string | null {
+  const r = chat.lastReaction;
+  if (!r) return null;
+  const who = r.fromMe ? 'You reacted' : chat.isGroup ? `\u2068${r.senderName.split(' ')[0]}\u2069 reacted` : 'Reacted';
+  // What was written keeps its own direction
+  return `${who} ${r.emoji} to: \u2068${messagePreview(r.message)}\u2069`;
 }

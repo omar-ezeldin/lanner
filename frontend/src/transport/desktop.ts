@@ -1,3 +1,4 @@
+import { LannerTransportError } from './types';
 import { WsTransport } from './wsTransport';
 import type { DesktopSettings, Transport, TransportEvent, UpdateInfo, UpdateState } from './types';
 
@@ -14,6 +15,16 @@ async function call(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown
 }
 
 type Settings = DesktopSettings & { open?: { accountId: string; chatId: string } };
+
+async function file<T>(ask: Record<string, string>): Promise<T | null> {
+  const answer = await fetch('/api/desktop/file', { method: 'POST', body: JSON.stringify(ask) });
+  if (!answer.ok) {
+    const message = (await answer.text()).trim() || 'The file couldn’t be fetched. Try again.';
+    throw new LannerTransportError({ code: 'STORAGE', message, retryable: true });
+  }
+  const text = await answer.text();
+  return text ? (JSON.parse(text) as T) : null;
+}
 
 async function settings(change?: Partial<DesktopSettings>): Promise<Settings> {
   const answer = await fetch('/api/desktop/settings', change && { method: 'POST', body: JSON.stringify(change) });
@@ -72,6 +83,9 @@ export function withDesktop(engine: Transport): Transport {
       return { keepRunning, notify, notifyText };
     },
     setDesktopSettings: async (change) => void (await settings(change)),
+    openFile: async (input) => void (await file({ do: 'open', ...input })),
+    keepFile: (input) => file({ do: 'save', ...input }),
+    showKept: async (input) => void (await file({ do: 'show', ...input })),
     getUpdateState: () => call('/api/updater'),
     checkForUpdates: async (): Promise<UpdateInfo | null> => {
       const state = await call('/api/updater/check', 'POST');

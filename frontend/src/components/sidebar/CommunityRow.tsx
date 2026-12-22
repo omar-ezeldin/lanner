@@ -7,7 +7,7 @@ import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { unreadOf } from '@/lib/communities';
 import { formatSidebarTime } from '@/lib/format';
-import { messagePreview } from '@/lib/preview';
+import { messagePreview, reactionPreview } from '@/lib/preview';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatCommunity, ChatSummary } from '@/transport';
 
@@ -30,7 +30,7 @@ export const CommunityRow = memo(function CommunityRow({
   );
   const unread = unreadOf(chats);
   const isNew = unread.count > 0 || unread.marked;
-  const said = newest.lastMessage ? messagePreview(newest.lastMessage) : 'No messages yet';
+  const said = reactionPreview(newest) ?? (newest.lastMessage ? messagePreview(newest.lastMessage) : 'No messages yet');
   const dir = getBidiProps(said);
   return (
     <div className="relative h-full px-2">

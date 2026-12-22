@@ -108,6 +108,9 @@ func (s *AccountStore) Close() error {
 	return err
 }
 
+// indexReactions came later. An older Lanner isn't hurt by it, so it is no new version.
+const indexReactions = "CREATE INDEX IF NOT EXISTS idx_reactions_time ON message_reactions (updated_at);"
+
 func (s *AccountStore) migrate() error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -117,7 +120,8 @@ func (s *AccountStore) migrate() error {
 		return fmt.Errorf("store: read user_version: %w", err)
 	}
 	if version >= currentSchemaVersion {
-		return nil
+		_, err := s.db.Exec(indexReactions)
+		return err
 	}
 
 	tx, err := s.db.Begin()
@@ -280,6 +284,9 @@ END;
 		if _, err := tx.Exec(schemaV2); err != nil {
 			return fmt.Errorf("store: apply schema v2: %w", err)
 		}
+	}
+	if _, err := tx.Exec(indexReactions); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d;", currentSchemaVersion)); err != nil {
 		return fmt.Errorf("store: set user_version: %w", err)
@@ -541,6 +548,7 @@ FROM chats WHERE id = ?;`, chatID).Scan(
 	if lastMsgID.Valid && lastMsgID.String != "" {
 		if msg, msgErr := s.GetMessage(lastMsgID.String); msgErr == nil {
 			d.LastMessage = &msg
+			d.LastReaction = s.lastReaction(d.ID, msg.CreatedAt)
 		}
 	}
 
@@ -679,11 +687,29 @@ LIMIT ?;`, strings.Join(conds, " AND "))
 		if lastMsgIDs[i] != "" {
 			if msg, msgErr := s.GetMessage(lastMsgIDs[i]); msgErr == nil {
 				items[i].LastMessage = &msg
+				items[i].LastReaction = s.lastReaction(items[i].ID, msg.CreatedAt)
 			}
 		}
 	}
 
 	return items, nextCursor, nil
+}
+
+// lastReaction is the newest reaction in a chat since its last message, if it is about you.
+func (s *AccountStore) lastReaction(chatID, since string) *domain.LastReaction {
+	var id string
+	var r domain.LastReaction
+	err := s.db.QueryRow(`SELECT r.message_id, r.emoji, r.sender_name, r.from_me
+FROM message_reactions r CROSS JOIN messages m ON m.id = r.message_id
+WHERE r.updated_at > ? AND m.chat_id = ? AND m.deleted_scope IS NULL AND (m.from_me = 1 OR r.from_me = 1)
+ORDER BY r.updated_at DESC LIMIT 1;`, since, chatID).Scan(&id, &r.Emoji, &r.SenderName, &r.FromMe)
+	if err != nil {
+		return nil
+	}
+	if r.Message, err = s.GetMessage(id); err != nil {
+		return nil
+	}
+	return &r
 }
 
 // SetChatPin sets or toggles the pinned state of a chat.

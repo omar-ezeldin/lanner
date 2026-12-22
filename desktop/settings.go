@@ -16,6 +16,8 @@ type settings struct {
 	NotifyText bool `json:"notifyText"`
 	// Told: it was explained once that closing doesn't end the program.
 	Told bool `json:"told"`
+	// SaveIn is the folder the last file was saved in.
+	SaveIn string `json:"saveIn,omitempty"`
 }
 
 type settingsFile struct {

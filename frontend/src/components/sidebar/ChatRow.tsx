@@ -8,7 +8,7 @@ import { Ticks } from '@/components/ui/Ticks';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { formatSidebarTime } from '@/lib/format';
-import { messagePreview } from '@/lib/preview';
+import { messagePreview, reactionPreview } from '@/lib/preview';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary } from '@/transport';
 
@@ -38,9 +38,10 @@ export const ChatRow = memo(function ChatRow({
   const [menuAt, setMenuAt] = useState<MenuPoint | null>(null);
   const closeMenu = useCallback(() => setMenuAt(null), []);
 
-  const last = chat.lastMessage;
+  const reaction = draft ? null : reactionPreview(chat);
+  const last = reaction ? undefined : chat.lastMessage;
   const titleDir = getBidiProps(chat.title);
-  const text = draft ?? (last ? messagePreview(last) : 'No messages yet');
+  const text = draft ?? reaction ?? (last ? messagePreview(last) : 'No messages yet');
   const textDir = getBidiProps(text);
   const sender =
     chat.isGroup && last && !last.fromMe && !draft

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -289,6 +290,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			}
 			if !all {
 				for _, g := range groups {
+					acc.place(g.ID)
 					m.emitChat(acc, g.ID)
 				}
 				return
@@ -305,6 +307,8 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			}
 			m.changed(acc)
 			go func() {
+				// Groups without messages come only here, maybe after the phone said which are muted
+				m.settle(acc)
 				m.meet(acc)
 				m.askOnce(acc)
 			}()
@@ -571,13 +575,62 @@ func (m *Manager) source(address string) (*managedAccount, string) {
 	return acc, u.Query().Get("messageId")
 }
 
+// ownID is how a message id looks that the window may choose: as WhatsApp's own.
+var ownID = regexp.MustCompile(`^3EB0[0-9A-F]{18}$`)
+
+// Resend tries a message again that wasn't sent. It keeps its id: if the first try did
+// arrive after all, nobody gets it twice.
+func (m *Manager) Resend(ctx context.Context, accountID, chatID, messageID string) (domain.MessageRecord, error) {
+	acc, phone, err := m.withPhone(accountID)
+	if err != nil {
+		return domain.MessageRecord{}, err
+	}
+	msg, err := acc.store.GetMessage(messageID)
+	if err != nil {
+		return domain.MessageRecord{}, mapStoreErr(err)
+	}
+	if msg.ChatID != chatID || !msg.FromMe || msg.Deleted || msg.Status != domain.MessageStatusFailed {
+		return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, "this message isn't waiting to be sent", false)
+	}
+	input := domain.SendMessageInput{AccountID: accountID, ChatID: chatID, ResendID: messageID, Kind: msg.Kind, Body: msg.Body,
+		ReplyToMessageID: msg.ReplyToMessageID, Mentions: msg.Mentions, Forwarded: msg.Forwarded, KeepDraft: true}
+	if msg.Media != nil || msg.VoiceNote != nil {
+		f, err := acc.store.MessageFile(messageID)
+		if err != nil {
+			return domain.MessageRecord{}, mapStoreErr(err)
+		}
+		if msg.VoiceNote != nil {
+			v := *msg.VoiceNote
+			v.MediaID, v.URL = f.SHA256, ""
+			input.VoiceNote = &v
+		} else {
+			d := *msg.Media
+			d.MediaID, d.FullURL = f.SHA256, ""
+			input.Media = &d
+		}
+	}
+	if msg.Poll != nil {
+		input.Poll = &domain.SendMessagePollInput{Question: msg.Poll.Question, MultiSelect: msg.Poll.MultiSelect}
+		for _, o := range msg.Poll.Options {
+			input.Poll.Options = append(input.Poll.Options, o.Label)
+		}
+	}
+	return m.sendLive(ctx, acc, phone, msg.Kind, input)
+}
+
 func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone, kind domain.MessageKind, input domain.SendMessageInput) (domain.MessageRecord, error) {
 	chat, err := acc.store.GetChat(input.ChatID)
 	if err != nil {
 		return domain.MessageRecord{}, mapStoreErr(err)
 	}
 	input.DisappearAfter = chat.DisappearAfter
-	id := phone.NewMessageID()
+	id := input.ResendID
+	if id == "" && ownID.MatchString(input.ClientTempID) && !acc.store.HasMessage(input.ClientTempID) {
+		id = input.ClientTempID // the window shows it already
+	}
+	if id == "" {
+		id = phone.NewMessageID()
+	}
 	file := "/api/file?accountId=" + url.QueryEscape(input.AccountID) + "&messageId=" + id
 	msg := domain.MessageRecord{
 		ID: id, ChatID: input.ChatID, AccountID: input.AccountID, SenderID: "me", FromMe: true, Kind: kind, Body: input.Body,
@@ -664,6 +717,10 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 		if chat, err := acc.store.GetChat(input.ChatID); err == nil && chat.IsSelfChat {
 			msg.Status = domain.MessageStatusRead // nobody else will ever answer
 		}
+		// It may have been delivered before this was written down
+		if now, err := acc.store.GetMessage(id); err == nil && (now.Status == domain.MessageStatusDelivered || now.Status == domain.MessageStatusRead) {
+			msg.Status = now.Status
+		}
 		if !r.Timestamp.IsZero() {
 			msg.CreatedAt = domain.FormatTimestamp(r.Timestamp)
 		}
@@ -681,34 +738,25 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 		m.emitChat(acc, input.ChatID)
 	}
 
-	if !hasFile {
-		// Its own time: a closed window doesn't stop a message on its way
-		ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 14*time.Second)
-		defer stop()
-		r, err := phone.SendMessage(ctx, input, id)
-		if err != nil {
-			return domain.MessageRecord{}, err
-		}
-		out, err := finish(r)
-		if err != nil {
-			return out, err
-		}
-		tell("message.created", out)
-		return out, nil
-	}
-
 	if !phone.IsConnected() {
 		return domain.MessageRecord{}, errOffline
 	}
 	if err := acc.store.UpsertMessage(msg); err != nil {
 		return domain.MessageRecord{}, mapStoreErr(err)
 	}
-	_ = acc.store.SetFile(id, hash)
+	if hash != "" {
+		_ = acc.store.SetFile(id, hash)
+	}
 	stored, err := acc.store.GetMessage(id)
 	if err != nil {
 		return domain.MessageRecord{}, mapStoreErr(err)
 	}
-	tell("message.created", stored)
+	if input.ResendID != "" {
+		tell("message.updated", stored)
+	} else {
+		tell("message.created", stored)
+	}
+	// Its own time: a closed window doesn't stop a message on its way
 	go func() {
 		ctx, stop := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer stop()

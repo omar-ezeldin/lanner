@@ -56,7 +56,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
-      - run: go test ./updater ./notify
+      - run: go test ./updater ./notify ./handover
         working-directory: desktop
       - run: go vet ./... && go test ./...
         working-directory: backend

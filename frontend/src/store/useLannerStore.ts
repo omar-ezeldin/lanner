@@ -8,7 +8,8 @@ import {
 } from '@/lib/voiceSpeed';
 import type { Drawing } from '@/lib/marks';
 import { askAgain } from '@/lib/pictures';
-import { saveAs } from '@/lib/download';
+import { detectTextDirection } from '@/lib/bidi';
+import { downloadText, saveAs } from '@/lib/download';
 import { LannerTransportError } from '@/transport/types';
 import { create } from 'zustand';
 import { openKey, saveOpenCommunities, savedOpenCommunities } from '@/lib/communities';
@@ -171,6 +172,8 @@ export interface Notice {
   id: number;
   text: string;
   undo?: () => void;
+  /** Something else to do now than taking it back. */
+  next?: { label: string; run: () => void };
 }
 
 export interface LannerState {
@@ -342,15 +345,23 @@ export interface LannerState {
   clearComposerTarget: () => void;
   setDraft: (chatId: ChatId, text: string) => void;
   sendPresence: (chatId: ChatId, state: OutboundPresenceState) => Promise<void>;
+  /** Once more, for one that wasn't sent. */
+  resendMessage: (chatId: ChatId, messageId: MessageId) => Promise<void>;
 
   setTheme: (theme: ThemeMode) => void;
   /** `origin`: where the circle of the new theme opens, or closes on the way back. */
   toggleTheme: (origin?: { x: number; y: number }) => void;
   setListHidden: (hidden: boolean) => void;
-  showNotice: (text: string, undo?: () => void) => void;
+  showNotice: (text: string, undo?: () => void, next?: Notice['next']) => void;
   /** Addresses of files that are on their way to be saved. */
   savingFiles: string[];
   saveFile: (url: string, name: string) => Promise<void>;
+  /** Saves text that was made here, like a copy of a chat. False when they changed their mind. */
+  saveText: (text: string, name: string, mimeType: string) => Promise<boolean>;
+  /** In the program the computer has for it. Only in the installed app. */
+  openFile: (url: string, name: string) => Promise<void>;
+  /** The installed app: files can be opened, not only saved. */
+  opensFiles: boolean;
   hideNotice: () => void;
   setSlowMo: (slowMo: boolean) => void;
   toggleSlowMo: () => void;
@@ -450,6 +461,7 @@ function createInitialDataState() {
     chatTags: { labels: [] as string[], favorites: false },
     notice: null as Notice | null,
     savingFiles: [] as string[],
+    opensFiles: false,
     takenBack: {} as Record<string, MessageRecord>,
     openCommunities: savedOpenCommunities(),
     composer: {
@@ -566,6 +578,17 @@ export function canEdit(message: MessageRecord): boolean {
   return fromMe && !deleted && words && Date.now() - Date.parse(message.createdAt) < 15 * 60_000;
 }
 
+function tellKept(kept: { id: string; name: string } | null): void {
+  if (!kept) return;
+  const name = kept.name.length > 40 ? `${kept.name.slice(0, 24)}…${kept.name.slice(-12)}` : kept.name;
+  const { showNotice } = useLannerStore.getState();
+  showNotice(`Saved ${name}`, undefined, {
+    label: 'Show in folder',
+    run: () =>
+      void activeTransport?.showKept?.({ id: kept.id }).catch(() => showNotice('The file isn’t there any more')),
+  });
+}
+
 /** Where a message that was taken back is kept, one account apart from the other. */
 export const takenBackKey = (accountId: AccountId | null, messageId: MessageId) => `${accountId}/${messageId}`;
 
@@ -621,7 +644,7 @@ const OLDER_PAGE = 120;
 const loadingOlder = new Set<string>();
 
 /** Is somebody in front of this window? */
-const isLooking = () => typeof document === 'undefined' || (!document.hidden && document.hasFocus());
+export const isLooking = () => typeof document === 'undefined' || (!document.hidden && document.hasFocus());
 
 /** A look at another window isn't leaving. */
 const LEFT_AFTER = 10_000;
@@ -655,6 +678,10 @@ if (typeof window !== 'undefined') {
 }
 
 let noticeSeq = 0;
+
+/** As WhatsApp's own look, so that a message keeps it from the key press on. */
+const newMessageId = () =>
+  `3EB0${[...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 
 function editDraftKey(accountId: AccountId, chatId: ChatId): string {
   return `${accountId}:${chatId}`;
@@ -934,7 +961,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
             typing && !fromMe
               ? { ...prev.typingByChat, [event.chatId]: group ? withoutTypist(typing, senderId, senderName) : null }
               : prev.typingByChat;
-          if (!current || current.some((m) => m.id === event.message.id)) {
+          const shown = current?.find((m) => m.id === event.message.id);
+          if (current && shown?.fromMe && shown.status === 'sending') {
+            return { messagesByChat: { ...prev.messagesByChat, [event.chatId]: current.map((m) => (m === shown ? event.message : m)) } };
+          }
+          if (!current || shown) {
             return typingByChat === prev.typingByChat ? prev : { typingByChat };
           }
           return {
@@ -956,12 +987,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
           }
         }
 
-        if (
-          !event.message.fromMe &&
-          (event.message.media ||
-            event.message.voiceNote ||
-            URL_TEST_REGEX.test(event.message.body))
-        ) {
+        // Your own too: it may come from the phone or another computer
+        if (event.message.media || event.message.voiceNote || URL_TEST_REGEX.test(event.message.body)) {
           const transport = activeTransport;
           if (transport) {
             void refreshChatMetaAndMedia(transport, event.accountId, event.chatId);
@@ -974,6 +1001,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (event.accountId !== state.activeAccountId) {
           return;
         }
+        const before = state.messagesByChat[event.chatId]?.find((m) => m.id === event.message.id);
         set((prev) => {
           const current = prev.messagesByChat[event.chatId];
           if (!current) {
@@ -988,6 +1016,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
             },
           };
         });
+        // Another file, or the same with another caption
+        const { media } = event.message;
+        if (activeTransport && media && (before?.media?.mediaId !== media.mediaId || before?.media?.caption !== media.caption)) {
+          void refreshChatMetaAndMedia(activeTransport, event.accountId, event.chatId);
+        }
         return;
       }
 
@@ -1337,6 +1370,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           activeAccountId: firstAccountId,
           updateState,
           demo: Boolean(transport.demo),
+          opensFiles: Boolean(transport.openFile),
           startError: null,
         });
         tellLooking();
@@ -1655,9 +1689,59 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
       // A save still waiting would put the sent text back as a draft
       const heldDraft = options?.keepDraft ? null : takePendingDraftSave();
+      const emptyBox = () => {
+        if (get().activeAccountId === activeAccountId) {
+          set((prev) => {
+            const nextDrafts = { ...prev.composer.draftByChat };
+            if (!options?.keepDraft) delete nextDrafts[activeChatId];
+            draftsByAccount.set(activeAccountId, nextDrafts);
+            return { composer: { mode: 'idle', targetMessage: null, draftByChat: nextDrafts } };
+          });
+          return;
+        }
+        const saved = draftsByAccount.get(activeAccountId);
+        if (!options?.keepDraft && saved && activeChatId in saved) {
+          const nextSaved = { ...saved };
+          delete nextSaved[activeChatId];
+          draftsByAccount.set(activeAccountId, nextSaved);
+        }
+      };
+
+      // Text is there with the key press, pale until WhatsApp has it. Files are handed over first.
+      const account = get().accounts.find((a) => a.id === activeAccountId);
+      const id = newMessageId();
+      const early =
+        !options?.kind && !options?.media && !options?.voiceNote && !options?.poll &&
+        account?.connectionState === 'connected' && Boolean(get().messagesByChat[activeChatId]);
+      if (early) {
+        const quoted = composer.targetMessage?.quoted;
+        const message: MessageRecord = {
+          id,
+          chatId: activeChatId,
+          accountId: activeAccountId,
+          senderId: 'me',
+          fromMe: true,
+          kind: 'text',
+          body: body.trim(),
+          dir: detectTextDirection(body),
+          status: 'sending',
+          reactions: [],
+          isStarred: false,
+          mentions: options?.mentions?.length ? options.mentions : undefined,
+          replyToMessageId,
+          quoted: quoted && quoted.id === replyToMessageId ? quoted : undefined,
+          createdAt: new Date().toISOString(),
+        };
+        set((prev) => ({
+          messagesByChat: { ...prev.messagesByChat, [activeChatId]: [...(prev.messagesByChat[activeChatId] ?? []), message] },
+        }));
+        emptyBox();
+      }
+
       let sent: MessageRecord;
       try {
         sent = await transport.sendMessage({
+          clientTempId: id,
           accountId: activeAccountId,
           chatId: activeChatId,
           body,
@@ -1674,6 +1758,16 @@ export const useLannerStore = create<LannerState>((set, get) => {
               : undefined,
         });
       } catch (error) {
+        // It never left: back into the box with it
+        if (early && get().activeAccountId === activeAccountId) {
+          set((prev) => ({
+            messagesByChat: { ...prev.messagesByChat, [activeChatId]: (prev.messagesByChat[activeChatId] ?? []).filter((m) => m.id !== id) },
+            composer:
+              prev.activeChatId === activeChatId && prev.composer.mode === 'idle'
+                ? { ...prev.composer, mode: composer.mode, targetMessage: composer.targetMessage }
+                : prev.composer,
+          }));
+        }
         if (heldDraft && !pendingDraftSave) {
           scheduleDraftSave(
             heldDraft.accountId,
@@ -1684,27 +1778,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
         throw error;
       }
 
-      if (get().activeAccountId === activeAccountId) {
-        set((prev) => {
-          const nextDrafts = { ...prev.composer.draftByChat };
-          if (!options?.keepDraft) delete nextDrafts[activeChatId];
-          draftsByAccount.set(activeAccountId, nextDrafts);
-          return {
-            composer: {
-              mode: 'idle',
-              targetMessage: null,
-              draftByChat: nextDrafts,
-            },
-          };
-        });
-      } else {
-        const saved = draftsByAccount.get(activeAccountId);
-        if (!options?.keepDraft && saved && activeChatId in saved) {
-          const nextSaved = { ...saved };
-          delete nextSaved[activeChatId];
-          draftsByAccount.set(activeAccountId, nextSaved);
-        }
-      }
+      // Not a second time: by now something new may be in it
+      if (!early) emptyBox();
 
       // Sending clears the saved draft on the other side
       const kept = options?.keepDraft && get().composer.draftByChat[activeChatId];
@@ -1715,6 +1790,25 @@ export const useLannerStore = create<LannerState>((set, get) => {
       }
 
       return sent;
+    },
+
+    resendMessage: async (chatId, messageId) => {
+      const accountId = get().activeAccountId;
+      if (!accountId) return;
+      const mark = (status: MessageRecord['status']) =>
+        set((prev) => ({
+          messagesByChat: {
+            ...prev.messagesByChat,
+            [chatId]: (prev.messagesByChat[chatId] ?? []).map((m) => (m.id === messageId ? { ...m, status } : m)),
+          },
+        }));
+      mark('sending');
+      try {
+        await ensureTransport().resendMessage({ accountId, chatId, messageId });
+      } catch {
+        if (get().activeAccountId === accountId) mark('failed');
+        get().showNotice('Still not sent. Check your connection and try again.');
+      }
     },
 
     editMessage: async (chatId, messageId, text) => {
@@ -2347,23 +2441,54 @@ export const useLannerStore = create<LannerState>((set, get) => {
     },
 
     setListHidden: (listHidden) => set({ listHidden }),
-    showNotice: (text, undo) => {
+    showNotice: (text, undo, next) => {
       noticeSeq += 1;
-      set({ notice: { id: noticeSeq, text, undo } });
+      set({ notice: { id: noticeSeq, text, undo, next } });
     },
     hideNotice: () => set({ notice: null }),
     saveFile: async (url, name) => {
       if (get().savingFiles.includes(url)) return;
       set((prev) => ({ savingFiles: [...prev.savingFiles, url] }));
       try {
-        await ensureTransport().prepareFile({ url });
-        saveAs(url, name);
+        const transport = ensureTransport();
+        if (transport.keepFile && url.startsWith('/api/file')) {
+          tellKept(await transport.keepFile({ url, name }));
+        } else {
+          await transport.prepareFile({ url });
+          saveAs(url, name);
+        }
       } catch (err) {
         const why = err instanceof LannerTransportError ? err.message : 'The file couldn’t be fetched. Try again.';
         get().showNotice(why.charAt(0).toUpperCase() + why.slice(1));
       } finally {
         set((prev) => ({ savingFiles: prev.savingFiles.filter((other) => other !== url) }));
       }
+    },
+
+    openFile: async (url, name) => {
+      if (get().savingFiles.includes(url)) return;
+      set((prev) => ({ savingFiles: [...prev.savingFiles, url] }));
+      try {
+        await ensureTransport().openFile?.({ url, name });
+      } catch (err) {
+        get().showNotice(err instanceof LannerTransportError ? err.message : 'The file couldn’t be opened. Try again.', undefined, {
+          label: 'Save',
+          run: () => void get().saveFile(url, name),
+        });
+      } finally {
+        set((prev) => ({ savingFiles: prev.savingFiles.filter((other) => other !== url) }));
+      }
+    },
+
+    saveText: async (text, name, mimeType) => {
+      const { keepFile } = ensureTransport();
+      if (!keepFile) {
+        downloadText(text, name, mimeType);
+        return true;
+      }
+      const kept = await keepFile({ text, name });
+      tellKept(kept);
+      return kept !== null;
     },
 
     setSlowMo: (slowMo) => set({ slowMo }),

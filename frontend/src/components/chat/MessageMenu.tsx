@@ -15,6 +15,7 @@ import {
   Star,
   StarOff,
   Trash2,
+  ExternalLink,
 } from 'lucide-react';
 import { useState } from 'react';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
@@ -22,7 +23,8 @@ import { Menu, MenuItem, MenuItemTwice, type MenuPoint } from '@/components/ui/M
 import { cn } from '@/lib/cn';
 import { focusMessageBox } from '@/lib/focus';
 import { MenuLine } from '@/components/ui/SubMenu';
-import { copyPhoto, copyText, saveFile } from '@/lib/copy';
+import { copyPhoto, copyText, openFile, saveFile } from '@/lib/copy';
+import { canOpen } from '@/lib/openable';
 import { stickerShown } from '@/components/chat/Clip';
 import { canDeleteForEveryone, canEdit, canWriteIn, useLannerStore } from '@/store/useLannerStore';
 import type { MessageRecord } from '@/transport';
@@ -110,6 +112,11 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
       <MenuItem icon={Forward} onSelect={act(() => s.setForwarding([message]))}>
         Forward
       </MenuItem>
+      {file && !sticker && s.opensFiles && canOpen(media?.fileName, media?.mimeType) && (
+        <MenuItem icon={ExternalLink} onSelect={act(() => openFile(file, media?.fileName ?? ''))}>
+          {media?.kind === 'document' ? 'Open' : 'Open in another program'}
+        </MenuItem>
+      )}
       {file && !sticker && (
         <MenuItem icon={Download} onSelect={act(() => saveFile(file, media?.fileName ?? 'photo'))}>
           Save

@@ -340,7 +340,14 @@
 }
 
 .bubble {
-  transition: background-color 200ms var(--ease);
+  transition:
+    background-color 200ms var(--ease),
+    opacity calc(260ms * var(--slow, 1)) var(--ease);
+}
+
+/* On its way: pale until WhatsApp has it. The clock beside the time says the same. */
+.bubble-sending {
+  opacity: 0.7;
 }
 
 /* A pale photo would run into the pale chat. */

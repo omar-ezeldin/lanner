@@ -312,6 +312,12 @@ export class MockEngine implements Transport {
   private refreshChatMeta(chat: ChatDetails, messages: MessageRecord[]): void {
     const latest = messages.filter((m) => !(m.deleted && m.deletedScope === 'me')).at(-1);
     chat.lastMessage = latest ? clone(latest) : undefined;
+    const [newest] = messages
+      .filter((m) => !m.deleted)
+      .flatMap((message) => message.reactions.filter((r) => message.fromMe || r.fromMe).map((r) => ({ ...r, message })))
+      .filter((r) => latest && r.updatedAt > latest.createdAt)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    chat.lastReaction = newest && { emoji: newest.emoji, senderName: newest.senderName ?? '', fromMe: newest.fromMe, message: clone(newest.message) };
     if (latest) {
       chat.lastActivityAt = latest.createdAt;
     }
@@ -1032,6 +1038,21 @@ export class MockEngine implements Transport {
     this.emit({ type: 'message.updated', accountId, chatId, message: clone(message) });
   }
 
+  async resendMessage(input: { accountId: AccountId; chatId: ChatId; messageId: string }): Promise<MessageRecord> {
+    const { messages } = this.getChatStore(input.accountId, input.chatId);
+    const message = messages.find((m) => m.id === input.messageId);
+    if (!message || message.status !== 'failed') {
+      throw new LannerTransportError({ code: 'VALIDATION', message: 'This message isn’t waiting to be sent', retryable: false });
+    }
+    const become = (status: MessageStatus) => {
+      message.status = status;
+      this.emit({ type: 'message.status', accountId: input.accountId, chatId: input.chatId, messageId: message.id, status });
+    };
+    become('sending');
+    this.scheduleTimer(() => become('sent'), this.fastTimers ? 15 : 700);
+    return clone(message);
+  }
+
   async markPlayed(input: { accountId: AccountId; chatId: ChatId; messageId: string }): Promise<void> {
     const { messages } = this.getChatStore(input.accountId, input.chatId);
     if (messages.find((m) => m.id === input.messageId)?.fromMe) return;
@@ -1162,7 +1183,7 @@ export class MockEngine implements Transport {
     }
 
     const createdAt = new Date().toISOString();
-    const messageId = this.nextId('msg');
+    const messageId = input.clientTempId ?? this.nextId('msg');
     const dirSource = trimmedBody || input.poll?.question || input.media?.caption || '';
 
     const message: MessageRecord = {

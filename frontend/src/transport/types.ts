@@ -118,6 +118,8 @@ export interface ChatSummary {
   isMuted: boolean;
   mutedUntil?: string | null;
   lastMessage?: MessageRecord;
+  /** Newer than the last message, and to something you wrote or your own. */
+  lastReaction?: { emoji: string; senderName: string; fromMe: boolean; message: MessageRecord };
   lastActivityAt: string;
   draftText?: string;
   presence?: 'online' | 'typing' | 'recording' | 'offline';
@@ -355,6 +357,7 @@ export interface Mention {
 export interface SendMessageInput {
   accountId: AccountId;
   chatId: ChatId;
+  /** The id it gets, if it looks like one of WhatsApp's (3EB0 and 18 hex digits): so it can be shown before the answer. */
   clientTempId?: string;
   kind?: 'text' | 'image' | 'video' | 'sticker' | 'document' | 'voice' | 'poll';
   body: string;
@@ -766,6 +769,15 @@ export interface Transport {
   }): Promise<MessageInfo>;
   /** Resolves once the file behind an address of a message can be saved; fails with a sentence when it can't. */
   prepareFile(input: { url: string }): Promise<void>;
+  /**
+   * The installed app opens a message's file in the program Windows has for it, and saves
+   * with a window that asks where. Missing in a browser, which downloads by itself.
+   * `keepFile` gives null when the person changed their mind.
+   */
+  openFile?(input: { url: string; name: string }): Promise<void>;
+  keepFile?(input: { url: string; name: string } | { text: string; name: string }): Promise<{ id: string; name: string } | null>;
+  /** Shows a file that was just saved in its folder. */
+  showKept?(input: { id: string }): Promise<void>;
   /** One call at a time, in all accounts together. All of these emit `call.changed`. */
   startCall(input: { accountId: AccountId; chatId: ChatId; video: boolean }): Promise<Call>;
   answerCall(input: { callId: string }): Promise<void>;
@@ -812,7 +824,10 @@ export interface Transport {
     afterCursor?: string;
     limit?: number;
   }): Promise<{ items: MessageRecord[]; prevCursor?: string; nextCursor?: string }>;
+  /** Resolves when it is on its way, not when it arrived: `message.status` and `message.updated` tell that. */
   sendMessage(input: SendMessageInput): Promise<MessageRecord>;
+  /** Tries one again whose status is `failed`. */
+  resendMessage(input: { accountId: AccountId; chatId: ChatId; messageId: MessageId }): Promise<MessageRecord>;
   editMessage(input: {
     accountId: AccountId;
     chatId: ChatId;

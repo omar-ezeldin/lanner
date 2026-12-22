@@ -927,6 +927,10 @@ export class WsTransport implements Transport {
     });
   }
 
+  resendMessage(input: { accountId: AccountId; chatId: ChatId; messageId: MessageId }): Promise<MessageRecord> {
+    return this.request<MessageRecord>('POST', '/api/messages/resend', { body: input });
+  }
+
   /** Files are in this window; the engine gets them first, then the message that names them. */
   private async handOver(input: SendMessageInput): Promise<SendMessageInput> {
     if (input.voiceNote) {

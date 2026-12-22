@@ -34,7 +34,7 @@ export function Suggestions({
       ref={ref}
       id={LIST_ID}
       role="listbox"
-      aria-label={mentions ? 'People in this group' : 'Emoji'}
+      aria-label={mentions ? 'People in this chat' : 'Emoji'}
       className="max-h-[300px] scroll-py-1.5 overflow-y-auto overscroll-contain p-1.5"
     >
       {items.map((item, i) => (
@@ -73,6 +73,7 @@ export function Suggestions({
             <>
               <Avatar name={item.name} seed={item.id} url={people.find((p) => p.id === item.id)?.avatarUrl} size={32} />
               <bdi className="truncate">{item.name}</bdi>
+              {item.id === 'me' && <span className="text-ink2">You</span>}
             </>
           )}
         </li>

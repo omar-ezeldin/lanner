@@ -101,5 +101,10 @@ func (e *Engine) Picture(ctx context.Context, accountID, chatID string) string {
 	return e.mgr.Picture(ctx, accountID, chatID)
 }
 
+// File is a message's file on this computer, asked from the phone if it isn't here yet.
+func (e *Engine) File(ctx context.Context, accountID, messageID string) (path, mime, name string, err error) {
+	return e.mgr.File(ctx, accountID, messageID)
+}
+
 // Away says at once that nobody is in front of the window, so that the phone rings again.
 func (e *Engine) Away() { e.mgr.SetLooking(false) }

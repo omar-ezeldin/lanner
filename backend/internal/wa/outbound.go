@@ -121,6 +121,11 @@ func (a *WhatsmeowAdapter) context(ctx context.Context, chat types.JID, input do
 		}
 	}
 	for _, m := range input.Mentions {
+		// Between two people the name stays a name: whether a phone would show one there
+		// instead of a bare number isn't known
+		if chat.Server != types.GroupServer {
+			break
+		}
 		used = true
 		if m.ID == "all" {
 			ci.NonJIDMentions = proto.Uint32(1)
@@ -430,6 +435,18 @@ func (a *WhatsmeowAdapter) PinMessage(ctx context.Context, chatID, senderID stri
 	return err
 }
 
+// reach is where WhatsApp takes signals for a chat. Messages go to somebody's hidden id, not to
+// their number (whatsmeow does that by itself), and "typing" sent to the number is lost without a word.
+func (a *WhatsmeowAdapter) reach(ctx context.Context, chat types.JID) types.JID {
+	if chat.Server != types.DefaultUserServer {
+		return chat
+	}
+	if lid, err := a.cli.Store.LIDs.GetLIDForPN(ctx, chat); err == nil && !lid.IsEmpty() {
+		return lid.ToNonAD()
+	}
+	return chat
+}
+
 func (a *WhatsmeowAdapter) SendPresence(ctx context.Context, chatID string, state domain.OutboundPresenceState) error {
 	if a.options.Hidden() {
 		return nil
@@ -448,7 +465,7 @@ func (a *WhatsmeowAdapter) SendPresence(ctx context.Context, chatID string, stat
 	if state == domain.OutboundPresenceRecording {
 		how = types.ChatPresenceMediaAudio
 	}
-	return a.cli.SendChatPresence(ctx, chat, kind, how)
+	return a.cli.SendChatPresence(ctx, a.reach(ctx, chat), kind, how)
 }
 
 // MarkRead tells the senders. In quiet mode nobody is told.
@@ -468,13 +485,17 @@ func (a *WhatsmeowAdapter) MarkRead(ctx context.Context, chatID string, unread [
 		bySender[u.SenderJID] = append(bySender[u.SenderJID], u.ID)
 	}
 	for who, ids := range bySender {
-		sender := types.EmptyJID
-		if chat.Server == types.GroupServer {
-			if sender, err = parseNonADJID(who); err != nil {
-				continue
+		to, sender := chat, types.EmptyJID
+		if from, err := parseNonADJID(who); err == nil {
+			if chat.Server == types.GroupServer {
+				sender = from
+			} else {
+				to = from // back to the address it came from
 			}
+		} else if chat.Server == types.GroupServer {
+			continue
 		}
-		if err := a.cli.MarkRead(ctx, ids, time.Now(), chat, sender); err != nil {
+		if err := a.cli.MarkRead(ctx, ids, time.Now(), to, sender); err != nil {
 			return err
 		}
 	}
@@ -494,6 +515,9 @@ func (a *WhatsmeowAdapter) MarkPlayed(ctx context.Context, chatID, senderID, id 
 		return err
 	}
 	if chat.Server != types.GroupServer {
+		if !sender.IsEmpty() {
+			chat = sender // back to the address it came from
+		}
 		sender = types.EmptyJID
 	}
 	// Whoever turned read receipts off on the phone only tells their own devices

@@ -34,3 +34,8 @@ export function copyPhoto(url: string): void {
 export function saveFile(url: string, name: string): void {
   void useLannerStore.getState().saveFile(url, name);
 }
+
+/** In the program the computer has for it, where Lanner can do that; saved otherwise. */
+export function openFile(url: string, name: string): void {
+  void useLannerStore.getState().openFile(url, name);
+}

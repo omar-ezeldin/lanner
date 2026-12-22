@@ -74,6 +74,8 @@ func main() {
 		Install: install, Quit: func() { back.quit() },
 	})
 
+	handed := &files{settings: back.settings, dir: filepath.Join(data, "open")}
+	go handed.tidy()
 	screens, err := fs.Sub(web, "web")
 	if err != nil {
 		log.Fatal(err)
@@ -123,6 +125,10 @@ func main() {
 							http.Error(w, chatsErr.Error(), http.StatusInternalServerError)
 							return
 						}
+						if r.Method == http.MethodPost && r.URL.Path == "/api/desktop/file" {
+							handed.serve(chats, w, r)
+							return
+						}
 						if r.URL.Path == "/api/desktop/engine" {
 							address, token := chats.Stream()
 							w.Header().Set("Content-Type", "application/json")
@@ -169,6 +175,7 @@ func main() {
 		},
 	})
 	back.app, back.window, back.up = app, window, up
+	handed.app, handed.window = app, window
 	back.chats = func() *engine.Engine { return running.Load() }
 	back.start()
 	go up.Run(ctx)

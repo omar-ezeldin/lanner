@@ -8,7 +8,6 @@ import { Progress } from '@/components/ui/Progress';
 import { Swap } from '@/components/ui/Swap';
 import { Switch } from '@/components/ui/Switch';
 import { cn } from '@/lib/cn';
-import { downloadText } from '@/lib/download';
 import { formatBytes, formatCount, formatSidebarTime } from '@/lib/format';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { BackupPhase } from '@/transport';
@@ -38,6 +37,7 @@ function Body() {
   const progress = useLannerStore((s) => s.backupProgress);
   const createBackup = useLannerStore((s) => s.createBackup);
   const exportChat = useLannerStore((s) => s.exportChat);
+  const saveText = useLannerStore((s) => s.saveText);
   const showNotice = useLannerStore((s) => s.showNotice);
   const chat = useLannerStore((s) => s.chats.find((c) => c.id === s.activeChatId));
 
@@ -82,8 +82,9 @@ function Body() {
     try {
       const result = await exportChat(chat.id, format, withPhotos);
       if (result) {
-        downloadText(result.exportContent, result.fileName, format === 'json' ? 'application/json' : 'text/html');
-        showNotice(`Saved ${formatCount(result.messageCount)} messages`);
+        const kept = await saveText(result.exportContent, result.fileName, format === 'json' ? 'application/json' : 'text/html');
+        // The app says it itself, with a way to the folder
+        if (kept && !useLannerStore.getState().opensFiles) showNotice(`Saved ${formatCount(result.messageCount)} messages`);
       }
     } catch (error) {
       setFailed(error instanceof Error ? error.message : 'Saving didn’t work. Please try again.');

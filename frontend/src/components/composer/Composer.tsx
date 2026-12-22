@@ -30,7 +30,7 @@ import { formatBytes, formatDuration } from '@/lib/format';
 import { drawOnto, marksOf, type Drawing } from '@/lib/marks';
 import { fileFacts, filePreview, type FilePreview } from '@/lib/filePreview';
 import { noteEmoji, recentEmoji } from '@/lib/recentEmoji';
-import { findEmoji, findPeople, mentionsIn, typedAt, type EmojiList } from '@/lib/suggest';
+import { findEmoji, findPeople, mentionsIn, typedAt, type EmojiList, pairOf } from '@/lib/suggest';
 import { LIST_ID, Suggestions, optionId, type Suggestion } from '@/components/composer/Suggestions';
 import { useListenBack } from '@/lib/useListenBack';
 import { startRecording, whyNoMicrophone, type Recorder } from '@/lib/recorder';
@@ -39,11 +39,13 @@ import { useHoldSpace } from '@/lib/useHoldSpace';
 import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
-import { canEdit, canWriteIn, useLannerStore } from '@/store/useLannerStore';
+import { canEdit, canWriteIn, isLooking, useLannerStore } from '@/store/useLannerStore';
 import type { ChatParticipant, ClipChoice, Mention } from '@/transport';
 
 const PRESENCE_THROTTLE_MS = 3000;
 const PRESENCE_IDLE_MS = 3500;
+/** It fades on the other side by itself, so a long recording says it again. */
+const RECORDING_AGAIN_MS = 8000;
 const MAX_INPUT_HEIGHT = 150;
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 
@@ -203,6 +205,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const containerRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const lastClipAt = useRef(0);
   const closePlus = useCallback(() => setPlusAt(null), []);
   const closeEmoji = useCallback(() => setEmojiAt(null), []);
 
@@ -349,6 +352,11 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     clearIdleTimer();
     lastPresenceStateRef.current = 'recording';
     void sendPresence(chatId, 'recording');
+    // Not from behind other windows: it would show them as online
+    const again = window.setInterval(() => {
+      if (isLooking()) void sendPresence(chatId, 'recording');
+    }, RECORDING_AGAIN_MS);
+    return () => window.clearInterval(again);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRecording, take === 'paused', chatId]);
 
@@ -509,20 +517,27 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     void addFiles(dropped.files);
   }, [addFiles, chatId, dropped, onDroppedTaken]);
 
-  const mentioned = (text: string) => (isGroup ? mentionsIn(text, people, picked.current) : undefined);
+  const mentioned = (text: string) => (people.length ? mentionsIn(text, people, picked.current, !isGroup) : undefined);
 
   const submit = async () => {
-    const text = draft.trim();
+    // Asked again: a second press can come before this was drawn anew
+    const inBox = () => useLannerStore.getState().composer.draftByChat[chatId] ?? '';
+    const text = inBox().trim();
+    if (!text && attached.length === 0) return;
     if (!canSend || (isEditing && !text) || sendingFiles.current) return;
     emitPaused(chatId);
     focusMessageBox();
     let files = attached;
     try {
       if (files.length === 0) {
-        await sendMessage(text, { mentions: mentioned(text) });
+        const sent = sendMessage(text, { mentions: mentioned(text) });
+        // A change to an old message stays in the box until it is made: once is enough
+        sendingFiles.current = inBox().trim() === text;
+        await sent;
         return;
       }
       setAttached([]);
+      setDraft(chatId, '');
       setEditing(null);
       // An offer to bring a drawing back is too late now
       useLannerStore.getState().hideNotice();
@@ -543,6 +558,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         await sendMessage(caption, {
           kind,
           chatId,
+          keepDraft: true, // what is typed meanwhile
           mentions: mentioned(caption),
           media: {
             kind,
@@ -560,7 +576,9 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         });
       }
     } catch {
-      setDraft(chatId, text);
+      // Beside what was typed since, never over it
+      const since = inBox();
+      if (since.trim() !== text) setDraft(chatId, since.trim() ? `${text}\n${since}` : text);
       setAttached(files);
       showNotice('Couldn’t send it. Your message is still in the box.');
     } finally {
@@ -591,6 +609,9 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
 
   /** Goes out at once. What is typed stays in the box. */
   const sendClip = async (kind: ClipKind, clip: ClipChoice) => {
+    // The second half of a double click, while the picker goes away
+    if (Date.now() - lastClipAt.current < 500) return;
+    lastClipAt.current = Date.now();
     closeEmoji();
     focusMessageBox();
     if (isEditing) clearComposerTarget();
@@ -654,8 +675,11 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   /** Shut with Esc: it stays shut for that `@` or `:`. */
   const [shut, setShut] = useState<number | null>(null);
   const picked = useRef<Mention[]>([]);
-  const people = useLannerStore((s) => s.chatDetailsById[chatId]?.participants) ?? NOBODY;
-  const isGroup = useLannerStore((s) => s.chats.find((c) => c.id === chatId)?.isGroup ?? false);
+  const members = useLannerStore((s) => s.chatDetailsById[chatId]?.participants) ?? NOBODY;
+  const chat = useLannerStore((s) => s.chats.find((c) => c.id === chatId));
+  const isGroup = chat?.isGroup ?? false;
+  const me = useLannerStore((s) => s.accounts.find((a) => a.id === s.activeAccountId)?.displayName ?? '');
+  const people = useMemo(() => (isGroup || !chat ? members : pairOf(chat, me)), [chat, isGroup, me, members]);
   const typed = isRecording || cursor > draft.length ? null : typedAt(draft, cursor);
   const wantsEmoji = typed?.kind === 'emoji';
   useEffect(() => {
@@ -673,9 +697,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     if (kind === 'emoji') {
       return findEmoji(emojiList ?? [], query, recentEmoji()).map((hit) => ({ kind: 'emoji', ...hit }));
     }
-    if (!isGroup) return [];
     const wrote = (useLannerStore.getState().messagesByChat[chatId] ?? []).map((m) => m.senderId).reverse();
-    return findPeople(people, query, [...new Set(wrote)]).map((m) => ({ kind: 'mention', ...m }));
+    return findPeople(people, query, [...new Set(wrote)], !isGroup).map((m) => ({ kind: 'mention', ...m }));
   }, [chatId, emojiList, isGroup, people, typedKey]);
   const [suggestedFor, setSuggestedFor] = useState(typedKey);
   if (suggestedFor !== typedKey) {
@@ -897,7 +920,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                   e.preventDefault();
                 } else if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
-                  void submit();
+                  if (!e.repeat) void submit();
                 }
               }}
               className="min-h-10 flex-1 resize-none bg-transparent px-1.5 py-[9px] text-[15px] leading-[22px] text-ink outline-none placeholder:text-ink3"

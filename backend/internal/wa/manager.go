@@ -52,7 +52,7 @@ type ClientCallbacks struct {
 	OnMessage        func(msg domain.MessageRecord)
 	OnMessageEdited  func(chatID, msgID, newText, editedAt string)
 	OnMessageDeleted func(chatID, msgID, scope string)
-	OnReaction       func(chatID, msgID, senderID, senderName string, fromMe bool, emoji string)
+	OnReaction       func(chatID, msgID string, r domain.Reaction)
 	OnPollVote       func(chatID, pollMsgID, voterID string, selectedOptionHashes [][]byte)
 	OnReceipt        func(chatID string, msgIDs []string, status domain.MessageStatus)
 	OnPresence       func(chatID, participantID, participantName string, state domain.PresenceState, lastSeenAt string)
@@ -557,21 +557,16 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				})
 			}
 		},
-		OnReaction: func(chatID, msgID, senderID, senderName string, fromMe bool, emoji string) {
+		OnReaction: func(chatID, msgID string, r domain.Reaction) {
 			acc, err := m.getAccount(accountID)
 			if err != nil {
 				return
 			}
-			updated, err := acc.store.SetReaction(msgID, domain.Reaction{SenderID: senderID, SenderName: senderName, FromMe: fromMe, Emoji: emoji})
+			updated, err := acc.store.SetReaction(msgID, r)
 			if err != nil {
 				return
 			}
-			m.Emit(domain.TransportEvent{
-				Type:      "message.updated",
-				AccountID: accountID,
-				ChatID:    chatID,
-				Message:   &updated,
-			})
+			m.reacted(acc, accountID, &updated)
 		},
 		OnPollVote: func(chatID, pollMsgID, voterID string, selectedOptionHashes [][]byte) {
 			acc, err := m.getAccount(accountID)
@@ -969,6 +964,12 @@ func (m *Manager) SendPresence(ctx context.Context, accountID, chatID string, st
 		return domain.NewTransportError(domain.ErrCodeNotFound, fmt.Sprintf("chat %q not found", chatID), false)
 	}
 	if cli := acc.getClient(); cli != nil {
+		// Who types is here, whatever the window last said. Typing is only shown of somebody online.
+		if state != domain.OutboundPresencePaused && !m.looking.Swap(true) {
+			if p := acc.phone(); p != nil {
+				p.ShowOnline(ctx)
+			}
+		}
 		if err := cli.SendPresence(ctx, chatID, state); err != nil && err != errOffline && err != errSelfOnly {
 			return err // that nobody saw the typing is no news for the window
 		}
@@ -1251,13 +1252,16 @@ func (m *Manager) ToggleReaction(ctx context.Context, accountID, chatID, message
 	if err != nil {
 		return domain.MessageRecord{}, mapStoreErr(err)
 	}
-	m.Emit(domain.TransportEvent{
-		Type:      "message.updated",
-		AccountID: accountID,
-		ChatID:    chatID,
-		Message:   &updated,
-	})
+	m.reacted(acc, accountID, &updated)
 	return updated, nil
+}
+
+// reacted tells the chat and the chat list.
+func (m *Manager) reacted(acc *managedAccount, accountID string, msg *domain.MessageRecord) {
+	m.Emit(domain.TransportEvent{Type: "message.updated", AccountID: accountID, ChatID: msg.ChatID, Message: msg})
+	if details, err := acc.store.GetChat(msg.ChatID); err == nil {
+		m.Emit(domain.TransportEvent{Type: "chat.updated", AccountID: accountID, Chat: &details.ChatSummary})
+	}
 }
 
 // StarMessage sets or clears the starred flag on a message.

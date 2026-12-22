@@ -26,6 +26,7 @@ function NoticeBody({ notice }: { notice: Notice }) {
   const { ref } = usePopPresence<HTMLDivElement>('translateY(28px) scale(0.96)');
   const hideNotice = useLannerStore((s) => s.hideNotice);
   const held = useRef(false);
+  const button = notice.undo ? { label: 'Undo', run: notice.undo } : notice.next;
 
   useEffect(() => {
     let timer = 0;
@@ -47,18 +48,19 @@ function NoticeBody({ notice }: { notice: Notice }) {
       onPointerLeave={() => (held.current = false)}
       className="pointer-events-auto absolute bottom-0 flex h-11 items-center gap-2 rounded-xl bg-ink ps-4 pe-1.5 text-[14px] whitespace-nowrap text-bg shadow-(--c-shadow)"
     >
-      <span className={notice.undo ? '' : 'pe-2.5'}>{notice.text}</span>
-      {notice.undo && (
+      <span className={button ? '' : 'pe-2.5'}><bdi>{notice.text}</bdi></span>
+      {button && (
         <button
           type="button"
           onClick={() => {
-            notice.undo?.();
+            // First, or it would hide what the button says next
             hideNotice();
+            button.run();
             focusMessageBox();
           }}
           className="press h-8 rounded-lg px-3 font-semibold underline underline-offset-4 outline-none hover:bg-bg/10 focus-visible:bg-bg/15"
         >
-          Undo
+          {button.label}
         </button>
       )}
     </div>

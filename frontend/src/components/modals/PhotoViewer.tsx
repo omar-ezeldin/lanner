@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, Forward, ImageIcon, MessageCircle, Pencil, SmilePlus, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, ExternalLink, Forward, ImageIcon, MessageCircle, Pencil, SmilePlus, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { AnimatePresence, usePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Reactions } from '@/components/chat/Bubble';
@@ -7,11 +7,12 @@ import { VideoPlayer } from '@/components/modals/VideoPlayer';
 import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
 import { getBidiProps } from '@/lib/bidi';
-import { copyPhoto, saveFile } from '@/lib/copy';
+import { copyPhoto, openFile, saveFile } from '@/lib/copy';
 import { formatSidebarTime } from '@/lib/format';
+import { canOpen } from '@/lib/openable';
 import { playGlide, prefersReducedMotion } from '@/motion/springs';
 import { photoToEdit, useLannerStore } from '@/store/useLannerStore';
-import type { MediaItem } from '@/transport';
+import type { MediaItem, MessageRecord } from '@/transport';
 
 const NOTHING: MediaItem[] = [];
 
@@ -24,18 +25,30 @@ function placeOf(mediaId: string): DOMRect | null {
   return null;
 }
 
+/** What stands in the chat can be opened, also before the list of its files is there. */
+function withShown(media: MediaItem[], messages: MessageRecord[] = []): MediaItem[] {
+  const listed = new Set(media.map((m) => m.mediaId));
+  const missing = messages.flatMap((m): MediaItem[] =>
+    m.media && !m.deleted && (m.media.kind === 'image' || m.media.kind === 'video') && !listed.has(m.media.mediaId)
+      ? [{ ...m.media, kind: m.media.kind, category: 'media', messageId: m.id, chatId: m.chatId, url: m.media.fullUrl, senderName: m.senderName, createdAt: m.createdAt }]
+      : [],
+  );
+  return missing.length ? [...media, ...missing] : media;
+}
+
 export function PhotoViewer({ onJumpToMessage }: { onJumpToMessage: (messageId: string) => void }) {
   const id = useLannerStore((s) => s.lightboxMediaId);
   const media = useLannerStore((s) =>
     s.activeChatId ? (s.mediaByChat[s.activeChatId] ?? NOTHING) : NOTHING,
   );
+  const messages = useLannerStore((s) => (id && s.activeChatId ? s.messagesByChat[s.activeChatId] : undefined));
   // In the order of the chat: older to the left, newer to the right
   const photos = useMemo(
     () =>
-      media
+      withShown(media, messages)
         .filter((m) => m.kind === 'image' || m.kind === 'video')
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-    [media],
+    [media, messages],
   );
   const open = photos.some((p) => p.mediaId === id);
   return <AnimatePresence>{open && id && <Viewer key="viewer" id={id} photos={photos} onJumpToMessage={onJumpToMessage} />}</AnimatePresence>;
@@ -267,6 +280,11 @@ function Viewer({
         {message && (
           <MenuItem icon={Forward} onSelect={() => { closeMenu(); setForwarding([message]); }}>
             Forward
+          </MenuItem>
+        )}
+        {useLannerStore.getState().opensFiles && canOpen(photo.fileName, isVideo ? 'video/mp4' : 'image/jpeg') && (
+          <MenuItem icon={ExternalLink} onSelect={() => { closeMenu(); openFile(url, photo.fileName ?? ''); }}>
+            Open in another program
           </MenuItem>
         )}
         <MenuItem icon={Download} onSelect={() => { closeMenu(); saveFile(url, photo.fileName ?? (isVideo ? 'video' : 'photo')); }}>
