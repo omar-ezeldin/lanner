@@ -1,6 +1,6 @@
 import { ArrowUp, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '@/components/ui/Avatar';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
@@ -71,19 +71,40 @@ export function Notices() {
   if (last) [place.current, pill.current] = [last.place, last.style === 'pill'];
   const top = place.current.startsWith('top');
 
-  // The window is as large as what is in it, or it would swallow clicks meant for what lies behind
-  useLayoutEffect(() => {
+  // The window is as large as what is in it, or it would swallow clicks meant for what lies behind.
+  // Under the mouse, or while somebody answers, it may only grow: a longer message has to fit, but nothing may slide away
+  const told = useRef({ width: 0, height: 0 });
+  // Not `:hover`: a window that hides under the mouse never hears that the mouse left
+  const pointed = useRef(false);
+  const fit = useCallback((all = false) => {
     const el = box.current;
-    if (!el || cards.length === 0) return;
-    const say = () =>
-      quietly(askNotice({ do: 'size', width: el.offsetWidth, height: el.offsetHeight + (pill.current ? 0 : ANSWER_ROOM) }));
-    say();
-    const watch = new ResizeObserver(() => {
-      if (!el.matches(':hover') && !el.contains(document.activeElement)) say();
-    });
-    watch.observe(el);
+    if (!el || el.childElementCount === 0) return;
+    const now = told.current;
+    const busy = !all && (pointed.current || el.contains(document.activeElement));
+    const next = busy
+      ? { width: Math.max(now.width, el.offsetWidth), height: Math.max(now.height, el.offsetHeight) }
+      : { width: el.offsetWidth, height: el.offsetHeight + (pill.current ? 0 : ANSWER_ROOM) };
+    if (!all && next.width === now.width && next.height === now.height) return;
+    told.current = next;
+    quietly(askNotice({ do: 'size', ...next }));
+  }, []);
+  useLayoutEffect(() => {
+    if (!box.current || cards.length === 0) return;
+    fit(true);
+    const watch = new ResizeObserver(() => fit());
+    watch.observe(box.current);
     return () => watch.disconnect();
-  }, [cards.length]);
+  }, [cards.length, fit]);
+  // Let go of, it may shrink again
+  useEffect(() => {
+    pointed.current = held;
+    if (!held && !typing) fit();
+  }, [held, typing, fit]);
+  // The last one is gone and the window with it, also when it was pressed: the next one starts afresh
+  const empty = cards.length === 0;
+  useEffect(() => {
+    if (empty) setHeld(false);
+  }, [empty]);
 
   return (
     <div className={cn('fixed inset-0 flex overflow-hidden', top ? 'items-start' : 'items-end', place.current === 'top' ? 'justify-center' : 'justify-end')}>
