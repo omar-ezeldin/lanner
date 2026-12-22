@@ -26,7 +26,12 @@
     const back = (u, v) => [(u + v) * c - 12.2, (v - u) * c - 11.5];
     return Array.from({ length: n }, (_, i) => { const u0 = mix(lo, hi, Math.max(0.0005, i / n)), u1 = mix(lo, hi, Math.min(0.9995, (i + 1) / n)), a = at(u0), b = at(u1); return { tone, p: [back(u0, a[0]), back(u1, b[0]), back(u1, b[1]), back(u0, a[1])] }; });
   };
-  const MARK = [...cut('M4.25 18.75L18.6 4.4C19.2 3.8 20.2 4.22 20.15 5.07L19.45 12.15C19.38 12.88 18.92 13.52 18.25 13.82L7.2 18.75H4.25Z', 34, '#04200f'), ...cut('M5.4 13.6L12.7 6.3C13.15 5.85 13.92 6.17 13.88 6.81L13.5 10.65C13.45 11.15 13.14 11.58 12.68 11.79L5.4 15.05V13.6Z', 20, '#fbf8ea')];
+  // The logo's shape, with its last sharp bends softened. Only the tail keeps its point.
+  const BLADES = [
+    ['M4.25 18.75L18.6 4.4C19.2 3.8 20.2 4.22 20.15 5.07L19.45 12.15C19.38 12.88 18.92 13.52 18.25 13.82L8.5 18.17C7.6 18.57 6.9 18.75 5.9 18.75Z', '#04200f'],
+    ['M5.95 13.05L12.7 6.3C13.15 5.85 13.92 6.17 13.88 6.81L13.5 10.65C13.45 11.15 13.14 11.58 12.68 11.79L6.05 14.76C5.7 14.92 5.4 14.72 5.4 14.35C5.4 13.8 5.55 13.45 5.95 13.05Z', '#fbf8ea'],
+  ];
+  const MARK = [...cut(BLADES[0][0], 34, BLADES[0][1]), ...cut(BLADES[1][0], 20, BLADES[1][1])], WHOLE = BLADES.map(([d, tone]) => [new Path2D(d), tone]);
 
   function measure() {
     const r = Math.min(2, devicePixelRatio || 1); w = canvas.clientWidth; h = canvas.clientHeight;
@@ -67,8 +72,19 @@
     const calm = 1 - v.mark, size = v.size * w, k = (w < 760 ? w * 0.62 : Math.min(w * 0.4, h * 0.62)) / 17;
     const strips = v.mark > 0 ? MARK.map((s) => ({ tone: s.tone, p: s.p.map((q) => [w * v.x + q[0] * k, h * v.y + q[1] * k]) })) : null;
     const small = Math.min(size, h * 0.36);
-    drawFalcon(g, { x: w * v.x, y: h * v.y + idle * small * 0.05 * calm, size: small, tones: TONES, ground: '#' + sky.map((c) => Math.round(c).toString(16).padStart(2, '0')).join(''), tint: Math.max(0, dark), mark: v.mark, strips,
+    // The slices are straight and cut the curves short: once they have landed, the whole shape takes over
+    const whole = Math.min(1, Math.max(0, (v.mark - 0.94) / 0.05));
+    if (whole < 1) drawFalcon(g, { x: w * v.x, y: h * v.y + idle * small * 0.05 * calm, size: small, tones: TONES, ground: '#' + sky.map((c) => Math.round(c).toString(16).padStart(2, '0')).join(''), tint: Math.max(0, dark), mark: v.mark, strips,
       pose: { fold: v.fold, flap: v.flap + beat * 0.07 * calm, bank: v.bank + idle * 0.035 * calm, pitch: v.pitch, yaw: v.yaw } });
+    if (whole > 0) {
+      g.save(); g.globalAlpha = whole; g.translate(w * v.x, h * v.y); g.scale(k, k); g.translate(-12.2, -11.5);
+      const [[dark, ink], [light, cream]] = WHOLE;
+      g.fillStyle = cream; g.fill(light);
+      // Only around the light one, or it would show through while this fades in
+      const around = new Path2D(light); around.rect(-20, -20, 70, 70); g.clip(around, 'evenodd');
+      g.fillStyle = ink; g.fill(dark);
+      g.restore();
+    }
   }
   let last = 0, going = 0;
   function frame(time) {
