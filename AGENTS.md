@@ -18,6 +18,7 @@ lanner/
 │       └── lib/                # Utilities (bidi detection, formatting, keyboard helpers)
 ├── backend/                    # Phase 2: Go 1.26+ engine (whatsmeow, SQLite WAL+FTS5, HTTP+WS)
 ├── desktop/                    # Phase 3: Wails v3 shell (tray, Tray Sleep, notifications, updater)
+├── site/                       # Website: plain HTML/CSS/JS, no build step; falcon.js draws the bird, site.js moves it with the scroll
 ├── docs/                       # Canonical design, contract, database, motion, release docs + ADRs
 └── .github/                    # Templates and CI/Release workflows
 ```

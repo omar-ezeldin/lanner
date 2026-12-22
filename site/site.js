@@ -1,0 +1,91 @@
+{
+  const canvas = document.getElementById('sky'), g = canvas.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)');
+  const TONES = { cap: '#0b2a1b', cheek: '#fbf8ea', pale: '#fbf8ea', back: '#0f4d31', back2: '#14613d', beak: '#ffc247', eye: '#ffc247', cover: '#0c3b26', cover2: '#10492f', wing: '#fbf8ea', wing2: '#e6ecd9', long: '#0a2f1f', long2: '#0e3d28' };
+  // Where the falcon is while a section's middle is in the middle of the screen. x and y are parts of the screen,
+  // size is a part of its width; `tall` is for phones.
+  const SCENES = {
+    open: { x: 0.56, y: 0.36, size: 0.225, fold: 0, flap: 0.3, bank: 0.2, pitch: 0.36, yaw: 0.52, tint: 0, sky: '#2fd67c', land: '#1fae62', far: '#28c36f', speed: 0, mark: 0, tall: { x: 0.5, y: 0.31, size: 0.3 } },
+    fast: { x: 0.7, y: 0.57, size: 0.2, fold: 0.3, flap: -0.12, bank: -0.12, pitch: 0.3, yaw: 1.02, tint: 0, sky: '#a5efbf', land: '#2fc874', far: '#6fe09b', speed: 1, mark: 0, rise: 0.34, tall: { x: 0.52, y: 0.5, size: 0.27, rise: 0.52 } },
+    quiet: { x: 0.74, y: 0.42, size: 0.25, fold: 0.05, flap: 0.42, bank: -0.3, pitch: 0.5, yaw: -0.5, tint: 0.86, sky: '#07110c', land: '#0a1811', far: '#0c1d15', speed: 1.6, mark: 0, tall: { x: 0.56, y: 0.25, size: 0.3 } },
+    app: { x: 0.8, y: 0.17, size: 0.1, fold: 0.1, flap: 0.5, bank: 0.35, pitch: 0.7, yaw: 0.7, tint: 0, sky: '#e4f0e0', land: '#c4e3c6', far: '#d5ebd3', speed: 2.1, mark: 0, ride: 1, tall: { x: 0.62, y: 0.17, size: 0.18 } },
+    missing: { x: 0.85, y: 0.25, size: 0.13, fold: 0.1, flap: 0.45, bank: -0.25, pitch: 0.45, yaw: -0.6, tint: 0, sky: '#8fe8b0', land: '#2fc874', far: '#62da93', speed: 2.5, mark: 0, ride: 1, tall: { x: 0.62, y: 0.15, size: 0.18 } },
+    end: { x: 0.5, y: 0.4, size: 0.23, fold: 0, flap: 0.2, bank: 0, pitch: 0.9, yaw: 0, tint: 0, sky: '#2fd67c', land: '#1fae62', far: '#28c36f', speed: 3, mark: 1, tall: { x: 0.5, y: 0.34, size: 0.3 } },
+  };
+  const sections = [...document.querySelectorAll('[data-scene]')], mix = (a, b, t) => a + (b - a) * t, ease = (t) => t * t * (3 - 2 * t);
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), rgb = (c) => `rgb(${c.map(Math.round)})`;
+  const blend = (a, b, t) => { const o = {}; for (const k in a) o[k] = k === 'tall' || k === 'rise' || k === 'ride' ? 0 : typeof a[k] === 'string' ? null : mix(a[k], b[k], t); for (const k of ['sky', 'land', 'far']) { const p = Array.isArray(a[k]) ? a[k] : hex(a[k]), q = Array.isArray(b[k]) ? b[k] : hex(b[k]); o[k] = p.map((v, i) => mix(v, q[i], t)); } return o; };
+  let w = 0, h = 0, stops = [], shown = null, seen = 0, seenGoal = 0;
+
+  // The two blades of the mark, cut into slices that its faces can fly to
+  const NS = 'http://www.w3.org/2000/svg';
+  const cut = (d, n, tone) => {
+    const path = document.createElementNS(NS, 'path'); path.setAttribute('d', d);
+    const len = path.getTotalLength(), pts = Array.from({ length: 400 }, (_, i) => { const q = path.getPointAtLength((i / 400) * len); return [q.x, q.y]; });
+    const c = Math.SQRT1_2, uv = pts.map(([x, y]) => [(x - y) * c, (x + y) * c]), us = uv.map((q) => q[0]), lo = Math.min(...us), hi = Math.max(...us);
+    const at = (u) => { const v = []; uv.forEach((a, i) => { const b = uv[(i + 1) % uv.length]; if (a[0] <= u !== b[0] <= u) v.push(mix(a[1], b[1], (u - a[0]) / (b[0] - a[0]))); }); return v.length ? [Math.min(...v), Math.max(...v)] : null; };
+    const back = (u, v) => [(u + v) * c - 12.2, (v - u) * c - 11.5];
+    return Array.from({ length: n }, (_, i) => { const u0 = mix(lo, hi, Math.max(0.0005, i / n)), u1 = mix(lo, hi, Math.min(0.9995, (i + 1) / n)), a = at(u0), b = at(u1); return { tone, p: [back(u0, a[0]), back(u1, b[0]), back(u1, b[1]), back(u0, a[1])] }; });
+  };
+  const MARK = [...cut('M4.25 18.75L18.6 4.4C19.2 3.8 20.2 4.22 20.15 5.07L19.45 12.15C19.38 12.88 18.92 13.52 18.25 13.82L7.2 18.75H4.25Z', 34, '#04200f'), ...cut('M5.4 13.6L12.7 6.3C13.15 5.85 13.92 6.17 13.88 6.81L13.5 10.65C13.45 11.15 13.14 11.58 12.68 11.79L5.4 15.05V13.6Z', 20, '#fbf8ea')];
+
+  function measure() {
+    const r = Math.min(2, devicePixelRatio || 1); w = canvas.clientWidth; h = canvas.clientHeight;
+    canvas.width = w * r; canvas.height = h * r; g.setTransform(r, 0, 0, r, 0, 0);
+    const most = document.documentElement.scrollHeight - innerHeight;
+    stops = sections.map((s, i) => {
+      const top = s.offsetTop, room = s.offsetHeight - innerHeight, name = s.dataset.scene, base = SCENES[name], tall = w < 760 ? base.tall : {};
+      // It stays for the length of the section, and moves on between two of them
+      const from = i === 0 ? 0 : base.ride ? top : top + Math.min(room * 0.25, innerHeight * 0.2), to = i === sections.length - 1 ? most : top + Math.max(room * 0.8, 0);
+      return { name, from: Math.min(name === 'end' ? most - 40 : from, most), to: Math.min(to, most), v: { ...base, ...tall } };
+    });
+  }
+  function wanted(y) {
+    let i = stops.findIndex((s) => y <= s.to); if (i < 0) i = stops.length - 1;
+    const s = stops[i], before = stops[i - 1]; let v;
+    // `rise`: goes up by that part of the screen while the section passes. `ride`: leaves with the page, so it's never behind the text.
+    const at = (q, y) => { const o = blend(q.v, q.v, 0), u = Math.min(1, Math.max(0, (y - q.from) / Math.max(1, q.to - q.from))); o.y -= (q.v.rise ?? 0) * u + (q.v.ride ? Math.min(1.1, Math.max(0, y - q.from) / h) : 0); return o; };
+    if (y >= s.from || !before) v = at(s, y); else { const go = (y - before.to) / Math.max(1, s.from - before.to), t = ease(s.name === 'quiet' ? Math.max(0, go * 2.2 - 1.2) : go);
+      // Night falls once the big number is gone
+      v = blend(at(before, before.to), at(s, s.from), t); if (s.name === 'end') v.mark = Math.max(0, t * 1.9 - 0.9); }
+    v.speed = y / Math.max(1, h); return v;
+  }
+  // Flat hills, always the same ones, passing below
+  function hills(shift, base, tall, step, seed) {
+    g.beginPath(); g.moveTo(-step, h);
+    const first = Math.floor(shift / step) - 1;
+    for (let n = first; (n - first) * step < w + step * 3; n++) { const a = Math.abs(Math.sin(n * 12.9898 + seed) * 43758.5453) % 1; g.lineTo(n * step - shift, base - tall * (0.25 + 0.75 * a)); }
+    g.lineTo(w + step, h); g.closePath(); g.fill();
+  }
+  function draw(v, time) {
+    const lit = v.tint * seen, dark = v.tint - lit; // the switch puts the light on
+    const day = (c, d) => c.map((x, i) => mix(x, hex(d)[i], v.tint > 0.05 ? seen * Math.min(1, v.tint / 0.86) : 0));
+    const sky = day(v.sky, '#2fd67c');
+    g.fillStyle = rgb(sky); g.fillRect(0, 0, w, h);
+    const idle = still.matches ? 0 : Math.sin(time / 1500), beat = still.matches ? 0 : Math.sin(time / 1100);
+    g.fillStyle = rgb(day(v.far, '#28c36f')); hills(v.speed * w * 0.16, h * 0.86, h * 0.17, Math.max(120, w * 0.13), 3);
+    g.fillStyle = rgb(day(v.land, '#1fae62')); hills(v.speed * w * 0.42, h * 1.0, h * 0.17, Math.max(90, w * 0.09), 8);
+    const calm = 1 - v.mark, size = v.size * w, k = (w < 760 ? w * 0.62 : Math.min(w * 0.4, h * 0.62)) / 17;
+    const strips = v.mark > 0 ? MARK.map((s) => ({ tone: s.tone, p: s.p.map((q) => [w * v.x + q[0] * k, h * v.y + q[1] * k]) })) : null;
+    const small = Math.min(size, h * 0.36);
+    drawFalcon(g, { x: w * v.x, y: h * v.y + idle * small * 0.05 * calm, size: small, tones: TONES, ground: '#' + sky.map((c) => Math.round(c).toString(16).padStart(2, '0')).join(''), tint: Math.max(0, dark), mark: v.mark, strips,
+      pose: { fold: v.fold, flap: v.flap + beat * 0.07 * calm, bank: v.bank + idle * 0.035 * calm, pitch: v.pitch, yaw: v.yaw } });
+  }
+  let last = 0, going = 0;
+  function frame(time) {
+    going = 0; const dt = Math.min(50, time - last || 16); last = time;
+    const goal = wanted(scrollY), t = still.matches || !shown ? 1 : 1 - Math.exp(-dt / 110);
+    shown = shown ? blend(shown, goal, t) : goal; seen = mix(seen, seenGoal, still.matches ? 1 : 1 - Math.exp(-dt / 160));
+    draw(shown, time); if (!still.matches && !document.hidden) go();
+  }
+  const go = () => { if (!going) going = requestAnimationFrame(frame); };
+  addEventListener('scroll', go, { passive: true }); document.addEventListener('visibilitychange', go);
+  const sizes = new ResizeObserver(() => { measure(); go(); }); sizes.observe(document.body); sizes.observe(canvas);
+
+  const button = document.getElementById('switch'), she = document.getElementById('she');
+  button.addEventListener('click', () => {
+    const quiet = button.getAttribute('aria-checked') !== 'true';
+    button.setAttribute('aria-checked', quiet); document.body.classList.toggle('seen', !quiet); seenGoal = quiet ? 0 : 1;
+    she.textContent = quiet ? 'Delivered. That’s all she knows.' : 'Read. And now you have to answer.'; go();
+  });
+  document.documentElement.classList.add('flies');
+}
