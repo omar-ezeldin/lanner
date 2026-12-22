@@ -1,0 +1,275 @@
+package wa
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"testing"
+	"time"
+
+	"go.mau.fi/whatsmeow/proto/waAdv"
+	"go.mau.fi/whatsmeow/proto/waCommon"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/proto/waWeb"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/omar-ezeldin/lanner/backend/internal/domain"
+)
+
+var (
+	meJID   = types.NewJID("15550000001", types.DefaultUserServer)
+	meLID   = types.NewJID("900001", types.HiddenUserServer)
+	annaJID = types.NewJID("15550000002", types.DefaultUserServer)
+	annaLID = types.NewJID("900002", types.HiddenUserServer)
+	benJID  = types.NewJID("15550000003", types.DefaultUserServer)
+	club    = types.NewJID("120363000000000001", types.GroupServer)
+)
+
+// linkedPhone is a manager with one linked phone that isn't connected to anything.
+func linkedPhone(t *testing.T) (*Manager, *managedAccount, *WhatsmeowAdapter) {
+	t.Helper()
+	m, err := NewManager(t.TempDir(), WithClientFactory(NewWhatsmeowClientFactory(ClientOptions{})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	if _, err := m.CreateAccount(AccountConfig{ID: "acc", Label: "Me", DisplayName: "Me", PhoneNumber: "+15550000001"}); err != nil {
+		t.Fatal(err)
+	}
+	cli, err := m.EnsureAccountClient(context.Background(), "acc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := cli.(*WhatsmeowAdapter)
+	id := meJID
+	id.Device = 7
+	a.cli.Store.ID, a.cli.Store.LID, a.cli.Store.PushName = &id, meLID, "Me"
+	a.cli.Store.Account = &waAdv.ADVSignedDeviceIdentity{Details: []byte{1}, AccountSignatureKey: make([]byte, 32),
+		AccountSignature: make([]byte, 64), DeviceSignature: make([]byte, 64)}
+	if err := a.cli.Store.Save(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.cli.Store.LIDs.PutLIDMapping(context.Background(), annaLID, annaJID); err != nil {
+		t.Fatal(err)
+	}
+	acc, _ := m.getAccount("acc")
+	return m, acc, a
+}
+
+func web(chat types.JID, id string, mine bool, from types.JID, at int64, msg *waE2E.Message) *waHistorySync.HistorySyncMsg {
+	key := &waCommon.MessageKey{RemoteJID: proto.String(chat.String()), ID: &id, FromMe: &mine}
+	w := &waWeb.WebMessageInfo{Key: key, MessageTimestamp: proto.Uint64(uint64(at)), Message: msg}
+	if chat.Server == types.GroupServer && !mine {
+		key.Participant = proto.String(from.String())
+		w.Participant = key.Participant
+	}
+	return &waHistorySync.HistorySyncMsg{Message: w}
+}
+
+func says(s string) *waE2E.Message { return &waE2E.Message{Conversation: &s} }
+
+func event(chat, from types.JID, mine bool, id string, msg *waE2E.Message) *events.Message {
+	return &events.Message{Info: types.MessageInfo{
+		MessageSource: types.MessageSource{Chat: chat, Sender: from, IsFromMe: mine, IsGroup: chat.Server == types.GroupServer},
+		ID:            id, Timestamp: time.Now(), PushName: "Somebody",
+	}, Message: msg, RawMessage: msg}
+}
+
+func messages(t *testing.T, m *Manager, chat types.JID) []domain.MessageRecord {
+	t.Helper()
+	items, _, _, err := m.ListMessages("acc", chat.String(), "", "", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return items
+}
+
+func TestOldChatsComeIn(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	now := time.Now().Unix() - 1000
+	status := waWeb.WebMessageInfo_READ
+	mine := web(annaLID, "A2", true, meJID, now+1, says("hello back"))
+	mine.Message.Status = &status
+	mine.Message.Reactions = []*waWeb.Reaction{{Key: &waCommon.MessageKey{FromMe: proto.Bool(false)}, Text: proto.String("👍"), SenderTimestampMS: proto.Int64(now * 1000)}}
+	photo := &waE2E.Message{ImageMessage: &waE2E.ImageMessage{Caption: proto.String("look"), Mimetype: proto.String("image/jpeg"),
+		FileLength: proto.Uint64(5), Width: proto.Uint32(4), Height: proto.Uint32(3), JPEGThumbnail: []byte{1, 2, 3}, FileSHA256: []byte{9}}}
+	a.handleEvent(&events.HistorySync{Data: &waHistorySync.HistorySync{
+		SyncType: waHistorySync.HistorySync_INITIAL_BOOTSTRAP.Enum(), Progress: proto.Uint32(40),
+		Conversations: []*waHistorySync.Conversation{
+			{ID: proto.String(annaLID.String()), PnJID: proto.String(annaJID.String()), DisplayName: proto.String("Anna"), UnreadCount: proto.Uint32(1),
+				Messages: []*waHistorySync.HistorySyncMsg{web(annaLID, "A3", false, annaLID, now+2, photo), mine, web(annaLID, "A1", false, annaLID, now, says("hi"))}},
+			{ID: proto.String(club.String()), Name: proto.String("Club"),
+				Messages: []*waHistorySync.HistorySyncMsg{web(club, "C1", false, annaLID, now, says("in the club"))}},
+			{ID: proto.String("status@broadcast"), Messages: []*waHistorySync.HistorySyncMsg{web(types.StatusBroadcastJID, "S1", false, annaLID, now, says("no"))}},
+		},
+	}})
+
+	chats, _, err := m.ListChats("acc", domain.ChatFilterAll, "", 50)
+	if err != nil || len(chats) != 2 {
+		t.Fatalf("chats: %+v %v", chats, err)
+	}
+	if p := acc.snapshot().SyncProgress; p == nil || *p != 40 {
+		t.Fatalf("progress %v", p)
+	}
+	got := messages(t, m, annaJID)
+	if len(got) != 3 || got[0].ID != "A1" || got[2].ID != "A3" {
+		t.Fatalf("messages: %+v", got)
+	}
+	if got[0].Status != domain.MessageStatusRead || got[2].Status != domain.MessageStatusDelivered {
+		t.Fatalf("read state: %s %s", got[0].Status, got[2].Status)
+	}
+	if !got[1].FromMe || got[1].Status != domain.MessageStatusRead || len(got[1].Reactions) != 1 || got[1].Reactions[0].SenderID != annaJID.String() {
+		t.Fatalf("own one: %+v", got[1])
+	}
+	if f := got[2].Media; f == nil || f.PreviewURL == "" || f.FullURL != "/api/file?accountId=acc&messageId=A3" || got[2].Body != "look" {
+		t.Fatalf("photo: %+v", got[2].Media)
+	}
+	if c := messages(t, m, club); len(c) != 1 || c[0].SenderID != annaJID.String() {
+		t.Fatalf("group: %+v", c)
+	}
+	// The same once more must not change or double anything
+	a.handleEvent(&events.HistorySync{Data: &waHistorySync.HistorySync{SyncType: waHistorySync.HistorySync_RECENT.Enum(), Progress: proto.Uint32(100),
+		Conversations: []*waHistorySync.Conversation{{ID: proto.String(annaJID.String()), Messages: []*waHistorySync.HistorySyncMsg{web(annaJID, "A1", false, annaJID, now, says("hi"))}}}}})
+	if got := messages(t, m, annaJID); len(got) != 3 {
+		t.Fatalf("doubled: %d", len(got))
+	}
+}
+
+func TestLiveMessages(t *testing.T) {
+	m, _, a := linkedPhone(t)
+	unread := func() int {
+		d, err := m.GetChat("acc", annaJID.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.UnreadCount
+	}
+	a.handleEvent(event(annaLID, annaLID, false, "M1", says("one")))
+	a.handleEvent(event(annaLID, annaLID, false, "M1", says("one"))) // sent again by the server
+	a.handleEvent(event(annaJID, annaJID, false, "M2", says("مرحبا")))
+	if got := messages(t, m, annaJID); len(got) != 2 || got[1].Dir != domain.TextDirectionRTL || unread() != 2 {
+		t.Fatalf("got %+v, unread %d", got, unread())
+	}
+	// An answer from the phone: read there
+	a.handleEvent(event(annaLID, meLID, true, "M3", &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("two"),
+		ContextInfo: &waE2E.ContextInfo{StanzaID: proto.String("GONE"), Participant: proto.String(annaLID.String()), QuotedMessage: says("before Lanner")}}}))
+	got := messages(t, m, annaJID)
+	if unread() != 0 || got[2].Quoted == nil || got[2].Quoted.Body != "before Lanner" || got[2].Quoted.SenderID != annaJID.String() {
+		t.Fatalf("answer: unread %d, %+v", unread(), got[2].Quoted)
+	}
+	key := &waCommon.MessageKey{ID: proto.String("M3")}
+	react := func(emoji string) {
+		a.handleEvent(event(annaLID, annaLID, false, "R"+emoji, &waE2E.Message{ReactionMessage: &waE2E.ReactionMessage{Key: key, Text: &emoji}}))
+	}
+	react("❤️")
+	react("😂")
+	if got = messages(t, m, annaJID); len(got[2].Reactions) != 1 || got[2].Reactions[0].Emoji != "😂" {
+		t.Fatalf("one reaction a person: %+v", got[2].Reactions)
+	}
+	react("")
+	a.handleEvent(&events.Receipt{MessageSource: types.MessageSource{Chat: annaLID, Sender: annaLID}, MessageIDs: []string{"M3"}, Timestamp: time.Now(), Type: types.ReceiptTypeRead})
+	if got = messages(t, m, annaJID); len(got[2].Reactions) != 0 || got[2].Status != domain.MessageStatusRead {
+		t.Fatalf("after: %+v", got[2])
+	}
+	info, err := m.MessageInfo("acc", annaJID.String(), "M3")
+	if raw, _ := json.Marshal(info); err != nil || len(raw) < 10 {
+		t.Fatalf("info: %s %v", raw, err)
+	}
+	a.handleEvent(event(annaLID, annaLID, false, "E1", &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
+		Type: waE2E.ProtocolMessage_MESSAGE_EDIT.Enum(), Key: &waCommon.MessageKey{ID: proto.String("M1")}, EditedMessage: says("one!")}}))
+	a.handleEvent(event(annaLID, annaLID, false, "D1", &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
+		Type: waE2E.ProtocolMessage_REVOKE.Enum(), Key: &waCommon.MessageKey{ID: proto.String("M2")}}}))
+	if got = messages(t, m, annaJID); got[0].Body != "one!" || got[0].EditedAt == "" || !got[1].Deleted {
+		t.Fatalf("edit and delete: %+v", got[:2])
+	}
+}
+
+func TestMentionsAndGroups(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	a.handleEvent(event(club, benJID, false, "G1", &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("ask @900002"),
+		ContextInfo: &waE2E.ContextInfo{MentionedJID: []string{annaLID.String()}}}}))
+	got := messages(t, m, club)
+	if len(got) != 1 || got[0].Body != "ask @+15550000002" || got[0].Mentions[0].ID != annaJID.String() {
+		t.Fatalf("mention: %+v", got)
+	}
+	g := &types.GroupInfo{JID: club, AddressingMode: types.AddressingModeLID, GroupName: types.GroupName{Name: "Club"},
+		GroupAnnounce: types.GroupAnnounce{IsAnnounce: true},
+		Participants:  []types.GroupParticipant{{JID: meLID, PhoneNumber: meJID}, {JID: annaLID, PhoneNumber: annaJID, IsAdmin: true}}}
+	a.callbacks.OnGroups([]domain.ChatDetails{a.group(context.Background(), g)}, true)
+	d, err := m.GetChat("acc", club.String())
+	if err != nil || d.Title != "Club" || !d.AdminsOnly || len(d.Participants) != 2 || d.Participants[1].ID != "me" {
+		t.Fatalf("group: %+v %v", d, err)
+	}
+	// What is written goes out the same way round
+	body, ci := a.context(context.Background(), club, domain.SendMessageInput{ChatID: club.String(), Body: "yes @Anna",
+		Mentions: []domain.Mention{{ID: annaJID.String(), Name: "Anna"}}})
+	if body != "yes @900002" || ci.MentionedJID[0] != annaLID.String() {
+		t.Fatalf("out: %q %v", body, ci)
+	}
+	a.callbacks.OnGroups(nil, true)
+	if d, _ = m.GetChat("acc", club.String()); !d.HasLeft {
+		t.Fatal("still in a group the phone doesn't have")
+	}
+	m.settle(acc)
+}
+
+func TestNothingLeavesByMistake(t *testing.T) {
+	m, _, a := linkedPhone(t)
+	a.handleEvent(event(annaJID, annaJID, false, "M1", says("one")))
+	if _, err := m.SendMessage(context.Background(), domain.SendMessageInput{AccountID: "acc", ChatID: annaJID.String(), Body: "x"}); err == nil {
+		t.Fatal("sent without a connection")
+	}
+	if got := messages(t, m, annaJID); len(got) != 1 {
+		t.Fatalf("a message that wasn't sent is shown: %+v", got)
+	}
+	a.options.SelfOnly = true
+	a.connected.Store(true)
+	if a.isMe(annaJID) || !a.isMe(meJID) || !a.isMe(meLID) {
+		t.Fatal("who am I?")
+	}
+	if !m.Quiet() || a.MarkRead(context.Background(), annaJID.String(), nil) != nil {
+		t.Fatal("not quiet")
+	}
+}
+
+func TestLinkingLeavesNothingBehind(t *testing.T) {
+	made := &fakeClient{}
+	dir := t.TempDir()
+	m, err := NewManager(dir, WithClientFactory(func(_ context.Context, _, _ string, c ClientCallbacks) (AccountClient, error) { return made, nil }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if _, err := m.StartLink("", "012"); err == nil {
+		t.Fatal("took a number without its country")
+	}
+	if _, err := m.StartLink("", ""); err != nil {
+		t.Fatal(err)
+	}
+	id := m.link.accountID
+	if len(m.ListAccounts()) != 0 {
+		t.Fatal("there before the phone said yes")
+	}
+	m.paired(id, "+15550000001")
+	if got := m.ListAccounts(); len(got) != 1 || got[0].PhoneNumber != "+15550000001" || m.Link().Phase != domain.LinkDone {
+		t.Fatalf("after: %+v %+v", got, m.Link())
+	}
+	m.StopLink()
+	if len(m.ListAccounts()) != 1 {
+		t.Fatal("closing the window took the account away")
+	}
+	if _, err := m.StartLink("", ""); err != nil {
+		t.Fatal(err)
+	}
+	m.StopLink()
+	for range 100 {
+		if e, _ := os.ReadDir(dir + "/accounts"); len(e) == 1 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("an attempt that was given up is still on the disk")
+}

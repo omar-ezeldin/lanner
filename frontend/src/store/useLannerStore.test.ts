@@ -376,6 +376,8 @@ describe('useLannerStore', () => {
   });
 
   it('auto-marks incoming messages read for active chat and updates lastMessage status on message.status events', async () => {
+    // Only for somebody who looks at the window
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     resetStore();
     const engine = new MockEngine({ fastTimers: true, disableAutoReply: false });
     await initStore(engine);

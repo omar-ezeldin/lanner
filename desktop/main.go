@@ -17,7 +17,9 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/omar-ezeldin/lanner/backend/engine"
 	"github.com/omar-ezeldin/lanner/desktop/updater"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -34,7 +36,12 @@ var (
 	repo    = "omar-ezeldin/lanner"
 	// Only for trying an update on one's own computer; empty in a release.
 	feed = ""
+	// "1" makes a build that writes to nobody but oneself.
+	selfOnly = ""
 )
+
+// The address Wails gives the window on Windows. Only it may use the engine's port.
+const origin = "http://wails.localhost"
 
 func main() {
 	channel, name, id := "stable", "Lanner", "com.lanner.stable"
@@ -65,6 +72,14 @@ func main() {
 		log.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(context.Background())
+	var chats *engine.Engine
+	var chatsErr error
+	// After the check that this is the only Lanner: two on the same files would be trouble
+	start := sync.OnceFunc(func() {
+		chats, chatsErr = engine.Open(engine.Config{
+			DataDir: filepath.Join(data, "chats"), Version: version, Channel: channel, Origin: origin, SelfOnly: selfOnly == "1",
+		})
+	})
 	app = application.New(application.Options{
 		Name:        name,
 		Description: "WhatsApp on the desktop",
@@ -83,6 +98,21 @@ func main() {
 					}
 					if strings.HasPrefix(r.URL.Path, "/api/updater") {
 						api.ServeHTTP(w, r)
+						return
+					}
+					if strings.HasPrefix(r.URL.Path, "/api/") {
+						start()
+						if chatsErr != nil {
+							http.Error(w, chatsErr.Error(), http.StatusInternalServerError)
+							return
+						}
+						if r.URL.Path == "/api/desktop/engine" {
+							address, token := chats.Stream()
+							w.Header().Set("Content-Type", "application/json")
+							_ = json.NewEncoder(w).Encode(map[string]string{"address": address, "token": token})
+							return
+						}
+						chats.Handler().ServeHTTP(w, r)
 						return
 					}
 					next.ServeHTTP(w, r)
@@ -118,6 +148,9 @@ func main() {
 	})
 	go up.Run(ctx)
 	err = app.Run()
+	if chats != nil {
+		chats.Close()
+	}
 	// The window is gone: nobody waits for this
 	up.Closing()
 	if err != nil {

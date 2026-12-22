@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Windows app and its installer on Linux: desktop/build.sh 0.1.0-canary.1
 # Needs Go, Node with the frontend's packages, and NSIS (MAKENSIS names another makensis).
-# The result is in desktop/bin/. FEED=http://… makes a build that looks for updates there, for trying it out.
+# The result is in desktop/bin/. FEED=http://… makes a build that looks for updates there, for trying it out;
+# SELF_ONLY=1 one that writes to nobody but oneself.
 set -euo pipefail
 cd "$(dirname "$0")"
 version="${1:?which version, for example 0.1.0-canary.1}"
@@ -21,7 +22,7 @@ go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64 --in packaging/windo
 rm packaging/windows/winres.tmp.json
 exe="$PWD/bin/$name.exe"
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -tags production \
-  -ldflags "-s -w -H windowsgui -X main.version=$version -X main.feed=${FEED:-}" -o "$exe" .
+  -ldflags "-s -w -H windowsgui -X main.version=$version -X main.feed=${FEED:-} -X main.selfOnly=${SELF_ONLY:-}" -o "$exe" .
 rm -f rsrc_windows_*.syso
 
 out="$PWD/bin/${name// /-}-$version-windows-amd64-setup.exe"

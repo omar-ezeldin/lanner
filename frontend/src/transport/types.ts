@@ -71,6 +71,29 @@ export interface AccountSummary {
   connectionState: ConnectionState;
   unreadTotal: number;
   lastSyncedAt?: string;
+  /** There while the phone still hands over old chats, 0 to 100. */
+  syncProgress?: number;
+  /** Why there is no connection, when waiting doesn't help. */
+  problem?: ConnectionProblem;
+}
+
+/**
+ * `unlinked`: taken off the phone's list. `replaced`: the same link is used elsewhere.
+ * `banned`: WhatsApp paused the number. `outdated`: WhatsApp wants a newer version.
+ * `storage`: its files can't be opened.
+ */
+export type ConnectionProblem = 'unlinked' | 'replaced' | 'banned' | 'outdated' | 'storage' | (string & {});
+
+/** Linking a phone, one at a time. */
+export interface LinkState {
+  phase: 'idle' | 'starting' | 'waiting' | 'done' | 'expired' | 'failed';
+  /** What the square code says. A new one comes about every 20 seconds. */
+  qr?: string;
+  /** To be typed on the phone, when a number was given. */
+  phoneCode?: string;
+  /** With `done`: the account that was linked. */
+  accountId?: AccountId;
+  error?: string;
 }
 
 /** Several groups that belong together. */
@@ -188,6 +211,8 @@ export interface MediaAttachment {
   durationMs?: number;
   /** A document's pages. Its `thumbUrl` is a picture of the first one, `width` and `height` that picture's size. */
   pageCount?: number;
+  /** A tiny blurred one, there before the file is. */
+  previewUrl?: string;
   thumbUrl?: string;
   fullUrl?: string;
   /** A video that plays by itself, silent and in a loop. */
@@ -468,6 +493,25 @@ export type TransportEvent =
   | {
       seq: number;
       emittedAt: string;
+      type: 'account.removed';
+      accountId: AccountId;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'link.changed';
+      link: LinkState;
+    }
+  /** So much is new, or was missed, that the chats have to be read again. No account: all of them. */
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'chats.changed';
+      accountId?: AccountId;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
       type: 'call.changed';
       call: Call;
     }
@@ -588,6 +632,22 @@ export interface Transport {
 
   // Accounts
   listAccounts(): Promise<AccountSummary[]>;
+  /** True when everything in it is made up. */
+  readonly demo?: boolean;
+  /**
+   * Starts linking a phone and emits `link.changed` for every step. With `accountId` that
+   * account is linked again, and only its own number will do. With `phoneNumber` there is
+   * also a code to type on the phone.
+   */
+  startLink(input: { accountId?: AccountId; phoneNumber?: string }): Promise<LinkState>;
+  cancelLink(): Promise<void>;
+  /** Off the phone's list of linked devices, and everything of it off this computer. Emits `account.removed`. */
+  unlinkAccount(input: { accountId: AccountId }): Promise<void>;
+  /** Tries the connection again now. */
+  reconnectAccount(input: { accountId: AccountId }): Promise<void>;
+  /** Quiet: others don't see that you read, are online or type. */
+  getQuiet(): Promise<boolean>;
+  setQuiet(input: { on: boolean }): Promise<void>;
 
   /** The stickers this account has. */
   listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]>;

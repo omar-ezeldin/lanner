@@ -8,7 +8,8 @@ export function App() {
   const slowMo = useLannerStore((s) => s.slowMo);
 
   useEffect(() => {
-    void initStore();
+    // What went wrong is shown in the window
+    initStore().catch(() => {});
   }, []);
 
   const defaultTransition = scaleTransitionForSlowMo(SPRING_FLUID, slowMo);

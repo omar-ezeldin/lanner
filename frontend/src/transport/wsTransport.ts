@@ -12,6 +12,7 @@ import {
   type GifPage,
   type Contact,
   type ChatFilter,
+  type LinkState,
   type ChatId,
   type ChatSummary,
   type ExportResult,
@@ -31,6 +32,8 @@ import {
   type UpdateInfo,
   type UpdateState,
 } from './types';
+import { saveGifKey, savedGifKey, searchGiphy } from './giphy';
+import { smallJpeg } from '@/lib/picture';
 
 export interface WsTransportOptions {
   baseUrl?: string;
@@ -39,6 +42,8 @@ export interface WsTransportOptions {
   requestTimeoutMs?: number;
   reconnectBaseDelayMs?: number;
   reconnectMaxDelayMs?: number;
+  /** Where files are handed over, when not beside the other requests. */
+  uploadUrl?: string;
 }
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8787';
@@ -207,6 +212,7 @@ export class WsTransport implements Transport {
   private readonly baseUrl: string;
   private readonly wsUrl: string;
   private readonly authToken?: string;
+  private readonly uploadUrl: string;
   private readonly requestTimeoutMs: number;
   private readonly reconnectBaseDelayMs: number;
   private readonly reconnectMaxDelayMs: number;
@@ -221,6 +227,7 @@ export class WsTransport implements Transport {
   private reconnectAttempt = 0;
   private shouldReconnect = false;
   private destroyed = false;
+  private wasOpen = false;
 
   constructor(options: WsTransportOptions = {}) {
     const rawBaseUrl = options.baseUrl ?? readEnv('VITE_API_URL') ?? DEFAULT_BASE_URL;
@@ -236,6 +243,7 @@ export class WsTransport implements Transport {
     const rawToken = options.authToken ?? readEnv('VITE_API_TOKEN');
     this.authToken = rawToken && rawToken.trim().length > 0 ? rawToken.trim() : undefined;
 
+    this.uploadUrl = options.uploadUrl ?? `${this.baseUrl}/api/uploads`;
     this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.reconnectBaseDelayMs = options.reconnectBaseDelayMs ?? DEFAULT_RECONNECT_BASE_DELAY_MS;
     this.reconnectMaxDelayMs = options.reconnectMaxDelayMs ?? DEFAULT_RECONNECT_MAX_DELAY_MS;
@@ -383,6 +391,9 @@ export class WsTransport implements Transport {
         }
         this.reconnectAttempt = 0;
         settleResolve();
+        // Whatever happened while it was closed was missed
+        if (this.wasOpen) this.emit({ seq: 0, emittedAt: new Date().toISOString(), type: 'chats.changed' });
+        this.wasOpen = true;
       };
 
       socket.onmessage = (msgEvent: MessageEvent) => {
@@ -626,8 +637,50 @@ export class WsTransport implements Transport {
     return this.request<AccountSummary[]>('GET', '/api/accounts');
   }
 
+  startLink(input: { accountId?: AccountId; phoneNumber?: string }): Promise<LinkState> {
+    return this.request<LinkState>('POST', '/api/link', { body: input });
+  }
+
+  cancelLink(): Promise<void> {
+    return this.request<void>('DELETE', '/api/link', { expectVoid: true });
+  }
+
+  unlinkAccount(input: { accountId: AccountId }): Promise<void> {
+    return this.request<void>('POST', '/api/accounts/unlink', { body: input, expectVoid: true });
+  }
+
+  reconnectAccount(input: { accountId: AccountId }): Promise<void> {
+    return this.request<void>('POST', '/api/accounts/connect', { body: input, expectVoid: true });
+  }
+
+  async getQuiet(): Promise<boolean> {
+    return (await this.request<{ on: boolean }>('GET', '/api/quiet')).on;
+  }
+
+  setQuiet(input: { on: boolean }): Promise<void> {
+    return this.request<void>('POST', '/api/quiet', { body: input, expectVoid: true });
+  }
+
   // Chats
-  listChats(input: {
+  /** All of them, unless a `limit` or a `cursor` asks for one page. */
+  async listChats(input: {
+    accountId: AccountId;
+    filter?: ChatFilter;
+    cursor?: string;
+    limit?: number;
+  }): Promise<{ items: ChatSummary[]; nextCursor?: string }> {
+    if (input.limit !== undefined || input.cursor !== undefined) return this.chatPage(input);
+    const items: ChatSummary[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await this.chatPage({ ...input, cursor, limit: 500 });
+      items.push(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return { items };
+  }
+
+  private chatPage(input: {
     accountId: AccountId;
     filter?: ChatFilter;
     cursor?: string;
@@ -657,15 +710,16 @@ export class WsTransport implements Transport {
   }
 
   searchGifs(input: { accountId: AccountId; query?: string; cursor?: string }): Promise<GifPage> {
-    return this.request<GifPage>('GET', '/api/gifs', { query: input });
+    const key = savedGifKey();
+    return key ? searchGiphy(key, input.query, input.cursor) : Promise.resolve({ items: [], needsKey: true });
   }
 
   async hasGifKey(): Promise<boolean> {
-    return (await this.request<{ saved: boolean }>('GET', '/api/gifs/key')).saved;
+    return savedGifKey() !== null;
   }
 
-  setGifKey(input: { key: string | null }): Promise<void> {
-    return this.request<void>('POST', '/api/gifs/key', { body: input, expectVoid: true });
+  async setGifKey(input: { key: string | null }): Promise<void> {
+    saveGifKey(input.key);
   }
 
   listContacts(input: { accountId: AccountId }): Promise<Contact[]> {
@@ -821,10 +875,47 @@ export class WsTransport implements Transport {
     );
   }
 
-  sendMessage(input: SendMessageInput): Promise<MessageRecord> {
+  async sendMessage(input: SendMessageInput): Promise<MessageRecord> {
     return this.request<MessageRecord>('POST', '/api/messages', {
-      body: input,
+      body: await this.handOver(input),
     });
+  }
+
+  /** Files are in this window; the engine gets them first, then the message that names them. */
+  private async handOver(input: SendMessageInput): Promise<SendMessageInput> {
+    if (input.voiceNote) {
+      const { url } = input.voiceNote;
+      if (!url || url.startsWith('/api/file')) return input;
+      const mediaId = await this.upload(input.accountId, url, input.voiceNote.mimeType);
+      return { ...input, voiceNote: { ...input.voiceNote, mediaId, url: '' } };
+    }
+    if (!input.media) return input;
+    const { fullUrl, kind, mimeType, fileName } = input.media;
+    const thumbUrl =
+      kind === 'image' || kind === 'sticker' ? undefined : await smallJpeg(input.media.thumbUrl, 480);
+    if (!fullUrl || fullUrl.startsWith('/api/file')) return { ...input, media: { ...input.media, thumbUrl } };
+    const mediaId = await this.upload(input.accountId, fullUrl, mimeType, fileName);
+    return { ...input, media: { ...input.media, mediaId, thumbUrl, fullUrl: undefined, soundUrl: undefined } };
+  }
+
+  private async upload(accountId: AccountId, url: string, mimeType: string, name = ''): Promise<string> {
+    this.assertAlive();
+    try {
+      const file = await (await fetch(url, { referrerPolicy: 'no-referrer', credentials: 'omit' })).blob();
+      const answer = await fetch(`${this.uploadUrl}?${new URLSearchParams({ accountId, name })}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': mimeType,
+          ...(this.authToken ? { Authorization: `Bearer ${this.authToken}` } : {}),
+        },
+        body: file,
+      });
+      if (!answer.ok) throw await parseErrorResponse(answer);
+      return ((await answer.json()) as { id: string }).id;
+    } catch (err) {
+      if (err instanceof LannerTransportError) throw err;
+      throw new LannerTransportError({ code: 'STORAGE', message: 'The file couldn’t be read.', retryable: true });
+    }
   }
 
   editMessage(input: {

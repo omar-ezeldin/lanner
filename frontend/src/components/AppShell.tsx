@@ -13,6 +13,7 @@ import { Details } from '@/components/drawer/Details';
 import { Ask } from '@/components/modals/Ask';
 import { Backups } from '@/components/modals/Backups';
 import { groupsCommunities, listRows } from '@/lib/communities';
+import { LinkWindow, Welcome } from '@/components/link/LinkPhone';
 import { MessageInfo } from '@/components/modals/MessageInfo';
 import { Reacted } from '@/components/modals/Reacted';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
@@ -37,6 +38,14 @@ const narrow = () => window.innerWidth <= 760;
 
 export function AppShell() {
   const initialized = useLannerStore((s) => s.initialized);
+  const startError = useLannerStore((s) => s.startError);
+  const accountCount = useLannerStore((s) => s.accounts.length);
+  // Stays until "Linked" could be read
+  const linkDone = useLannerStore((s) => s.link.phase === 'done');
+  const [first, setFirst] = useState(false);
+  if (initialized && accountCount === 0 && !first) setFirst(true);
+  if (first && accountCount > 0 && !linkDone) setFirst(false);
+  const nobody = first;
   // The open chat only: a change in another one must not render the messages
   const chat = useLannerStore((s) =>
     s.activeChatId
@@ -94,7 +103,9 @@ export function AppShell() {
       setChatInFront(true);
       const ready =
         useLannerStore.getState().activeChatId === chatId ? Promise.resolve() : selectChat(chatId);
-      void ready.then(() => setJumpTarget({ messageId }));
+      void ready
+        .then(() => useLannerStore.getState().loadUntil(chatId, messageId))
+        .then(() => setJumpTarget({ messageId }));
     },
     [selectChat],
   );
@@ -104,8 +115,18 @@ export function AppShell() {
     setPage('new');
   }, []);
 
-  const jump = useCallback((messageId: string) => setJumpTarget({ messageId }), []);
-  const show = useCallback((messageId: string) => setJumpTarget({ messageId, still: true }), []);
+  const jump = useCallback((messageId: string, still?: boolean) => {
+    const { activeChatId, loadUntil } = useLannerStore.getState();
+    if (!activeChatId) return;
+    void loadUntil(activeChatId, messageId).then(() => {
+      if (useLannerStore.getState().activeChatId === activeChatId) setJumpTarget({ messageId, still });
+    });
+  }, []);
+  const show = useCallback((messageId: string) => jump(messageId, true), [jump]);
+  const openChatId = chat?.id;
+  const needOlder = useCallback(() => {
+    if (openChatId) void useLannerStore.getState().loadOlder(openChatId).catch(() => {});
+  }, [openChatId]);
   const jumped = useCallback(() => setJumpTarget(null), []);
 
   useEffect(() => {
@@ -139,7 +160,7 @@ export function AppShell() {
         focusMessageBox();
         return;
       }
-      if (covered) return;
+      if (covered || s.accounts.length === 0) return;
 
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -233,10 +254,12 @@ export function AppShell() {
               loading={loading}
               jumpTarget={jumpTarget}
               onJumpHandled={jumped}
+              onJump={jump}
               onOpenMessage={openMessage}
               topInset={barTop + (playerShown ? PLAYER_HEIGHT : 0)}
               bottomInset={dockHeight + 6}
               widthKey={paneKey}
+              onNeedOlder={needOlder}
             />
             <Composer
               chatId={chat.id}
@@ -251,8 +274,8 @@ export function AppShell() {
         ) : (
           <div className="relative flex h-full flex-col items-center justify-center gap-4 px-8 text-center">
             <LannerMark size={72} className="text-ink" />
-            <p className="text-[15px] text-ink2">
-              {initialized ? `Choose a chat, or press ${QUICK_SEARCH_KEYS} to find one` : 'Opening your chats…'}
+            <p className="max-w-[420px] text-[15px] text-ink2">
+              {startError ? `Lanner couldn’t start: ${startError}` : initialized ? `Choose a chat, or press ${QUICK_SEARCH_KEYS} to find one` : 'Opening your chats…'}
             </p>
           </div>
         )}
@@ -322,6 +345,8 @@ export function AppShell() {
       <QuickSearch onNewChat={newChat} onOpenChat={openChat} onOpenMessage={openMessage} />
       <Backups />
       <Updates />
+      <LinkWindow />
+      {nobody && <Welcome />}
       <NoticeBar above={dockHeight} />
     </div>
   );

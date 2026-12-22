@@ -1,0 +1,230 @@
+package server
+
+import (
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+
+	"github.com/coder/websocket"
+
+	"github.com/omar-ezeldin/lanner/backend/internal/domain"
+)
+
+// maxUploadBytes is what WhatsApp takes for one file.
+const maxUploadBytes = 2 << 30
+
+func (s *Server) registerLiveRoutes() {
+	s.mux.HandleFunc("GET /api/link", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, s.mgr.Link()) })
+	s.mux.HandleFunc("POST /api/link", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ AccountID, PhoneNumber string }
+		if decodeOptionalJSON(w, r, &in) {
+			answer(w)(s.mgr.StartLink(in.AccountID, in.PhoneNumber))
+		}
+	})
+	s.mux.HandleFunc("DELETE /api/link", func(w http.ResponseWriter, r *http.Request) {
+		s.mgr.StopLink()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	s.mux.HandleFunc("POST /api/accounts/unlink", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ AccountID string }
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.Unlink(r.Context(), in.AccountID))
+		}
+	})
+	s.mux.HandleFunc("POST /api/accounts/connect", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ AccountID string }
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.Reconnect(r.Context(), in.AccountID))
+		}
+	})
+	s.mux.HandleFunc("GET /api/quiet", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"on": s.mgr.Quiet()})
+	})
+	s.mux.HandleFunc("POST /api/quiet", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ On bool }
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.SetQuiet(in.On))
+		}
+	})
+
+	s.mux.HandleFunc("GET /api/contacts", func(w http.ResponseWriter, r *http.Request) {
+		answer(w)(s.mgr.Contacts(r.Context(), r.URL.Query().Get("accountId")))
+	})
+	s.mux.HandleFunc("GET /api/stickers", func(w http.ResponseWriter, r *http.Request) {
+		answer(w)(s.mgr.Stickers(r.URL.Query().Get("accountId")))
+	})
+	s.mux.HandleFunc("GET /api/messages/info", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		answer(w)(s.mgr.MessageInfo(q.Get("accountId"), q.Get("chatId"), q.Get("messageId")))
+	})
+	s.mux.HandleFunc("POST /api/messages/pin", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			AccountID, ChatID, MessageID string
+			Pinned                       bool
+		}
+		if decodeJSON(w, r, &in) {
+			answer(w)(s.mgr.PinMessage(r.Context(), in.AccountID, in.ChatID, in.MessageID, in.Pinned))
+		}
+	})
+
+	type chat struct{ AccountID, ChatID string }
+	s.mux.HandleFunc("POST /api/chats/start", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ AccountID, ContactID, PhoneNumber string }
+		if decodeJSON(w, r, &in) {
+			answer(w)(s.mgr.StartChat(r.Context(), in.AccountID, in.ContactID, in.PhoneNumber))
+		}
+	})
+	s.mux.HandleFunc("POST /api/chats/update", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			AccountID, ChatID string
+			Change            domain.ChatChange
+		}
+		if decodeJSON(w, r, &in) {
+			answer(w)(s.mgr.UpdateChat(r.Context(), in.AccountID, in.ChatID, in.Change))
+		}
+	})
+	s.mux.HandleFunc("POST /api/chats/clear", func(w http.ResponseWriter, r *http.Request) {
+		var in chat
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.ClearChat(in.AccountID, in.ChatID))
+		}
+	})
+	s.mux.HandleFunc("POST /api/chats/delete", func(w http.ResponseWriter, r *http.Request) {
+		var in chat
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.DeleteChat(in.AccountID, in.ChatID))
+		}
+	})
+	s.mux.HandleFunc("POST /api/chats/leave", func(w http.ResponseWriter, r *http.Request) {
+		var in chat
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.LeaveGroup(r.Context(), in.AccountID, in.ChatID))
+		}
+	})
+	s.mux.HandleFunc("POST /api/chats/member", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			AccountID, ChatID, MemberID string
+			Role                        *string
+		}
+		if decodeJSON(w, r, &in) {
+			answer(w)(s.mgr.SetMember(r.Context(), in.AccountID, in.ChatID, in.MemberID, in.Role))
+		}
+	})
+	s.mux.HandleFunc("/api/calls", noCalls)
+	s.mux.HandleFunc("/api/calls/", noCalls)
+
+	s.mux.HandleFunc("GET /api/file", s.handleFile)
+	s.mux.HandleFunc("GET /api/avatar", s.handleAvatar)
+	s.mux.HandleFunc("POST /api/uploads", s.handleUpload)
+}
+
+func noCalls(w http.ResponseWriter, _ *http.Request) {
+	writeTransportError(w, domain.NewTransportError(domain.ErrCodeNotFound, "Lanner can’t call yet. Use your phone for this one.", false))
+}
+
+// answer writes a result or its error.
+func answer(w http.ResponseWriter) func(any, error) {
+	return func(result any, err error) {
+		if err != nil {
+			writeTransportError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
+	}
+}
+
+func done(w http.ResponseWriter, err error) {
+	if err != nil {
+		writeTransportError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// shown are the kinds of files a page may show by itself. Anything else is only ever a
+// download: a web page or a drawing that somebody sent must not run inside Lanner.
+var shown = map[string]bool{
+	"image/jpeg": true, "image/png": true, "image/webp": true, "image/gif": true,
+	"video/mp4": true, "video/webm": true, "video/3gpp": true, "video/quicktime": true,
+	"audio/ogg": true, "audio/mpeg": true, "audio/mp4": true, "audio/aac": true, "audio/webm": true, "audio/wav": true, "audio/amr": true,
+}
+
+func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	path, mime, name, err := s.mgr.File(r.Context(), q.Get("accountId"), q.Get("messageId"))
+	if err != nil {
+		writeTransportError(w, err)
+		return
+	}
+	kind, _, _ := strings.Cut(strings.ToLower(mime), ";")
+	h := w.Header()
+	if shown[strings.TrimSpace(kind)] {
+		h.Set("Content-Type", mime)
+	} else {
+		h.Set("Content-Type", "application/octet-stream")
+		h.Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
+	}
+	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	serve(w, r, path)
+}
+
+func (s *Server) handleAvatar(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	path, err := s.mgr.Avatar(r.Context(), q.Get("accountId"), q.Get("id"))
+	if err != nil {
+		writeTransportError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	serve(w, r, path)
+}
+
+func serve(w http.ResponseWriter, r *http.Request, path string) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	f, err := os.Open(path)
+	if err != nil {
+		writeTransportError(w, domain.NewTransportError(domain.ErrCodeNotFound, "the file is not here", false))
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		writeTransportError(w, err)
+		return
+	}
+	http.ServeContent(w, r, "", st.ModTime(), f)
+}
+
+func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	blob, err := s.mgr.Upload(q.Get("accountId"), http.MaxBytesReader(w, r.Body, maxUploadBytes), r.Header.Get("Content-Type"), q.Get("name"))
+	if err != nil {
+		writeTransportError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": blob.SHA256, "sizeBytes": blob.SizeBytes})
+}
+
+// Inside answers the app's own window, in the same program: no port and no key.
+func (s *Server) Inside() http.Handler { return s.mux }
+
+// Stream answers what the window can't ask inside the program: the events, and handing
+// over a file. It is for a port on this computer, and wants the key.
+func (s *Server) Stream() http.Handler {
+	return s.withCORSAndAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/ws" && r.URL.Path != "/api/uploads" {
+			http.NotFound(w, r)
+			return
+		}
+		s.mux.ServeHTTP(w, r)
+	}))
+}
+
+// drop ends a connection that doesn't keep up. It comes back by itself and then reads
+// everything again, which is better than quietly missing something.
+func (s *Server) drop(c *wsClient) {
+	go func() { _ = c.conn.Close(websocket.StatusPolicyViolation, "too slow") }()
+}

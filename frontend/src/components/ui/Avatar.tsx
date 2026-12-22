@@ -20,6 +20,9 @@ export function toneFor(seed: string): string {
   return TONES[hash % TONES.length];
 }
 
+/** Pictures that were asked for already: whether there is one. */
+const asked = new Map<string, boolean>();
+
 interface AvatarProps {
   name: string;
   seed?: string;
@@ -40,7 +43,13 @@ export function Avatar({
   isSelfChat = false,
   className,
 }: AvatarProps) {
-  const [broken, setBroken] = useState(false);
+  const [, answered] = useState(0);
+  const has = url ? asked.get(url) : false;
+  const tell = (there: boolean) => {
+    if (!url || asked.get(url) === there) return;
+    asked.set(url, there);
+    answered((n) => n + 1);
+  };
   const initials = getInitials(name);
   const icon = Math.round(size * 0.42);
   return (
@@ -53,25 +62,29 @@ export function Avatar({
         backgroundColor: toneFor(seed ?? name),
       }}
       className={cn(
-        'inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-semibold leading-none text-white',
+        'relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-semibold leading-none text-white',
         containsArabic(initials) && 'font-arabic',
         className,
       )}
     >
-      {url && !broken ? (
-        <img
-          src={url}
-          alt=""
-          draggable={false}
-          onError={() => setBroken(true)}
-          className="h-full w-full object-cover"
-        />
-      ) : isSelfChat ? (
+      {isSelfChat ? (
         <Bookmark size={icon} strokeWidth={1.75} />
       ) : isGroup ? (
         <Users size={icon} strokeWidth={1.75} />
       ) : (
         initials
+      )}
+      {/* Over the letters, once it is there */}
+      {url && has !== false && (
+        <img
+          src={url}
+          alt=""
+          draggable={false}
+          loading={has ? 'eager' : 'lazy'}
+          onLoad={() => tell(true)}
+          onError={() => tell(false)}
+          className={cn('absolute inset-0 h-full w-full object-cover', !has && 'fade opacity-0')}
+        />
       )}
     </span>
   );

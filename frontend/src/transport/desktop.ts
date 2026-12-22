@@ -1,3 +1,4 @@
+import { WsTransport } from './wsTransport';
 import type { Transport, TransportEvent, UpdateInfo, UpdateState } from './types';
 
 /** How often the window asks how far a download is, and otherwise whether there is something new. */
@@ -96,6 +97,22 @@ export function withDesktop(engine: Transport): Transport {
       const value = Reflect.get(target, key, target) as unknown;
       return typeof value === 'function' ? value.bind(target) : value;
     },
+  });
+}
+
+/**
+ * The engine inside the app. Requests stay in the window; only the events and the files
+ * that are handed over go through a port on this computer, with a key made at each start.
+ */
+export async function openEngine(): Promise<Transport> {
+  const answer = await fetch('/api/desktop/engine');
+  if (!answer.ok) throw new Error((await answer.text()) || 'The app didn’t start completely.');
+  const { address, token } = (await answer.json()) as { address: string; token: string };
+  return new WsTransport({
+    baseUrl: '',
+    wsUrl: `ws://${address}/ws`,
+    uploadUrl: `http://${address}/api/uploads`,
+    authToken: token,
   });
 }
 

@@ -1,4 +1,4 @@
-import { searchGiphy } from './giphy';
+import { saveGifKey, savedGifKey, searchGiphy } from './giphy';
 import { detectTextDirection } from '@/lib/bidi';
 import { normalizeSearchText } from '@/lib/format';
 import {
@@ -22,6 +22,7 @@ import {
   type GifPage,
   type Contact,
   type ChatFilter,
+  type LinkState,
   type ChatId,
   type ChatSummary,
   type ExportResult,
@@ -43,11 +44,16 @@ import {
 export interface MockEngineOptions {
   fastTimers?: boolean;
   disableAutoReply?: boolean;
+  /** Starts without any linked phone. */
+  empty?: boolean;
 }
 
 type EventPayloadWithoutMeta =
   | Omit<Extract<TransportEvent, { type: 'account.connection' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'account.updated' }>, 'seq' | 'emittedAt'>
+  | Omit<Extract<TransportEvent, { type: 'account.removed' }>, 'seq' | 'emittedAt'>
+  | Omit<Extract<TransportEvent, { type: 'link.changed' }>, 'seq' | 'emittedAt'>
+  | Omit<Extract<TransportEvent, { type: 'chats.changed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'chat.updated' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'chat.removed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'call.changed' }>, 'seq' | 'emittedAt'>
@@ -170,14 +176,6 @@ function toChatSummary(details: ChatDetails): ChatSummary {
   return clone(summary);
 }
 
-const GIF_KEY = 'lanner.giphy-key';
-function savedGifKey(): string | null {
-  try {
-    return localStorage.getItem(GIF_KEY);
-  } catch {
-    return null;
-  }
-}
 
 export class MockEngine implements Transport {
   private readonly state: InitialFixtureState;
@@ -196,6 +194,10 @@ export class MockEngine implements Transport {
 
   constructor(options: MockEngineOptions = {}) {
     this.state = createInitialFixtureState();
+    if (options.empty) {
+      this.state.accountsById = {};
+      this.state.accountOrder = [];
+    }
     this.fastTimers = options.fastTimers ?? false;
     this.disableAutoReply = options.disableAutoReply ?? false;
     this.updateState = {
@@ -399,6 +401,80 @@ export class MockEngine implements Transport {
       .map((a) => clone(a));
   }
 
+  readonly demo = true;
+  private linkRun = 0;
+  private quiet = true;
+
+  /** A made-up phone scans it after a while. */
+  async startLink(input: { accountId?: AccountId; phoneNumber?: string }): Promise<LinkState> {
+    const run = ++this.linkRun;
+    const tell = (link: LinkState) => {
+      if (run === this.linkRun) this.emit({ type: 'link.changed', link });
+    };
+    const waiting = (n: number): LinkState => ({
+      phase: 'waiting',
+      qr: `This code is made up and links nothing. ${`${n}`.repeat(180)}`,
+      phoneCode: input.phoneNumber ? 'LNNR-DEMO' : undefined,
+    });
+    this.scheduleTimer(() => tell(waiting(1)), 900);
+    this.scheduleTimer(() => tell(waiting(2)), 7000);
+    this.scheduleTimer(() => {
+      if (run !== this.linkRun) return;
+      const id = input.accountId ?? `demo-${this.nextId('phone')}`;
+      if (!this.state.accountsById[id]) {
+        this.state.accountsById[id] = {
+          account: {
+            id,
+            label: 'New phone',
+            displayName: 'New phone',
+            phoneNumber: input.phoneNumber ?? '+00 000 000',
+            accentColor: '#10b981',
+            avatarColor: '#162922',
+            connectionState: 'connected',
+            unreadTotal: 0,
+          },
+          chats: {},
+          messagesByChat: {},
+          backups: [],
+          contacts: [],
+        };
+        this.state.accountOrder.push(id);
+      }
+      const { account } = this.state.accountsById[id]!;
+      account.connectionState = 'connected';
+      account.problem = undefined;
+      this.emit({ type: 'account.updated', account: clone(account) });
+      tell({ phase: 'done', accountId: id });
+    }, 12_000);
+    return { phase: 'starting' };
+  }
+
+  async cancelLink(): Promise<void> {
+    this.linkRun += 1;
+  }
+
+  async unlinkAccount(input: { accountId: AccountId }): Promise<void> {
+    this.getAccountStore(input.accountId);
+    delete this.state.accountsById[input.accountId];
+    this.state.accountOrder = this.state.accountOrder.filter((id) => id !== input.accountId);
+    this.emit({ type: 'account.removed', accountId: input.accountId });
+  }
+
+  async reconnectAccount(input: { accountId: AccountId }): Promise<void> {
+    const { account } = this.getAccountStore(input.accountId);
+    account.connectionState = 'connected';
+    account.problem = undefined;
+    this.emit({ type: 'account.connection', accountId: account.id, state: 'connected' });
+  }
+
+  async getQuiet(): Promise<boolean> {
+    return this.quiet;
+  }
+
+  async setQuiet(input: { on: boolean }): Promise<void> {
+    this.quiet = input.on;
+  }
+
   // --- Chats ---
 
   async listChats(input: {
@@ -482,8 +558,7 @@ export class MockEngine implements Transport {
 
   /** Kept in this browser only. The engine keeps it in its own settings file. */
   async setGifKey(input: { key: string | null }): Promise<void> {
-    if (input.key) localStorage.setItem(GIF_KEY, input.key);
-    else localStorage.removeItem(GIF_KEY);
+    saveGifKey(input.key);
   }
 
   async listContacts(input: { accountId: AccountId }): Promise<Contact[]> {

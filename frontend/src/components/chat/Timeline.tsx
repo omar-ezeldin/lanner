@@ -126,13 +126,19 @@ interface TimelineProps {
   /** `still`: started by a key, so the list doesn't glide there. */
   jumpTarget?: { messageId: string; still?: boolean } | null;
   onJumpHandled?: () => void;
+  /** Asks for a message that may have to be loaded first; it comes back as `jumpTarget`. */
+  onJump?: (messageId: string) => void;
   /** A private reply answers a message in another chat. */
   onOpenMessage?: (chatId: string, messageId: string) => void;
   topInset?: number;
   bottomInset?: number;
   /** Changes when the column changes width in one step (the drawer) */
   widthKey?: string;
+  /** Called when the beginning of what is loaded comes near. */
+  onNeedOlder?: () => void;
 }
+
+const OLDER_FROM = 1400;
 
 /**
  * Mounted with `key={chatId}`: every chat gets a fresh list that starts at its
@@ -145,10 +151,12 @@ export const Timeline = memo(function Timeline({
   loading = false,
   jumpTarget,
   onJumpHandled,
+  onJump,
   onOpenMessage,
   topInset: insetNow = 68,
   bottomInset = 92,
   widthKey = '',
+  onNeedOlder,
 }: TimelineProps) {
   const slowMo = useLannerStore((s) => s.slowMo);
   const leave = scaleTransitionForSlowMo(EXIT, slowMo);
@@ -311,6 +319,30 @@ export const Timeline = memo(function Timeline({
   });
 
   const totalSize = virtualizer.getTotalSize();
+
+  // Older messages came in above: what is on the screen stays where it is
+  const topRef = useRef<{ key: string; start: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const starts = virtualizer.measurementsCache;
+    const before = topRef.current;
+    if (el && before && !stickToBottomRef.current) {
+      const at = rows.findIndex((r) => r.key === before.key);
+      const by = (starts[at]?.start ?? before.start) - before.start;
+      if (at > 1 && by > 0) {
+        el.scrollTop += by;
+        prevScrollTopRef.current = el.scrollTop;
+      }
+    }
+    const first = rows.findIndex((r) => r.type === 'message');
+    topRef.current = first === -1 ? null : { key: rows[first]!.key, start: starts[first]?.start ?? 0 };
+  }, [rows, virtualizer]);
+
+  // A page shorter than the window can't be scrolled to its beginning
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!loading && el && rows.length > 0 && el.scrollTop < OLDER_FROM) onNeedOlder?.();
+  }, [loading, onNeedOlder, rows.length]);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -481,13 +513,18 @@ export const Timeline = memo(function Timeline({
       for (const id of known) if (!here.has(id)) known.delete(id);
     }
     const newlyAdded: string[] = [];
+    // Older ones, loaded above the first: they were there already
+    let old = messages.some((m) => known.has(m.id));
     for (const msg of messages) {
-      if (!known.has(msg.id)) {
-        known.add(msg.id);
-        newlyAdded.push(msg.id);
+      if (known.has(msg.id)) {
+        old = false;
+        continue;
       }
+      known.add(msg.id);
+      if (!old) newlyAdded.push(msg.id);
     }
-    if (newlyAdded.length === 0) return;
+    // Many at once are the phone's old chats, not somebody writing
+    if (newlyAdded.length === 0 || newlyAdded.length > 8) return;
 
     const newest = messages[messages.length - 1];
     if (newest?.fromMe && newlyAdded.includes(newest.id)) {
@@ -654,6 +691,7 @@ export const Timeline = memo(function Timeline({
     const nearBottom = distanceFromBottom < 120;
 
     updateStickyDate(currentTop);
+    if (currentTop < OLDER_FROM) onNeedOlder?.();
 
     // Only a scroll the user makes shows the date: opening the drawer also
     // scrolls the list, because its text wraps again
@@ -691,7 +729,7 @@ export const Timeline = memo(function Timeline({
     }
 
     prevScrollTopRef.current = currentTop;
-  }, [clearProgrammaticFlag, rows.length, updateStickyDate]);
+  }, [clearProgrammaticFlag, onNeedOlder, rows.length, updateStickyDate]);
 
   const noteUserInput = useCallback(() => {
     lastUserScrollAtRef.current = performance.now();
@@ -786,7 +824,7 @@ export const Timeline = memo(function Timeline({
                         highlighted={highlightedId === row.message.id}
                         animateEntrance={freshIds.has(row.message.id)}
                         onEntranceComplete={handleEntranceComplete}
-                        onJumpToMessage={jumpToMessage}
+                        onJumpToMessage={onJump}
                         onOpenMessage={onOpenMessage}
                       />
                     </div>

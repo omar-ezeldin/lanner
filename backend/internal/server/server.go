@@ -24,7 +24,7 @@ const (
 	DefaultAddr = "127.0.0.1:8787"
 
 	maxJSONBodyBytes = 2 << 20 // 2 MiB
-	wsClientBufSize  = 128
+	wsClientBufSize  = 1024
 	wsWriteTimeout   = 5 * time.Second
 )
 
@@ -178,6 +178,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/backups", s.handleCreateBackup)
 	s.mux.HandleFunc("POST /api/chats/export", s.handleExportChat)
 
+	s.registerLiveRoutes()
+
 	// 23-26: Updater (simulated until Phase 3 signed GitHub Releases hook)
 	s.mux.HandleFunc("GET /api/updater", s.handleGetUpdateState)
 	s.mux.HandleFunc("POST /api/updater/check", s.handleCheckForUpdates)
@@ -328,7 +330,7 @@ func (s *Server) broadcastEvent(evt domain.TransportEvent) {
 		select {
 		case c.send <- payload:
 		default:
-			// Slow consumer dropped event; client can resync via seq gap detection.
+			s.drop(c)
 		}
 	}
 }

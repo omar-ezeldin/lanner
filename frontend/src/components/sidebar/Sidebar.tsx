@@ -2,6 +2,7 @@ import { ArrowLeft, Search, SquarePen, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ListPage } from '@/components/rail/Rail';
+import { Connection } from '@/components/sidebar/Connection';
 import { ChatList } from '@/components/sidebar/ChatList';
 import { NewChat } from '@/components/sidebar/NewChat';
 import { SearchResults } from '@/components/sidebar/SearchResults';
@@ -175,6 +176,7 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
         </label>
       </div>
 
+      <Connection />
       <div className="relative flex min-h-0 flex-1 flex-col">
         <Filters
           filters={filters}

@@ -24,20 +24,20 @@ type spyPresenceClient struct {
 	connected bool
 }
 
-func (s *spyPresenceClient) Connect(context.Context) error                              { return nil }
-func (s *spyPresenceClient) Disconnect() error                                          { return nil }
-func (s *spyPresenceClient) PairQR(context.Context) (<-chan wa.QRCodeEvent, error)      { return nil, nil }
-func (s *spyPresenceClient) PairPhone(context.Context, string) (string, error)          { return "", nil }
-func (s *spyPresenceClient) EditMessage(context.Context, string, string, string) error  { return nil }
-func (s *spyPresenceClient) DeleteMessage(context.Context, string, string) error        { return nil }
+func (s *spyPresenceClient) Connect(context.Context) error                             { return nil }
+func (s *spyPresenceClient) Disconnect() error                                         { return nil }
+func (s *spyPresenceClient) PairQR(context.Context) (<-chan wa.QRCodeEvent, error)     { return nil, nil }
+func (s *spyPresenceClient) PairPhone(context.Context, string) (string, error)         { return "", nil }
+func (s *spyPresenceClient) EditMessage(context.Context, string, string, string) error { return nil }
+func (s *spyPresenceClient) DeleteMessage(context.Context, string, string) error       { return nil }
 func (s *spyPresenceClient) SendReaction(context.Context, string, string, bool, string, string) error {
 	return nil
 }
 func (s *spyPresenceClient) VotePoll(context.Context, string, string, bool, string, []string) error {
 	return nil
 }
-func (s *spyPresenceClient) IsConnected() bool                                          { return s.connected }
-func (s *spyPresenceClient) Close() error                                               { return nil }
+func (s *spyPresenceClient) IsConnected() bool { return s.connected }
+func (s *spyPresenceClient) Close() error      { return nil }
 
 func (s *spyPresenceClient) SendMessage(_ context.Context, _ domain.SendMessageInput, msgID string) (wa.SendReceipt, error) {
 	return wa.SendReceipt{MessageID: msgID, Timestamp: time.Now().UTC()}, nil

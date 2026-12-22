@@ -70,3 +70,18 @@ export async function searchGiphy(key: string, query = '', cursor = '0'): Promis
   const more = body.data.length > 0 && end < (Number(obj(body.pagination).total_count) || 0);
   return { items: body.data.flatMap(clipOf), nextCursor: more ? String(end) : undefined };
 }
+
+/** Kept in this window only, never sent to anybody but GIPHY. */
+const GIF_KEY = 'lanner.giphy-key';
+export function savedGifKey(): string | null {
+  try {
+    return localStorage.getItem(GIF_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveGifKey(key: string | null): void {
+  if (key) localStorage.setItem(GIF_KEY, key);
+  else localStorage.removeItem(GIF_KEY);
+}

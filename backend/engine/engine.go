@@ -1,0 +1,87 @@
+// Package engine is Lanner's WhatsApp side for a program that has it built in.
+package engine
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/omar-ezeldin/lanner/backend/internal/domain"
+	"github.com/omar-ezeldin/lanner/backend/internal/server"
+	"github.com/omar-ezeldin/lanner/backend/internal/wa"
+)
+
+// Config says where the engine keeps things and who it talks to.
+type Config struct {
+	DataDir string
+	Version string
+	Channel string
+	// Origin is the address the window has.
+	Origin string
+	// SelfOnly keeps a test build from writing to anybody but oneself.
+	SelfOnly bool
+}
+
+// Engine is running from Open until Close.
+type Engine struct {
+	mgr   *wa.Manager
+	srv   *server.Server
+	http  *http.Server
+	addr  string
+	token string
+	stop  context.CancelFunc
+}
+
+// Open starts the engine and connects every phone that is linked.
+func Open(cfg Config) (*Engine, error) {
+	var mgr *wa.Manager
+	options := wa.ClientOptions{SelfOnly: cfg.SelfOnly, Quiet: func() bool { return mgr == nil || mgr.Quiet() }}
+	mgr, err := wa.NewManager(cfg.DataDir,
+		wa.WithClientFactory(wa.NewWhatsmeowClientFactory(options)),
+		wa.WithAppVersion(cfg.Version, domain.UpdateChannel(cfg.Channel)))
+	if err != nil {
+		return nil, err
+	}
+	secret := make([]byte, 24)
+	if _, err := rand.Read(secret); err != nil {
+		_ = mgr.Close()
+		return nil, err
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		_ = mgr.Close()
+		return nil, err
+	}
+	e := &Engine{mgr: mgr, addr: l.Addr().String(), token: hex.EncodeToString(secret)}
+	e.srv = server.New(mgr, server.Config{AuthToken: e.token, AllowedOrigins: []string{cfg.Origin}})
+	e.http = &http.Server{Handler: e.srv.Stream(), ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = e.http.Serve(l) }()
+
+	ctx, stop := context.WithCancel(context.Background())
+	e.stop = stop
+	go func() {
+		// Only for phones that are there: before that, nobody has to know about this computer
+		if len(mgr.ListAccounts()) > 0 {
+			_ = wa.RefreshVersion(ctx)
+			mgr.Start(ctx)
+		}
+	}()
+	return e, nil
+}
+
+// Handler answers the window's requests.
+func (e *Engine) Handler() http.Handler { return e.srv.Inside() }
+
+// Stream is where the window gets the events and hands over files, and the key for it.
+func (e *Engine) Stream() (addr, token string) { return e.addr, e.token }
+
+// Close ends the connections and writes everything to the disk.
+func (e *Engine) Close() {
+	e.stop()
+	e.srv.Close()
+	_ = e.http.Close()
+	_ = e.mgr.Close()
+}

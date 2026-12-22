@@ -335,11 +335,18 @@ export const Bubble = memo(function Bubble({
                       className="focus-ring-in relative block w-full"
                       style={{ aspectRatio: `${image.width || 4} / ${image.height || 3}`, maxHeight: 420 }}
                     >
+                      {image.previewUrl && (
+                        <img src={image.previewUrl} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover blur-[6px]" />
+                      )}
                       <img
                         src={image.thumbUrl ?? image.fullUrl}
                         alt={image.caption ?? ''}
                         draggable={false}
-                        className="h-full w-full object-cover"
+                        // The blurred one stays when it can't be loaded
+                        onError={(e) => {
+                          if (image.previewUrl) e.currentTarget.style.visibility = 'hidden';
+                        }}
+                        className="relative h-full w-full object-cover"
                       />
                       {video && <VideoMark durationMs={image.durationMs} />}
                     </button>

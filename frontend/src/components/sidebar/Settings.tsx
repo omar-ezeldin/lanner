@@ -1,4 +1,4 @@
-import { AudioLines, ChevronRight, DownloadCloud, Gauge, HardDriveDownload, ImagePlay, PhoneIncoming, Moon } from 'lucide-react';
+import { AudioLines, ChevronRight, DownloadCloud, EyeOff, Gauge, HardDriveDownload, ImagePlay, PhoneIncoming, Moon, Smartphone, Unlink } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GifKey } from '@/components/composer/GifKey';
@@ -37,6 +37,16 @@ export function Settings() {
   const [speedAt, setSpeedAt] = useState<MenuPoint | null>(null);
   const hasGifKey = useLannerStore((s) => s.hasGifKey);
   const rehearseCall = useLannerStore((s) => s.rehearseCall);
+  const demo = useLannerStore((s) => s.demo);
+  const getQuiet = useLannerStore((s) => s.getQuiet);
+  const setQuiet = useLannerStore((s) => s.setQuiet);
+  const openLinking = useLannerStore((s) => s.openLinking);
+  const unlinkAccount = useLannerStore((s) => s.unlinkAccount);
+  const ask = useLannerStore((s) => s.ask);
+  const [quiet, setQuietShown] = useState(true);
+  useEffect(() => {
+    getQuiet().then(setQuietShown, () => {});
+  }, [getQuiet]);
   const setGifKey = useLannerStore((s) => s.setGifKey);
   const showNotice = useLannerStore((s) => s.showNotice);
   const [gifKey, setHasKey] = useState(false);
@@ -96,6 +106,19 @@ export function Settings() {
         ))}
       </Menu>
       <Row
+        icon={<EyeOff size={20} strokeWidth={1.75} />}
+        title="Read quietly"
+        detail="Others don’t see that you read, are online or type"
+        on={quiet}
+        onClick={() => {
+          setQuietShown(!quiet);
+          setQuiet(!quiet).catch(() => {
+            setQuietShown(quiet);
+            showNotice('Couldn’t change it. Try again.');
+          });
+        }}
+      />
+      <Row
         icon={<HardDriveDownload size={20} strokeWidth={1.75} />}
         title="Backups"
         detail="Save your chats on this computer"
@@ -149,14 +172,36 @@ export function Settings() {
         }
         onClick={() => setUpdateModalOpen(true)}
       />
+      {demo && (
+        <Row
+          icon={<PhoneIncoming size={20} strokeWidth={1.75} />}
+          title="Try an incoming call"
+          detail="Demo: somebody from the list rings you"
+          onClick={() => rehearseCall(false)}
+        />
+      )}
       <Row
-        icon={<PhoneIncoming size={20} strokeWidth={1.75} />}
-        title="Try an incoming call"
-        detail="Demo: somebody from the list rings you"
-        onClick={() => {
-          if (!rehearseCall(false)) showNotice('Only in the demo');
-        }}
+        icon={<Smartphone size={20} strokeWidth={1.75} />}
+        title="Link another phone"
+        detail="A second number, beside this one"
+        onClick={() => openLinking()}
       />
+      {account && (
+        <Row
+          icon={<Unlink size={20} strokeWidth={1.75} />}
+          title="Unlink this phone"
+          detail="Takes its chats off this computer"
+          onClick={() =>
+            ask({
+              title: `Unlink ${account.displayName}?`,
+              text: 'Its chats, files and backups are deleted from this computer. Everything stays on your phone.',
+              action: 'Unlink',
+              danger: true,
+              run: () => unlinkAccount(account.id).catch(() => showNotice('Couldn’t unlink it. Are you online?')),
+            })
+          }
+        />
+      )}
       <h2 className="px-2.5 pt-5 pb-1.5 text-[12px] font-semibold text-green-text">Keys</h2>
       <dl className="px-2.5 text-[14px]">
         {KEYS.map(([what, key]) => (

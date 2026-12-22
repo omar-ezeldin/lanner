@@ -10,7 +10,8 @@ import type { Drawing } from '@/lib/marks';
 import { create } from 'zustand';
 import { openKey, saveOpenCommunities, savedOpenCommunities } from '@/lib/communities';
 import {
-  createTransport,
+  openTransport,
+  type LinkState,
   type AccountId,
   type AccountSummary,
   type BackupInfo,
@@ -170,6 +171,15 @@ export interface LannerState {
   lightboxMediaId: string | null;
   /** The chat list is folded away. */
   listHidden: boolean;
+  /** Everything is made up: things only a demo can do are there too. */
+  demo: boolean;
+  /** Why the app couldn't start. */
+  startError: string | null;
+  /** The window for linking: with an account, that one is linked again. */
+  linking: { accountId?: AccountId } | null;
+  link: LinkState;
+  /** Where the messages before the loaded ones start; nothing when there are none. */
+  olderByChat: Record<ChatId, string | undefined>;
   notice: Notice | null;
   editingPhoto: PhotoToEdit | null;
   forwarding: MessageRecord[] | null;
@@ -195,6 +205,16 @@ export interface LannerState {
 
   // Actions
   initialize: (transport?: Transport) => Promise<void>;
+  openLinking: (accountId?: AccountId) => void;
+  closeLinking: () => void;
+  startLink: (phoneNumber?: string) => Promise<void>;
+  unlinkAccount: (accountId: AccountId) => Promise<void>;
+  reconnectAccount: (accountId: AccountId) => Promise<void>;
+  getQuiet: () => Promise<boolean>;
+  setQuiet: (on: boolean) => Promise<void>;
+  loadOlder: (chatId: ChatId) => Promise<void>;
+  /** Loads back until this message is there. False when it isn't in the chat. */
+  loadUntil: (chatId: ChatId, messageId: MessageId) => Promise<boolean>;
   switchAccount: (accountId: AccountId) => Promise<void>;
   selectChat: (chatId: ChatId) => Promise<void>;
   setChatFilter: (filter: ChatFilter) => Promise<void>;
@@ -366,6 +386,11 @@ function createInitialDataState() {
     updateModalOpen: false,
     lightboxMediaId: null as string | null,
     listHidden: false,
+    demo: false,
+    startError: null as string | null,
+    linking: null as { accountId?: AccountId } | null,
+    link: { phase: 'idle' } as LinkState,
+    olderByChat: {} as Record<ChatId, string | undefined>,
     editingPhoto: null as PhotoToEdit | null,
     forwarding: null as MessageRecord[] | null,
     selected: null as MessageId[] | null,
@@ -530,6 +555,28 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', commitAllDeletes);
 }
 
+const withDeletes = (items: MessageRecord[]): MessageRecord[] =>
+  items.map((m) =>
+    pendingDeletes.has(m.id) ? { ...m, deleted: true, deletedScope: pendingDeletes.get(m.id)!.scope } : m,
+  );
+
+const FIRST_PAGE = 80;
+const OLDER_PAGE = 120;
+const loadingOlder = new Set<string>();
+
+/** Is somebody in front of this window? */
+const isLooking = () => typeof document === 'undefined' || (!document.hidden && document.hasFocus());
+
+// What came in while it was behind others is read once somebody is back
+if (typeof window !== 'undefined') {
+  window.addEventListener('focus', () => {
+    const { activeChatId, chats, markChatRead, initialized } = useLannerStore.getState();
+    if (initialized && activeChatId && (chats.find((c) => c.id === activeChatId)?.unreadCount ?? 0) > 0) {
+      void markChatRead(activeChatId).catch(() => {});
+    }
+  });
+}
+
 let noticeSeq = 0;
 
 function editDraftKey(accountId: AccountId, chatId: ChatId): string {
@@ -642,7 +689,7 @@ function sortChats(chats: ChatSummary[]): ChatSummary[] {
 
 function ensureTransport(): Transport {
   if (!activeTransport) {
-    activeTransport = createTransport();
+    throw new Error('The engine isn’t there yet');
   }
   return activeTransport;
 }
@@ -656,7 +703,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         set((prev) => ({
           accounts: prev.accounts.map((acc) =>
             acc.id === event.accountId
-              ? { ...acc, connectionState: event.state }
+              ? { ...acc, connectionState: event.state, problem: event.reason }
               : acc,
           ),
         }));
@@ -665,10 +712,42 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
       case 'account.updated': {
         set((prev) => ({
-          accounts: prev.accounts.map((acc) =>
-            acc.id === event.account.id ? event.account : acc,
-          ),
+          accounts: prev.accounts.some((acc) => acc.id === event.account.id)
+            ? prev.accounts.map((acc) => (acc.id === event.account.id ? event.account : acc))
+            : [...prev.accounts, event.account],
         }));
+        return;
+      }
+
+      case 'account.removed': {
+        const accounts = state.accounts.filter((a) => a.id !== event.accountId);
+        draftsByAccount.delete(event.accountId);
+        set({ accounts });
+        if (state.activeAccountId !== event.accountId) return;
+        if (accounts[0]) void get().switchAccount(accounts[0].id);
+        else {
+          accountSwitchSeq += 1;
+          set({ activeAccountId: null, activeChatId: null, chats: [], messagesByChat: {}, chatDetailsById: {}, mediaByChat: {}, rightDrawer: null });
+        }
+        return;
+      }
+
+      case 'link.changed': {
+        const { link } = event;
+        set({ link });
+        if (link.phase === 'done' && link.accountId) {
+          const { accountId } = link;
+          if (state.activeAccountId !== accountId) void get().switchAccount(accountId);
+          // Long enough to be read
+          window.setTimeout(() => {
+            if (get().link === link) set({ linking: null, link: { phase: 'idle' } });
+          }, 1400);
+        }
+        return;
+      }
+
+      case 'chats.changed': {
+        if (!event.accountId || event.accountId === state.activeAccountId) readAgain();
         return;
       }
 
@@ -684,7 +763,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
             : filtered;
 
           const existingDetail = prev.chatDetailsById[event.chat.id];
-          const nextDetails = existingDetail
+          const nextDetails: Record<ChatId, ChatDetails> = existingDetail
             ? {
                 ...prev.chatDetailsById,
                 [event.chat.id]: { ...existingDetail, ...event.chat },
@@ -773,7 +852,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
           };
         });
 
-        if (!event.message.fromMe && event.chatId === state.activeChatId) {
+        // Not while the window is somewhere behind: nobody has seen it then
+        if (!event.message.fromMe && event.chatId === state.activeChatId && isLooking()) {
           const transport = activeTransport;
           if (transport) {
             void transport
@@ -977,6 +1057,39 @@ export const useLannerStore = create<LannerState>((set, get) => {
     }
   };
 
+  /** A lot has changed at once: the list and the open chat are read again, once a second at most. */
+  let readAgainTimer = 0;
+  const readAgain = () => {
+    if (readAgainTimer) return;
+    readAgainTimer = window.setTimeout(() => {
+      readAgainTimer = 0;
+      const { activeAccountId: accountId, activeChatId: chatId, chatFilter: filter, messagesByChat } = get();
+      const transport = activeTransport;
+      if (!transport || !accountId) return;
+      const seq = accountSwitchSeq;
+      const same = () => seq === accountSwitchSeq && get().activeAccountId === accountId;
+      transport.listChats({ accountId, filter }).then(
+        ({ items }) => {
+          if (same() && get().chatFilter === filter) set({ chats: items });
+        },
+        () => {},
+      );
+      if (!chatId) return;
+      const limit = Math.max(FIRST_PAGE, messagesByChat[chatId]?.length ?? 0);
+      transport.listMessages({ accountId, chatId, limit }).then(
+        ({ items, prevCursor }) => {
+          if (!same() || !get().messagesByChat[chatId]) return;
+          set((prev) => ({
+            messagesByChat: { ...prev.messagesByChat, [chatId]: withDeletes(items) },
+            olderByChat: { ...prev.olderByChat, [chatId]: prevCursor },
+          }));
+          void refreshChatMetaAndMedia(transport, accountId, chatId);
+        },
+        () => {},
+      );
+    }, 1000);
+  };
+
   const refreshChatMetaAndMedia = async (
     transport: Transport,
     accountId: AccountId,
@@ -1017,7 +1130,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
     const reqChatSeq = ++chatLoadSeq;
     const reqAccountSeq = accountSwitchSeq;
     const [messagesRes, details, mediaRes] = await Promise.all([
-      transport.listMessages({ accountId, chatId }),
+      transport.listMessages({ accountId, chatId, limit: FIRST_PAGE }),
       transport.getChat({ accountId, chatId }),
       transport.listMedia({ accountId, chatId }),
     ]);
@@ -1035,12 +1148,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
     set((prev) => ({
       messagesByChat: {
         ...prev.messagesByChat,
-        [chatId]: messagesRes.items.map((m) =>
-          pendingDeletes.has(m.id)
-            ? { ...m, deleted: true, deletedScope: pendingDeletes.get(m.id)!.scope }
-            : m,
-        ),
+        [chatId]: withDeletes(messagesRes.items),
       },
+      olderByChat: { ...prev.olderByChat, [chatId]: messagesRes.prevCursor },
       chatDetailsById: {
         ...prev.chatDetailsById,
         [chatId]: details,
@@ -1090,7 +1200,15 @@ export const useLannerStore = create<LannerState>((set, get) => {
           }
           activeTransport = injectedTransport;
         }
-        const transport = ensureTransport();
+        if (!activeTransport) {
+          const opened = await openTransport();
+          if (myInitSeq !== initSeq) {
+            opened.destroy();
+            return;
+          }
+          activeTransport = opened;
+        }
+        const transport = activeTransport;
         activeUnsubscribe = transport.subscribe(handleTransportEvent);
 
         applyThemeToDocument(get().theme);
@@ -1116,6 +1234,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
           accounts: snapshot.accounts,
           activeAccountId: firstAccountId,
           updateState,
+          demo: Boolean(transport.demo),
+          startError: null,
         });
 
         if (firstAccountId) {
@@ -1123,7 +1243,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
         }
       };
 
-      const promise = runInit().finally(() => {
+      const promise = runInit().catch((error: unknown) => {
+        if (myInitSeq === initSeq) set({ startError: error instanceof Error ? error.message : String(error) });
+        throw error;
+      }).finally(() => {
         if (initInFlight === promise) {
           initInFlight = null;
         }
@@ -1168,6 +1291,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         chatFilter: 'all',
         chatSearchQuery: '',
         messagesByChat: {},
+        olderByChat: {},
         chatDetailsById: {},
         mediaByChat: {},
         typingByChat: {},
@@ -1206,7 +1330,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
         return;
       }
 
-      const firstChat = chatsRes.items[0] ?? null;
+      // Real chats are opened by the person: opening one also marks it as read
+      const firstChat = transport.demo ? (chatsRes.items[0] ?? null) : null;
 
       set({
         chats: chatsRes.items,
@@ -1217,6 +1342,67 @@ export const useLannerStore = create<LannerState>((set, get) => {
       if (firstChat) {
         await loadChatData(transport, accountId, firstChat.id);
       }
+    },
+
+    openLinking: (accountId) => {
+      set({ linking: { accountId }, link: { phase: 'idle' } });
+    },
+
+    closeLinking: () => {
+      set({ linking: null, link: { phase: 'idle' } });
+      void activeTransport?.cancelLink().catch(() => {});
+    },
+
+    startLink: async (phoneNumber) => {
+      set({ link: { phase: 'starting' } });
+      try {
+        const link = await ensureTransport().startLink({ accountId: get().linking?.accountId, phoneNumber });
+        // The first code can be quicker than the answer
+        if (get().link.phase === 'starting') set({ link });
+      } catch (error) {
+        set({ link: { phase: 'failed', error: error instanceof Error ? error.message : undefined } });
+      }
+    },
+
+    unlinkAccount: (accountId) => ensureTransport().unlinkAccount({ accountId }),
+    reconnectAccount: (accountId) => ensureTransport().reconnectAccount({ accountId }),
+    getQuiet: () => ensureTransport().getQuiet(),
+    setQuiet: (on) => ensureTransport().setQuiet({ on }),
+
+    loadOlder: async (chatId) => {
+      const { activeAccountId: accountId, olderByChat } = get();
+      const beforeCursor = olderByChat[chatId];
+      const key = `${accountId}/${chatId}`;
+      if (!accountId || !beforeCursor || loadingOlder.has(key)) return;
+      loadingOlder.add(key);
+      try {
+        const page = await ensureTransport().listMessages({ accountId, chatId, beforeCursor, limit: OLDER_PAGE });
+        if (get().activeAccountId !== accountId) return;
+        set((prev) => {
+          const now = prev.messagesByChat[chatId];
+          if (!now || prev.olderByChat[chatId] !== beforeCursor) return prev;
+          const here = new Set(now.map((m) => m.id));
+          return {
+            messagesByChat: {
+              ...prev.messagesByChat,
+              [chatId]: [...withDeletes(page.items).filter((m) => !here.has(m.id)), ...now],
+            },
+            olderByChat: { ...prev.olderByChat, [chatId]: page.items.length > 0 ? page.prevCursor : undefined },
+          };
+        });
+      } finally {
+        loadingOlder.delete(key);
+      }
+    },
+
+    loadUntil: async (chatId, messageId) => {
+      const there = () => Boolean(get().messagesByChat[chatId]?.some((m) => m.id === messageId));
+      for (let i = 0; i < 60 && !there() && get().olderByChat[chatId]; i += 1) {
+        const before = get().olderByChat[chatId];
+        await get().loadOlder(chatId).catch(() => {});
+        if (get().olderByChat[chatId] === before) break;
+      }
+      return there();
     },
 
     selectChat: async (chatId: ChatId) => {
@@ -2238,7 +2424,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
 /**
  * Initializes the global Lanner store with an optional injected `Transport`
- * (defaults to `createTransport()`).
+ * (defaults to `openTransport()`).
  */
 export async function initStore(transport?: Transport): Promise<void> {
   await useLannerStore.getState().initialize(transport);

@@ -125,6 +125,15 @@ func (m *Manager) Start(ctx context.Context) {
 	}
 }
 
+// Reconnect tries one phone again now.
+func (m *Manager) Reconnect(ctx context.Context, accountID string) error {
+	cli, err := m.EnsureAccountClient(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	return cli.Connect(ctx)
+}
+
 // --- What comes in ---
 
 func (m *Manager) emitChat(acc *managedAccount, chatID string) {
@@ -518,6 +527,10 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 		msg.Body = input.Poll.Question
 	}
 	msg.Dir = domain.TextDirection(text.DetectDirection(source))
+
+	if !input.KeepDraft {
+		_ = acc.store.SaveDraft(input.ChatID, "")
+	}
 
 	finish := func(r SendReceipt) (domain.MessageRecord, error) {
 		msg.Status, msg.SenderJID, msg.Raw = domain.MessageStatusSent, r.SenderJID, r.Raw
