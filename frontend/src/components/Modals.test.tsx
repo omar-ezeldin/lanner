@@ -310,7 +310,7 @@ describe('Windows over the app', () => {
           within(dialog).getByRole('button', { name: /restart to update/i }),
         ).toBeInTheDocument();
       });
-      expect(within(dialog).getByText('Downloaded and checked')).toBeInTheDocument();
+      expect(within(dialog).getByText('Installs when you close Lanner')).toBeInTheDocument();
 
       // Apply update -> up-to-date
       await user.click(
