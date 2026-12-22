@@ -273,6 +273,18 @@ interface Call {
   demo?: boolean;
 }
 
+/** What an address in a message is about. For a message that came in, its sender's app made it. */
+interface LinkPreview {
+  url: string;
+  title?: string;
+  description?: string;
+  thumbUrl?: string; // a data address
+  fullUrl?: string; // a larger one, from WhatsApp and not from the site
+  width?: number;
+  height?: number;
+  video?: boolean;
+}
+
 interface MessageRecord {
   id: MessageId;
   chatId: ChatId;
@@ -298,6 +310,7 @@ interface MessageRecord {
   isPinned?: boolean;
   /** The answered message, when it is from another chat (a private reply). */
   quoted?: MessageRecord;
+  link?: LinkPreview;
   editedAt?: string;
   deleted?: boolean;
   deletedScope?: 'me' | 'everyone';
@@ -379,6 +392,8 @@ interface SendMessageInput {
   forwarded?: boolean;
   /** Sent from outside the chat: what is typed there stays. */
   keepDraft?: boolean;
+  linkUrl?: string; // the address in the text that gets a preview; the message waits at most 4 seconds for it
+  link?: LinkPreview; // one that is there already, of a forwarded message: its site isn't asked again
 }
 
 interface SearchHit {
@@ -699,6 +714,8 @@ export interface Transport {
     limit?: number;
   }): Promise<{ items: MessageRecord[]; prevCursor?: string; nextCursor?: string }>;
   /** Resolves when it is on its way, not when it arrived: `message.status` and `message.updated` tell that. */
+  /** What an address is about; null when it has nothing to show. `GET /api/preview?url=` */
+  linkPreview(input: { url: string }): Promise<LinkPreview | null>;
   sendMessage(input: SendMessageInput): Promise<MessageRecord>;
   /** Tries one again whose status is `failed`. */
   resendMessage(input: { accountId: AccountId; chatId: ChatId; messageId: MessageId }): Promise<MessageRecord>;

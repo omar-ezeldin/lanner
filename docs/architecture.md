@@ -130,6 +130,8 @@ To make ~200ms reopen realistic:
 
 ### Status
 
+Link previews (`backend/internal/links`): only the sender's computer asks a site, when an address was typed, as WhatsApp does it. A link that came in is never opened by itself: its card is what the sender's app put into the message, its larger picture comes from WhatsApp, and a card whose address can't be read in the text is dropped. The reader takes public addresses on ports 80 and 443 only, checked after the name was looked up and again for every redirect, so a page can't lead it into the home network; 2 MB for a page, 6 MB for a picture, 8 seconds in all.
+
 Statuses live in a table of their own (`statuses`, `backend/internal/store/status.go`), never in `messages`: they can't show up in a chat, a search, a count or a notification. They are dropped after 24 hours, with their files. Before posting, `mayPost` checks the phone's privacy list against both addresses a person has; when somebody hidden might still get it, nothing is posted and the window says so. "Watched" is sent only for a post that was on the screen, and not while "Read quietly" is on.
 
 ### Channels

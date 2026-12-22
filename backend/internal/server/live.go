@@ -65,6 +65,9 @@ func (s *Server) registerLiveRoutes() {
 		}
 	})
 
+	s.mux.HandleFunc("GET /api/preview", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.mgr.LinkPreview(r.Context(), r.URL.Query().Get("url")))
+	})
 	s.mux.HandleFunc("GET /api/contacts", func(w http.ResponseWriter, r *http.Request) {
 		answer(w)(s.mgr.Contacts(r.Context(), r.URL.Query().Get("accountId")))
 	})

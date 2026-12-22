@@ -17,6 +17,7 @@ import (
 
 	"github.com/omar-ezeldin/lanner/backend/internal/backup"
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
+	"github.com/omar-ezeldin/lanner/backend/internal/links"
 	"github.com/omar-ezeldin/lanner/backend/internal/media"
 	"github.com/omar-ezeldin/lanner/backend/internal/store"
 	"github.com/omar-ezeldin/lanner/backend/internal/text"
@@ -196,6 +197,10 @@ func WithAppVersion(version string, channel domain.UpdateChannel) Option {
 // Manager coordinates multiple strictly isolated WhatsApp accounts, each with its own
 // <dataDir>/accounts/<accountId>/{whatsmeow.db,messages.db,media/} directory.
 type Manager struct {
+	links interface {
+		Get(ctx context.Context, address string) *domain.LinkPreview
+		Ready(address string) *domain.LinkPreview
+	}
 	dataDir       string
 	appVersion    string
 	channel       domain.UpdateChannel
@@ -232,6 +237,7 @@ func NewManager(dataDir string, opts ...Option) (*Manager, error) {
 		appVersion: defaultAppVersion,
 		channel:    defaultChannel,
 		accounts:   make(map[string]*managedAccount),
+		links:      links.New(),
 		subs:       make(map[int]func(domain.TransportEvent)),
 	}
 	for _, opt := range opts {

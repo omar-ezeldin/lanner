@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { hasWidePicture } from './LinkCard';
 import { Bubble, nameColour, type ClusterPosition, type GrownFrom } from '@/components/chat/Bubble';
 import { TYPING_BOX, TypingBubble, useTypingNow } from '@/components/chat/TypingBubble';
 import { formatDateSeparator, getDayKey } from '@/lib/format';
@@ -108,6 +109,7 @@ function estimateRowSize(row: TimelineRow | undefined): number {
   if (msg.kind === 'sticker') return 190;
   if (msg.poll) return 224;
   if (msg.voiceNote) return 68;
+  if (msg.link) return hasWidePicture(msg.link) ? 310 : 134;
   if (msg.replyToMessageId) return 104;
   return 48;
 }

@@ -319,6 +319,19 @@ export interface Call {
   demo?: boolean;
 }
 
+/** What an address in a message is about. For a message that came in, its sender's app made it. */
+export interface LinkPreview {
+  url: string;
+  title?: string;
+  description?: string;
+  thumbUrl?: string;
+  /** A larger picture, from WhatsApp and not from the site. */
+  fullUrl?: string;
+  width?: number;
+  height?: number;
+  video?: boolean;
+}
+
 export interface MessageRecord {
   id: MessageId;
   chatId: ChatId;
@@ -344,6 +357,7 @@ export interface MessageRecord {
   isPinned?: boolean;
   /** The answered message, when it is from another chat (a private reply). */
   quoted?: MessageRecord;
+  link?: LinkPreview;
   editedAt?: string;
   deleted?: boolean;
   deletedScope?: 'me' | 'everyone';
@@ -467,6 +481,10 @@ export interface SendMessageInput {
   /** Who the text mentions. The engine writes them the way WhatsApp does. */
   mentions?: Mention[];
   forwarded?: boolean;
+  /** The address in the text that gets a preview. The message waits a moment for it, never long. */
+  linkUrl?: string;
+  /** A preview that is there already: of a forwarded message, whose site isn't asked again. */
+  link?: LinkPreview;
   /** Sent from outside the chat: what is typed there stays. */
   keepDraft?: boolean;
 }
@@ -976,6 +994,8 @@ export interface Transport {
     limit?: number;
   }): Promise<{ items: MessageRecord[]; prevCursor?: string; nextCursor?: string }>;
   /** Resolves when it is on its way, not when it arrived: `message.status` and `message.updated` tell that. */
+  /** What an address is about; null when it has nothing to show. The engine asks the site, never the window. */
+  linkPreview(input: { url: string }): Promise<LinkPreview | null>;
   sendMessage(input: SendMessageInput): Promise<MessageRecord>;
   /** Tries one again whose status is `failed`. */
   resendMessage(input: { accountId: AccountId; chatId: ChatId; messageId: MessageId }): Promise<MessageRecord>;

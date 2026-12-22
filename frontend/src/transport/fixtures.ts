@@ -1,4 +1,5 @@
 import { detectTextDirection } from '@/lib/bidi';
+import { madeUpPreview } from './madeUpPreview';
 import type {
   ChatCommunity,
   ClipChoice,
@@ -79,6 +80,7 @@ interface MessageSeed {
   media?: MediaAttachment;
   voiceNote?: VoiceNote;
   poll?: PollData;
+  link?: MessageRecord['link'];
   isStarred?: boolean;
   editedAt?: string;
   deleted?: boolean;
@@ -133,6 +135,7 @@ function buildMessages(
         dir: detectTextDirection(directionSource),
         status: seed.status ?? (seed.fromMe ? 'read' : 'delivered'),
         replyToMessageId: seed.replyToMessageId,
+        link: seed.link,
         reactions: seed.reactions ?? [],
         media: seed.deleted ? undefined : seed.media,
         voiceNote: seed.deleted ? undefined : seed.voiceNote,
@@ -884,6 +887,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#10B981',
       fromMe: true,
       body: 'Watch out for deep recursion in the default destructor — iterate through next pointers in ~List() to avoid stack overflow. Reference: https://en.cppreference.com/w/cpp/memory/unique_ptr',
+      link: madeUpPreview('https://en.cppreference.com/w/cpp/memory/unique_ptr') ?? undefined,
       reactions: [
         {
           emoji: '🙏',
@@ -975,6 +979,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#10B981',
       fromMe: true,
       body: 'Recipe to try: https://example.com/recipes/koshari',
+      link: madeUpPreview('https://example.com/recipes/koshari') ?? undefined,
       minutesAgo: 4680,
     },
   ]);

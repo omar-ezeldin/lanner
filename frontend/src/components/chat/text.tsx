@@ -32,6 +32,16 @@ function Mentioned({ who }: { who: Mention }) {
   );
 }
 
+/** A link to a group or a channel shows it here, not a web page about it. */
+export function followLink(e: React.MouseEvent, address: string) {
+  const channel = channelCode(address);
+  if (!channel && !inviteCode(address)) return;
+  e.preventDefault();
+  const { lookAtChannel, setJoining, showNotice } = useLannerStore.getState();
+  if (channel) lookAtChannel(channel).catch((error: unknown) => showNotice(error instanceof Error ? error.message : 'Couldn’t open this channel'));
+  else setJoining(address);
+}
+
 /** A message's text: WhatsApp's marks, links, and the people it mentions, each name in its own direction. */
 export function renderText(text: string, mentions?: Mention[]): React.ReactNode {
   const names: Mention[] = [];
@@ -78,15 +88,7 @@ export function renderText(text: string, mentions?: Mention[]): React.ReactNode 
               href={part.text}
               target="_blank"
               rel="noreferrer noopener"
-              onClick={(e) => {
-                // A link to a group or a channel shows it here, not a web page about it
-                const channel = channelCode(part.text);
-                if (!channel && !inviteCode(part.text)) return;
-                e.preventDefault();
-                const { lookAtChannel, setJoining, showNotice } = useLannerStore.getState();
-                if (channel) lookAtChannel(channel).catch((error: unknown) => showNotice(error instanceof Error ? error.message : 'Couldn’t open this channel'));
-                else setJoining(part.text);
-              }}
+              onClick={(e) => followLink(e, part.text)}
               dir="ltr"
               style={{ unicodeBidi: 'isolate' }}
               className="focus-ring rounded-sm text-(--c-link) underline decoration-current/40 underline-offset-2 hover:decoration-current"

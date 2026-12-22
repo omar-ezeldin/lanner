@@ -41,6 +41,7 @@ import {
   type GroupResult,
   type ProfileChange,
   type MediaAttachment,
+  LinkPreview,
 } from './types';
 import { saveGifKey, savedGifKey, searchGiphy } from './giphy';
 import { smallJpeg } from '@/lib/picture';
@@ -994,6 +995,10 @@ export class WsTransport implements Transport {
         },
       },
     );
+  }
+
+  linkPreview(input: { url: string }): Promise<LinkPreview | null> {
+    return this.request<LinkPreview | null>('GET', '/api/preview', { query: input });
   }
 
   async sendMessage(input: SendMessageInput): Promise<MessageRecord> {

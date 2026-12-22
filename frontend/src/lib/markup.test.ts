@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { markPieces, mentionPlace, parseBlocks, parseInline, withoutMarks } from '@/lib/markup';
+import { firstLink, markPieces, mentionPlace, parseBlocks, parseInline, withoutMarks } from '@/lib/markup';
 
 const t = (text: string) => ({ kind: 'text', text });
 
@@ -38,4 +38,11 @@ describe('WhatsApp marks', () => {
     expect(withoutMarks('*Hello* _you_ `x`')).toBe('Hello you x');
     expect(withoutMarks('2*3 = 6')).toBe('2*3 = 6');
   });
+});
+
+it('finds the address that gets a preview', () => {
+  expect(firstLink('look: https://example.com/a?b=1, and https://example.org')).toBe('https://example.com/a?b=1');
+  expect(firstLink('*https://example.com/x*')).toBe('https://example.com/x');
+  expect(firstLink('شوف https://example.com/فيديو.')).toBe('https://example.com/فيديو');
+  for (const none of ['', 'example.com', '`https://example.com`', 'https://']) expect(firstLink(none)).toBeNull();
 });

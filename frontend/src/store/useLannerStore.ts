@@ -58,6 +58,7 @@ import {
   type Unsubscribe,
   type UpdateInfo,
   type UpdateState,
+  type LinkPreview,
 } from '@/transport';
 import { playReveal, prefersReducedMotion } from '@/motion/springs';
 
@@ -271,10 +272,11 @@ export interface LannerState {
   setChatSearchQuery: (query: string) => void;
   searchMessages: (query: string, chatId?: ChatId) => Promise<SearchHit[]>;
 
+  linkPreview: (url: string) => Promise<LinkPreview | null>;
   sendMessage: (
     body: string,
     options?: Partial<
-      Pick<SendMessageInput, 'kind' | 'media' | 'voiceNote' | 'poll' | 'replyToMessageId' | 'mentions'>
+      Pick<SendMessageInput, 'kind' | 'media' | 'voiceNote' | 'poll' | 'replyToMessageId' | 'mentions' | 'linkUrl' | 'link'>
     > & {
       /** What is typed stays in the box: a sticker goes out beside it. */
       keepDraft?: boolean;
@@ -667,6 +669,7 @@ function asOutgoing(m: MessageRecord): OutgoingMessage {
       options: m.poll.options.map((o) => o.label),
       multiSelect: m.poll.multiSelect,
     },
+    link: m.link,
   };
 }
 
@@ -1728,6 +1731,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
       return res.items;
     },
 
+    linkPreview: (url) => ensureTransport().linkPreview({ url }).catch(() => null),
+
     sendMessage: async (body, options) => {
       const { activeAccountId, composer } = get();
       const activeChatId = options?.chatId ?? get().activeChatId;
@@ -1832,6 +1837,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           mentions: options?.mentions?.length ? options.mentions : undefined,
           replyToMessageId,
           quoted: quoted && quoted.id === replyToMessageId ? quoted : undefined,
+          link: options?.link,
           createdAt: new Date().toISOString(),
         };
         set((prev) => ({
@@ -1852,6 +1858,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           voiceNote: options?.voiceNote,
           mentions: options?.mentions,
           poll: options?.poll,
+          linkUrl: options?.linkUrl,
           replyToMessageId,
           // A private reply answers a message from the group
           replyToChatId:

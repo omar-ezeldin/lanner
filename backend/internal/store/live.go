@@ -365,13 +365,20 @@ type File struct {
 // MessageFile finds the file of a message.
 func (s *AccountStore) MessageFile(messageID string) (File, error) {
 	var f File
-	var sha, media, voice sql.NullString
-	err := s.db.QueryRow("SELECT media_sha256, media_json, voice_note_json, raw FROM messages WHERE id = ? AND deleted_scope IS NULL;", messageID).
-		Scan(&sha, &media, &voice, &f.Raw)
+	var sha, media, voice, extra sql.NullString
+	err := s.db.QueryRow("SELECT media_sha256, media_json, voice_note_json, raw, extra FROM messages WHERE id = ? AND deleted_scope IS NULL;", messageID).
+		Scan(&sha, &media, &voice, &f.Raw, &extra)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s.statusFile(messageID)
 	}
 	if err == nil && !media.Valid && !voice.Valid {
+		// The picture of a link
+		var more domain.MessageExtra
+		readExtra(extra.String, &more)
+		if more.Link != nil && more.Link.FullURL != "" {
+			f.SHA256, f.Mime = sha.String, "image/jpeg"
+			return f, nil
+		}
 		return f, ErrNotFound
 	}
 	if err != nil {

@@ -503,6 +503,20 @@ type MessageExtra struct {
 	Forwarded bool           `json:"forwarded,omitempty"`
 	IsPinned  bool           `json:"isPinned,omitempty"`
 	Quoted    *MessageRecord `json:"quoted,omitempty"`
+	Link      *LinkPreview   `json:"link,omitempty"`
+}
+
+// LinkPreview is what an address in a message is about. For a message that came in, its sender's app made it.
+type LinkPreview struct {
+	URL         string `json:"url"`
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	// ThumbURL is a JPEG as a data address, FullURL where a larger one can be had, from WhatsApp and not from the site.
+	ThumbURL string `json:"thumbUrl,omitempty"`
+	FullURL  string `json:"fullUrl,omitempty"`
+	Width    int    `json:"width,omitempty"`
+	Height   int    `json:"height,omitempty"`
+	Video    bool   `json:"video,omitempty"`
 }
 
 // StatusPost is one status: a message with nothing around it, there for 24 hours.
@@ -566,6 +580,10 @@ type SendMessageInput struct {
 	Mentions         []Mention             `json:"mentions,omitempty"`
 	Forwarded        bool                  `json:"forwarded,omitempty"`
 	KeepDraft        bool                  `json:"keepDraft,omitempty"`
+	// LinkURL is the address in the text that gets a preview.
+	LinkURL string `json:"linkUrl,omitempty"`
+	// Link is a preview that is there already: of a forwarded message, whose site isn't asked again.
+	Link *LinkPreview `json:"link,omitempty"`
 
 	// Filled in by the manager for the client.
 	ResendID       string         `json:"-"` // a message that failed before

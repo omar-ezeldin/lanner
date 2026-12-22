@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go.mau.fi/whatsmeow/appstate"
 	"math"
+	"net/url"
 	"strings"
 	"time"
 
@@ -470,7 +471,7 @@ func (a *WhatsmeowAdapter) quoted(ctx context.Context, chat string, ci *waE2E.Co
 	if inner != nil {
 		q.Body, q.Mentions = a.mentions(ctx, q.Body, inner.GetMentionedJID())
 	}
-	q.Raw = nil
+	q.Raw, q.Link = nil, nil
 	if q.Media != nil {
 		q.Media.ThumbURL, q.Media.FullURL = q.Media.PreviewURL, ""
 	}
@@ -510,6 +511,32 @@ func keep(msg *waE2E.Message) []byte {
 	return raw
 }
 
+// linkOf is the preview its sender's app made. Only of an address that can be read in the text: a card must not lead elsewhere.
+func linkOf(m *waE2E.ExtendedTextMessage) *domain.LinkPreview {
+	address := m.GetMatchedText()
+	if address == "" || !strings.Contains(m.GetText(), address) || m.GetTitle() == "" && len(m.GetJPEGThumbnail()) == 0 {
+		return nil
+	}
+	if !strings.Contains(address, "://") {
+		address = "https://" + address
+	}
+	if u, err := url.Parse(address); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+		return nil
+	}
+	line := func(s string, most int) string {
+		r := []rune(strings.Join(strings.Fields(s), " "))
+		return string(r[:min(len(r), most)])
+	}
+	out := &domain.LinkPreview{URL: address, Title: line(m.GetTitle(), 200), Description: line(m.GetDescription(), 300),
+		Video: m.GetPreviewType() == waE2E.ExtendedTextMessage_VIDEO}
+	if t := m.GetJPEGThumbnail(); len(t) > 0 && len(t) < 256<<10 {
+		if out.Width, out.Height = media.PictureSize(t); out.Width > 0 {
+			out.ThumbURL = media.DataURL("image/jpeg", t)
+		}
+	}
+	return out
+}
+
 // fill puts what a message says into rec. ok is false for what isn't a message to look at.
 func (a *WhatsmeowAdapter) fill(rec *domain.MessageRecord, msg *waE2E.Message) (ci *waE2E.ContextInfo, ok bool) {
 	if msg == nil {
@@ -535,7 +562,11 @@ func (a *WhatsmeowAdapter) fill(rec *domain.MessageRecord, msg *waE2E.Message) (
 		return nil, true
 	case msg.GetExtendedTextMessage() != nil:
 		m := msg.GetExtendedTextMessage()
-		rec.Body = m.GetText()
+		rec.Body, rec.Link = m.GetText(), linkOf(m)
+		if rec.Link != nil && m.GetThumbnailDirectPath() != "" && m.GetThumbnailWidth() > 0 && m.GetThumbnailHeight() > 0 {
+			rec.Raw, rec.Link.FullURL = keep(msg), a.file(rec.ID)
+			rec.Link.Width, rec.Link.Height = int(m.GetThumbnailWidth()), int(m.GetThumbnailHeight())
+		}
 		return m.GetContextInfo(), rec.Body != ""
 	case msg.GetImageMessage() != nil:
 		m := msg.GetImageMessage()

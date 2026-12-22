@@ -597,6 +597,27 @@ func (m *Manager) source(address string) (*managedAccount, string) {
 // ownID is how a message id looks that the window may choose: as WhatsApp's own.
 var ownID = regexp.MustCompile(`^3EB0[0-9A-F]{18}$`)
 
+// linkWait is how long a message waits for the preview of its link.
+const linkWait = 4 * time.Second
+
+// ownLink checks a preview the window gave: its address must be in the text, and its picture be one.
+func ownLink(link *domain.LinkPreview, body string) *domain.LinkPreview {
+	if link == nil || link.URL == "" || len(link.ThumbURL) > 2<<20 || !strings.Contains(body, strings.TrimPrefix(link.URL, "https://")) {
+		return nil
+	}
+	out := *link
+	out.FullURL = ""
+	if out.Width, out.Height = media.PictureSize(media.FromDataURL(out.ThumbURL)); out.Width == 0 {
+		out.ThumbURL = ""
+	}
+	return &out
+}
+
+// LinkPreview is what an address is about, or nil.
+func (m *Manager) LinkPreview(ctx context.Context, address string) *domain.LinkPreview {
+	return m.links.Get(ctx, address)
+}
+
 // Resend tries a message again that wasn't sent. It keeps its id: if the first try did
 // arrive after all, nobody gets it twice.
 func (m *Manager) Resend(ctx context.Context, accountID, chatID, messageID string) (domain.MessageRecord, error) {
@@ -613,6 +634,9 @@ func (m *Manager) Resend(ctx context.Context, accountID, chatID, messageID strin
 	}
 	input := domain.SendMessageInput{AccountID: accountID, ChatID: chatID, ResendID: messageID, Kind: msg.Kind, Body: msg.Body,
 		ReplyToMessageID: msg.ReplyToMessageID, Mentions: msg.Mentions, Forwarded: msg.Forwarded, KeepDraft: true}
+	if msg.Link != nil {
+		input.LinkURL, input.Link = msg.Link.URL, msg.Link
+	}
 	if msg.Media != nil || msg.VoiceNote != nil {
 		f, err := acc.store.MessageFile(messageID)
 		if err != nil {
@@ -656,6 +680,16 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 		Status: domain.MessageStatusSending, ReplyToMessageID: input.ReplyToMessageID, Reactions: []domain.Reaction{}, CreatedAt: nowISO(),
 		MessageExtra: domain.MessageExtra{Mentions: input.Mentions, Forwarded: input.Forwarded},
 	}
+	if input.Link = ownLink(input.Link, input.Body); input.Link != nil {
+		input.LinkURL = ""
+	}
+	if kind != domain.MessageKindText || !strings.Contains(input.Body, input.LinkURL) {
+		input.LinkURL, input.Link = "", nil
+	}
+	if input.LinkURL != "" {
+		input.Link = m.links.Ready(input.LinkURL)
+	}
+	msg.Link = input.Link
 	if input.ReplyToMessageID != "" {
 		q, err := acc.message(input.ReplyToMessageID)
 		if err == nil {
@@ -782,6 +816,13 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	go func() {
 		ctx, stop := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer stop()
+		// Sent before its preview was there: the message waits a moment for it, and goes without if it takes long
+		if input.LinkURL != "" && input.Link == nil {
+			short, stop := context.WithTimeout(ctx, linkWait)
+			input.Link = m.links.Get(short, input.LinkURL)
+			msg.Link = input.Link
+			stop()
+		}
 		r, err := phone.SendMessage(ctx, input, id)
 		if err == nil {
 			if out, err := finish(r); err == nil {

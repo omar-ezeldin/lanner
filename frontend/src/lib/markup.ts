@@ -40,6 +40,19 @@ export function parseInline(text: string): Inline[] {
   return out;
 }
 
+/** The first address in a text, as it stands there: it gets the preview. */
+export function firstLink(text: string): string | null {
+  if (!text.includes('://')) return null;
+  const find = (list: Inline[]): string | null => {
+    for (const part of list) {
+      const found = part.kind === 'link' ? part.text : 'inside' in part ? find(part.inside) : null;
+      if (found) return found;
+    }
+    return null;
+  };
+  return find(parseInline(text))?.replace(/[.,;:!?…*_~]+$/, '') ?? null;
+}
+
 export function parseBlocks(text: string): Block[] {
   const out: Block[] = [];
   let plain: string[] = [];

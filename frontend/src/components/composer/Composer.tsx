@@ -13,6 +13,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { hostOf, LinkPicture } from '@/components/chat/LinkCard';
+import { firstLink } from '@/lib/markup';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Picker, type ClipKind } from '@/components/composer/Picker';
@@ -42,7 +44,7 @@ import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
 import { canEdit, canWriteIn, isLooking, useLannerStore } from '@/store/useLannerStore';
-import type { ChatParticipant, ClipChoice, Mention } from '@/transport';
+import type { ChatParticipant, ClipChoice, LinkPreview, Mention } from '@/transport';
 
 const PRESENCE_THROTTLE_MS = 3000;
 const PRESENCE_IDLE_MS = 3500;
@@ -58,16 +60,17 @@ const NOBODY: ChatParticipant[] = [];
  * height at once and rises from behind the box, so nothing is laid out while it
  * moves; on its way out it takes no room and sinks back behind it.
  */
-function Strip({ children }: { children: ReactNode }) {
+function Strip({ children, under = false }: { children: ReactNode; /** Another one is over it. */ under?: boolean }) {
   const { ref, isPresent } = useSlidePresence<HTMLDivElement>('y');
   return (
     <div
       className={cn(
-        'overflow-hidden rounded-t-[22px]',
+        'overflow-hidden',
+        !under && 'rounded-t-[22px]',
         !isPresent && 'pointer-events-none absolute inset-x-0 bottom-full',
       )}
     >
-      <div ref={ref} className="rounded-t-[22px] bg-panel px-2 pt-2">
+      <div ref={ref} className={cn('bg-panel px-2 pt-2', !under && 'rounded-t-[22px]')}>
         {children}
       </div>
     </div>
@@ -166,7 +169,26 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const isReplying = (composer.mode === 'reply' || composer.mode === 'voice') && target !== null;
   const isRecording = composer.mode === 'voice';
   const canSend = draft.trim().length > 0 || attached.length > 0;
-  const stripOpen = isReplying || isEditing || attached.length > 0;
+  // What the first link in it is about, with a way to send it without
+  const typedLink = attached.length > 0 || isEditing || isRecording ? null : firstLink(draft);
+  const [links, setLinks] = useState<Record<string, LinkPreview | null>>({});
+  const [plainLink, setPlainLink] = useState<string | null>(null);
+  const linkUrl = typedLink && typedLink !== plainLink ? typedLink : undefined;
+  const link = linkUrl ? links[linkUrl] : undefined;
+  useEffect(() => {
+    if (!linkUrl || linkUrl in links) return;
+    let here = true;
+    // Not for every letter of an address
+    const wait = window.setTimeout(() => {
+      void useLannerStore.getState().linkPreview(linkUrl).then((found) => here && setLinks((all) => ({ ...all, [linkUrl]: found })));
+    }, 400);
+    return () => {
+      here = false;
+      window.clearTimeout(wait);
+    };
+  }, [linkUrl, links]);
+  const targetOpen = isReplying || isEditing;
+  const stripOpen = targetOpen || Boolean(link) || attached.length > 0;
 
   // Reported before the paint, so the messages move in the same frame
   useLayoutEffect(() => {
@@ -464,7 +486,10 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     let files = attached;
     try {
       if (files.length === 0) {
-        const sent = sendMessage(text, { mentions: mentioned(text) });
+        const url = firstLink(text);
+        const linked = isEditing || url === plainLink || !url ? {} : { linkUrl: url, link: links[url] ?? undefined };
+        const sent = sendMessage(text, { mentions: mentioned(text), ...linked });
+        setPlainLink(null);
         // A change to an old message stays in the box until it is made: once is enough
         sendingFiles.current = inBox().trim() === text;
         await sent;
@@ -744,6 +769,35 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                   onClick={() => {
                     if (isRecording) return setComposerMode('voice');
                     clearComposerTarget();
+                    focusMessageBox();
+                  }}
+                >
+                  <X size={18} strokeWidth={1.75} aria-hidden="true" />
+                </IconButton>
+              </div>
+            </Strip>
+          )}
+          {link && (
+            <Strip key="link" under={targetOpen}>
+              <div className="flex h-16 items-center gap-3 overflow-hidden rounded-[14px] bg-inset pe-1.5">
+                {(link.thumbUrl || link.fullUrl) && (
+                  <span className="relative h-full w-[88px] shrink-0 overflow-hidden">
+                    <LinkPicture key={link.url} link={link} mark={28} />
+                  </span>
+                )}
+                <div className={cn('min-w-0 flex-1', !link.thumbUrl && 'ps-3')}>
+                  <bdi lang={getBidiProps(link.title ?? '').lang} className="block truncate text-left text-[14px] leading-5 font-semibold">
+                    {link.title || hostOf(link.url)}
+                  </bdi>
+                  <span dir="ltr" className="block truncate text-left text-[13px] leading-[18px] text-ink2">
+                    {hostOf(link.url)}
+                  </span>
+                </div>
+                <IconButton
+                  label="Send without preview"
+                  size={32}
+                  onClick={() => {
+                    setPlainLink(link.url);
                     focusMessageBox();
                   }}
                 >

@@ -164,6 +164,8 @@ func (a *WhatsmeowAdapter) context(ctx context.Context, chat types.JID, input do
 // strip takes over a message that had a context of its own, with another one.
 func strip(msg *waE2E.Message, ci *waE2E.ContextInfo) {
 	switch {
+	case msg.ExtendedTextMessage != nil:
+		msg.ExtendedTextMessage.ContextInfo = ci
 	case msg.ImageMessage != nil:
 		msg.ImageMessage.ContextInfo = ci
 	case msg.VideoMessage != nil:
@@ -210,10 +212,40 @@ func (a *WhatsmeowAdapter) build(ctx context.Context, input domain.SendMessageIn
 	if input.File != nil {
 		return a.buildFile(ctx, input, body, ci)
 	}
+	if input.Link != nil {
+		return &waE2E.Message{ExtendedTextMessage: a.linked(ctx, body, input.Link, ci)}, nil
+	}
 	if ci == nil {
 		return &waE2E.Message{Conversation: proto.String(body)}, nil
 	}
 	return &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String(body), ContextInfo: ci}}, nil
+}
+
+// linked is a text with the preview of its link. The large picture is a file of its own; without it the small one is shown.
+func (a *WhatsmeowAdapter) linked(ctx context.Context, body string, link *domain.LinkPreview, ci *waE2E.ContextInfo) *waE2E.ExtendedTextMessage {
+	out := &waE2E.ExtendedTextMessage{Text: proto.String(body), MatchedText: proto.String(link.URL), Title: optional(link.Title),
+		Description: optional(link.Description), PreviewType: waE2E.ExtendedTextMessage_NONE.Enum(), ContextInfo: ci}
+	if link.Video {
+		out.PreviewType = waE2E.ExtendedTextMessage_VIDEO.Enum()
+	}
+	large := media.FromDataURL(link.ThumbURL)
+	if len(large) == 0 {
+		return out
+	}
+	if small, _, _, err := media.Jpeg(large, 300, 60); err == nil {
+		out.JPEGThumbnail = small
+	}
+	if link.Width < 300 || a.cli == nil {
+		return out
+	}
+	ctx, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	if up, err := a.cli.Upload(ctx, large, whatsmeow.MediaLinkThumbnail); err == nil {
+		out.ThumbnailDirectPath, out.MediaKey, out.MediaKeyTimestamp = &up.DirectPath, up.MediaKey, proto.Int64(time.Now().Unix())
+		out.ThumbnailSHA256, out.ThumbnailEncSHA256 = up.FileSHA256, up.FileEncSHA256
+		out.ThumbnailWidth, out.ThumbnailHeight = proto.Uint32(uint32(link.Width)), proto.Uint32(uint32(link.Height))
+	}
+	return out
 }
 
 func optional(s string) *string {
@@ -657,6 +689,10 @@ func (a *WhatsmeowAdapter) SetMember(ctx context.Context, group, person string, 
 
 // fetch gets a file and checks it. What doesn't match what was sent is never kept.
 func (a *WhatsmeowAdapter) fetch(ctx context.Context, msg *waE2E.Message) ([]byte, error) {
+	if text := msg.GetExtendedTextMessage(); text != nil { // the picture of its link
+		data, err := a.cli.DownloadThumbnail(ctx, text)
+		return data, fileError(err)
+	}
 	data, err := a.cli.DownloadAny(ctx, msg)
 	return data, fileError(err)
 }

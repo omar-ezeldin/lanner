@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { MessageMenu } from '@/components/chat/MessageMenu';
 import { Poll } from '@/components/chat/Poll';
 import { Tail } from '@/components/chat/Tail';
+import { LinkCard } from './LinkCard';
 import { renderText } from '@/components/chat/text';
 import { TYPING_BOX, TypingMarks } from '@/components/chat/TypingBubble';
 import { Gif, Sticker, VideoMark } from '@/components/chat/Clip';
@@ -179,6 +180,8 @@ export const Bubble = memo(function Bubble({
     setMore(more + 1);
   };
   const dir = getBidiProps(message.body);
+  // Not after the address was edited away
+  const link = !deleted && message.kind === 'text' && message.link && message.body.includes(message.link.url.replace(/^https:\/\//, '')) ? message.link : null;
   const bigEmoji = Boolean(text) && !media && !quotedMessage && ONLY_EMOJI.test(text);
   const quote = !deleted && quotedMessage ? quotedMessage : null;
   const named = isGroup && !fromMe && first && Boolean(message.senderName);
@@ -187,7 +190,7 @@ export const Bubble = memo(function Bubble({
   // A photo's bubble is a plain rounded box
   const tail = first && !wide;
   // What has a box in it: the same thin edge on every side
-  const thin = Boolean(quote) || Boolean(file && !page);
+  const thin = Boolean(quote) || Boolean(link) || Boolean(file && !page);
   const quoteText = quote ? messagePreview(quote) : '';
   const quoteDir = getBidiProps(quoteText);
 
@@ -263,7 +266,7 @@ export const Bubble = memo(function Bubble({
     if (deleted) return;
     e.preventDefault();
     if (selecting) return;
-    const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('[data-text] a')?.href;
+    const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('[data-text] a, a[data-link]')?.href;
     setMenu({ at: { x: e.clientX, y: e.clientY }, reactOnly: false, link });
   };
 
@@ -362,7 +365,7 @@ export const Bubble = memo(function Bubble({
             </span>
           )}
           {tail && !(sticker && !quote) && <Tail fromMe={fromMe} />}
-          <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', wide && 'w-[340px] max-w-full')}>
+          <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', (wide || link) && 'w-[340px] max-w-full')}>
             <div
               className={cn(
                 wide && above && 'px-1 pt-1',
@@ -434,6 +437,8 @@ export const Bubble = memo(function Bubble({
               </button>
             )}
             </div>
+
+            {link && <LinkCard link={link} />}
 
             {photo && (
               <div className="photo-edge relative">

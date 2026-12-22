@@ -1,4 +1,5 @@
 import { withReaction } from '@/lib/channels';
+import { madeUpPreview } from './madeUpPreview';
 import { saveGifKey, savedGifKey, searchGiphy } from './giphy';
 import { detectTextDirection } from '@/lib/bidi';
 import { normalizeSearchText } from '@/lib/format';
@@ -52,6 +53,7 @@ import {
   type GroupResult,
   type ProfileChange,
   STATUS_CHAT,
+  LinkPreview,
 } from './types';
 
 export interface MockEngineOptions {
@@ -1326,6 +1328,11 @@ export class MockEngine implements Transport {
     return { items: clone(result) };
   }
 
+  async linkPreview(input: { url: string }): Promise<LinkPreview | null> {
+    await new Promise((done) => setTimeout(done, 350));
+    return madeUpPreview(input.url);
+  }
+
   async sendMessage(input: SendMessageInput): Promise<MessageRecord> {
     const { accountStore, chat, messages } = this.getChatStore(
       input.accountId,
@@ -1420,6 +1427,7 @@ export class MockEngine implements Transport {
               (input.replyToChatId === STATUS_CHAT ? accountStore.statuses.flatMap((p) => p.posts) : accountStore.messagesByChat[input.replyToChatId])?.find((m) => m.id === input.replyToMessageId),
             )
           : undefined,
+      link: input.link ? clone(input.link) : input.linkUrl ? (madeUpPreview(input.linkUrl) ?? undefined) : undefined,
       createdAt,
     };
 
