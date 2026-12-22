@@ -617,3 +617,23 @@ func (s *AccountStore) Stickers() ([]Sticker, error) {
 	}
 	return out, rows.Err()
 }
+
+// GroupsWith lists the groups that somebody and this account are both in.
+func (s *AccountStore) GroupsWith(personID string) ([]domain.PersonGroup, error) {
+	rows, err := s.db.Query(`SELECT c.id, c.title, c.avatar_url FROM chat_participants p JOIN chats c ON c.id = p.chat_id
+WHERE p.id = ? AND c.is_group = 1 AND EXISTS (SELECT 1 FROM chat_participants me WHERE me.chat_id = c.id AND me.id = 'me') AND COALESCE(json_extract(c.extra, '$.hasLeft'), 0) = 0
+ORDER BY c.title COLLATE NOCASE;`, personID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.PersonGroup{}
+	for rows.Next() {
+		var g domain.PersonGroup
+		if err := rows.Scan(&g.ID, &g.Title, &g.AvatarURL); err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, rows.Err()
+}

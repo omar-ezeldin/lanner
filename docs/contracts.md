@@ -151,6 +151,15 @@ interface Contact {
   avatarUrl?: string;
 }
 
+/** Somebody looked at: from a mention, or from a name in a group. */
+export interface Person extends Contact {
+  username?: string;
+  /** This account itself. */
+  isMe?: boolean;
+  /** Groups both are in. */
+  groups: Array<{ id: ChatId; title: string; avatarUrl?: string }>;
+}
+
 interface ChatParticipant {
   id: string;
   displayName: string;
@@ -550,6 +559,8 @@ export interface Transport {
   getChat(input: { accountId: AccountId; chatId: ChatId }): Promise<ChatDetails>;
   /** Everybody this account can write to, by name. */
   listContacts(input: { accountId: AccountId }): Promise<Contact[]>;
+  /** What is known about one person; `about` is asked from WhatsApp when there is a connection. */
+  getPerson(input: { accountId: AccountId; id: string }): Promise<Person>;
   /**
    * The chat with one person: the one that is there already, or a new empty one.
    * An empty chat is not in `listChats` until something is written in it.

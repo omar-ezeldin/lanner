@@ -28,6 +28,7 @@ import {
   type MessageInfo,
   type GifPage,
   type Contact,
+  type Person,
   type ChatFilter,
   type ChatId,
   type ChatSummary,
@@ -126,6 +127,10 @@ export interface VoicePlaybackState {
 }
 
 const voicePerMs = (v: VoicePlaybackState) => v.speed / Math.max(1000, v.note?.voiceNote?.durationMs ?? 1000);
+
+/** Real sound, where there is one: the demo's own notes have none. */
+export const soundOf = (url: string | undefined): string | undefined =>
+  url && /^(blob:|https?:|\/api\/)/.test(url) ? url : undefined;
 
 /** How far a voice message is, 0 to 1. */
 export const voicePlace = (v: VoicePlaybackState): number =>
@@ -264,6 +269,10 @@ export interface LannerState {
   listStickers: () => Promise<ClipChoice[]>;
   getStickerInfo: (id: string) => Promise<StickerInfo>;
   setStickerFavorite: (id: string, on: boolean) => Promise<void>;
+  /** Whose profile is open. The name is what was pressed; the rest comes. */
+  personCard: { id: string; name: string } | null;
+  setPersonCard: (person: { id: string; name: string } | null) => void;
+  getPerson: (id: string) => Promise<Person>;
   stickerCard: StickerShown | null;
   setStickerCard: (sticker: StickerShown | null) => void;
   searchGifs: (query?: string, cursor?: string) => Promise<GifPage>;
@@ -415,6 +424,7 @@ function createInitialDataState() {
     question: null as Question | null,
     infoFor: null as MessageRecord | null,
     stickerCard: null as StickerShown | null,
+    personCard: null as { id: string; name: string } | null,
     infoNow: null as MessageInfo | null,
     reactedTo: null as LannerState['reactedTo'],
     call: null as Call | null,
@@ -1354,6 +1364,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         question: null,
         infoFor: null,
         stickerCard: null,
+        personCard: null,
         reactedTo: null,
         chatTags: { labels: [], favorites: false },
         composer: {
@@ -1882,6 +1893,14 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
     setStickerCard: (stickerCard) => set({ stickerCard }),
 
+    setPersonCard: (personCard) => set({ personCard }),
+
+    getPerson: async (id) => {
+      const accountId = get().activeAccountId;
+      if (!accountId) throw new Error('No account');
+      return ensureTransport().getPerson({ accountId, id });
+    },
+
     searchGifs: async (query, cursor) => {
       const { activeAccountId } = get();
       if (!activeAccountId) return { items: [] };
@@ -2324,7 +2343,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
           note,
           isPlaying: true,
           progress: same ? voicePlace(prev.voicePlayback) : 0,
-          since: performance.now(),
+          // Real sound says itself when it is heard
+          since: soundOf(note.voiceNote?.url) ? null : performance.now(),
           speed: voiceSpeedOf(prev, note),
         },
       }));

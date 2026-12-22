@@ -3,12 +3,9 @@ import { AnimatePresence } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
 import { Pop } from '@/motion/Pop';
-import { useLannerStore, voicePlace } from '@/store/useLannerStore';
+import { soundOf, useLannerStore, voicePlace } from '@/store/useLannerStore';
 
 export const PLAYER_HEIGHT = 56;
-
-/** Real sound, where there is one: the demo's own notes have none. */
-const soundOf = (url: string | undefined) => (url && /^(blob:|https?:|\/api\/)/.test(url) ? url : undefined);
 
 /**
  * Plays what the store says, whatever is on screen. It draws nothing: the bubble
@@ -25,8 +22,19 @@ export function VoiceSound() {
     const sound = new Audio(url);
     setAudio(sound);
     const { holdVoiceNote, voiceGoesOn, finishVoiceNote, stopVoiceNote, showNotice } = useLannerStore.getState();
-    // The first time it comes from WhatsApp: the bar waits for the sound
-    const on = () => !sound.paused && voiceGoesOn(sound.currentTime * 1000);
+    // "playing" comes a moment before anything is heard: the bar starts with the first sound,
+    // or it would step back when that comes
+    let frame = 0;
+    const on = () => {
+      cancelAnimationFrame(frame);
+      const from = sound.currentTime;
+      const look = () => {
+        if (sound.paused || sound.ended) return;
+        if (sound.currentTime === from) frame = requestAnimationFrame(look);
+        else voiceGoesOn(sound.currentTime * 1000);
+      };
+      look();
+    };
     const failed = () => {
       stopVoiceNote();
       showNotice('This voice message couldn’t be loaded. It may be gone from your phone.');
@@ -36,6 +44,7 @@ export function VoiceSound() {
     sound.addEventListener('ended', finishVoiceNote);
     sound.addEventListener('error', failed);
     return () => {
+      cancelAnimationFrame(frame);
       sound.removeEventListener('playing', on);
       sound.removeEventListener('waiting', holdVoiceNote);
       sound.removeEventListener('ended', finishVoiceNote);
@@ -52,7 +61,7 @@ export function VoiceSound() {
     // Moved by hand; a new speed goes on from where it is
     if (Math.abs(audio.currentTime - at) > 0.12) audio.currentTime = at;
     if (!isPlaying) return audio.pause();
-    if (audio.readyState < 3) useLannerStore.getState().holdVoiceNote();
+    if (audio.paused || audio.readyState < 3) useLannerStore.getState().holdVoiceNote();
     if (audio.paused) audio.play()?.catch(() => {});
   }, [audio, durationMs, isPlaying, progress, since, speed]);
 

@@ -233,6 +233,21 @@ type Contact struct {
 	AvatarURL   string `json:"avatarUrl,omitempty"`
 }
 
+// Person is somebody looked at: from a mention, or from a name in a group.
+type Person struct {
+	Contact
+	Username string        `json:"username,omitempty"`
+	IsMe     bool          `json:"isMe,omitempty"`
+	Groups   []PersonGroup `json:"groups"`
+}
+
+// PersonGroup is a group that both are in.
+type PersonGroup struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	AvatarURL string `json:"avatarUrl,omitempty"`
+}
+
 // ClipChoice is a sticker that can be sent.
 type ClipChoice struct {
 	ID        string `json:"id"`

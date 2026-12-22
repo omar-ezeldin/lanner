@@ -162,6 +162,36 @@ func (a *WhatsmeowAdapter) Contacts(ctx context.Context) ([]domain.Contact, erro
 	return out, nil
 }
 
+// Person tells what is known about somebody. What they wrote about themselves is asked, with little patience.
+func (a *WhatsmeowAdapter) Person(ctx context.Context, id string) (domain.Person, error) {
+	if id == "me" {
+		phone, name := a.Me()
+		p := domain.Person{IsMe: true, Contact: domain.Contact{ID: id, DisplayName: name, PhoneNumber: phone}}
+		if a.cli.Store.ID != nil {
+			p.AvatarURL = a.avatar(a.cli.Store.ID.ToNonAD())
+		}
+		return p, nil
+	}
+	jid, err := parseNonADJID(id)
+	if err != nil || (jid.Server != types.DefaultUserServer && jid.Server != types.HiddenUserServer) {
+		return domain.Person{}, domain.NewTransportError(domain.ErrCodeNotFound, "nobody with this id", false)
+	}
+	look := []types.JID{jid}
+	if lid, err := a.cli.Store.LIDs.GetLIDForPN(ctx, jid); jid.Server == types.DefaultUserServer && err == nil && !lid.IsEmpty() {
+		look = append(look, lid)
+	}
+	p := domain.Person{Username: a.usernames.of(look), Contact: domain.Contact{
+		ID: id, DisplayName: a.name(ctx, jid, ""), PhoneNumber: phoneOf(jid), AvatarURL: a.avatar(jid)}}
+	if a.IsConnected() {
+		ctx, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		if info, err := a.cli.GetUserInfo(ctx, []types.JID{jid}); err == nil {
+			p.About = info[jid].Status
+		}
+	}
+	return p, nil
+}
+
 // Find looks for a phone number on WhatsApp.
 func (a *WhatsmeowAdapter) Find(ctx context.Context, phone string) (string, error) {
 	if !a.IsConnected() {

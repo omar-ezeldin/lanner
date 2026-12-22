@@ -22,6 +22,7 @@ import {
   type MessageInfo,
   type GifPage,
   type Contact,
+  type Person,
   type ChatFilter,
   type LinkState,
   type ChatId,
@@ -603,6 +604,23 @@ export class MockEngine implements Transport {
   /** Kept in this browser only. The engine keeps it in its own settings file. */
   async setGifKey(input: { key: string | null }): Promise<void> {
     saveGifKey(input.key);
+  }
+
+  async getPerson(input: { accountId: AccountId; id: string }): Promise<Person> {
+    const store = this.getAccountStore(input.accountId);
+    const groups = Object.values(store.chats).filter((c) => c.isGroup && !c.hasLeft && c.participants.some((p) => p.id === input.id));
+    const member = groups.flatMap((c) => c.participants).find((p) => p.id === input.id);
+    const contact = store.contacts.find((c) => c.id === input.id);
+    const isMe = input.id === 'me';
+    const me = store.account;
+    if (!contact && !member) throw new LannerTransportError({ code: 'NOT_FOUND', message: 'Nobody with this id', retryable: false });
+    return clone({
+      ...(contact ?? { id: input.id, displayName: member!.displayName, avatarColor: member!.avatarColor }),
+      phoneNumber: (isMe ? me.phoneNumber : (contact ?? member)?.phoneNumber) ?? '',
+      avatarUrl: (contact ?? member)?.avatarUrl,
+      ...(isMe && { isMe, displayName: me.displayName }),
+      groups: isMe ? [] : groups.map(({ id, title, avatarUrl }) => ({ id, title, avatarUrl })),
+    });
   }
 
   async listContacts(input: { accountId: AccountId }): Promise<Contact[]> {

@@ -12,6 +12,7 @@ import {
   type MessageInfo,
   type GifPage,
   type Contact,
+  type Person,
   type ChatFilter,
   type LinkState,
   type ChatId,
@@ -741,6 +742,10 @@ export class WsTransport implements Transport {
 
   async setGifKey(input: { key: string | null }): Promise<void> {
     saveGifKey(input.key);
+  }
+
+  getPerson(input: { accountId: AccountId; id: string }): Promise<Person> {
+    return this.request<Person>('GET', '/api/person', { query: input });
   }
 
   listContacts(input: { accountId: AccountId }): Promise<Contact[]> {

@@ -299,7 +299,13 @@ export const Bubble = memo(function Bubble({
                 className={cn('truncate text-[14px] leading-5 font-semibold', (wide || quote) && 'px-1.5')}
                 style={{ color: nameColour(message.senderId, dark) }}
               >
-                <bdi>{message.senderName}</bdi>
+                <button
+                  type="button"
+                  onClick={() => useLannerStore.getState().setPersonCard({ id: message.senderId, name: message.senderName ?? '' })}
+                  className="focus-ring max-w-full truncate rounded-sm align-top underline-offset-2 hover:underline"
+                >
+                  <bdi>{message.senderName}</bdi>
+                </button>
               </p>
             )}
 

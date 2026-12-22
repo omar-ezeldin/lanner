@@ -32,6 +32,7 @@ type Phone interface {
 	Chat(ctx context.Context, id, push string) domain.ChatSummary
 	Contacts(ctx context.Context) ([]domain.Contact, error)
 	Find(ctx context.Context, phone string) (string, error)
+	Person(ctx context.Context, id string) (domain.Person, error)
 	Avatar(ctx context.Context, id string) ([]byte, error)
 	Watch(ctx context.Context, id string)
 	Place(ctx context.Context, id string) (pinned, archived, muted bool, until *string, found bool)
@@ -691,6 +692,25 @@ func (m *Manager) Contacts(ctx context.Context, accountID string) ([]domain.Cont
 		return nil, err
 	}
 	return phone.Contacts(ctx)
+}
+
+// Person tells who somebody is, and which groups both are in.
+func (m *Manager) Person(ctx context.Context, accountID, id string) (domain.Person, error) {
+	acc, phone, err := m.withPhone(accountID)
+	if err != nil {
+		return domain.Person{}, err
+	}
+	p, err := phone.Person(ctx, id)
+	if err != nil {
+		return domain.Person{}, err
+	}
+	p.Groups = []domain.PersonGroup{}
+	if !p.IsMe {
+		if p.Groups, err = acc.store.GroupsWith(id); err != nil {
+			return domain.Person{}, mapStoreErr(err)
+		}
+	}
+	return p, nil
 }
 
 // StartChat gives the chat with one person, a new one if need be.

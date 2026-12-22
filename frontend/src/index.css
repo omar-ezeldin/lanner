@@ -74,9 +74,9 @@
 }
 
 :root {
-  --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
-  --font-arabic: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
-  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  --font-sans: 'Lanner Emoji', 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-arabic: 'Lanner Emoji', 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'Lanner Emoji', ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 

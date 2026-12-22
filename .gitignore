@@ -108,3 +108,7 @@ pnpm-debug.log*
 ehthumbs.db
 Thumbs.db
 Desktop.ini
+
+# Emoji fonts belong to others: never in this repository
+*[Ee]moji*.ttf
+*[Ee]moji*.otf

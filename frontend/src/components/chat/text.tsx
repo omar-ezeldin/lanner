@@ -2,14 +2,40 @@ import { Fragment } from 'react';
 import { cn } from '@/lib/cn';
 import { mentionPlace, parseBlocks, type Inline } from '@/lib/markup';
 import { splitMentions } from '@/lib/suggest';
+import { useLannerStore } from '@/store/useLannerStore';
 import type { Mention } from '@/transport';
+
+/** A name in a text opens their profile. Not a real button: its letters are part of the text and can be selected. */
+function Mentioned({ who }: { who: Mention }) {
+  const look = 'font-semibold text-(--c-link)';
+  if (who.id === 'all') return <bdi className={look}>@{who.name}</bdi>;
+  const open = () => useLannerStore.getState().setPersonCard({ id: who.id, name: who.name });
+  return (
+    <bdi
+      role="button"
+      tabIndex={0}
+      className={cn(look, 'focus-ring cursor-pointer rounded-sm decoration-current/60 underline-offset-2 hover:underline')}
+      onClick={() => {
+        if (!window.getSelection()?.toString()) open();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        e.stopPropagation();
+        open();
+      }}
+    >
+      @{who.name}
+    </bdi>
+  );
+}
 
 /** A message's text: WhatsApp's marks, links, and the people it mentions, each name in its own direction. */
 export function renderText(text: string, mentions?: Mention[]): React.ReactNode {
-  const names: string[] = [];
+  const names: Mention[] = [];
   const marked = mentions?.length
     ? splitMentions(text, mentions)
-        .map((part) => (typeof part === 'string' ? part : mentionPlace(names.push(part.name) - 1)))
+        .map((part) => (typeof part === 'string' ? part : mentionPlace(names.push(part) - 1)))
         .join('')
     : text;
   const blocks = parseBlocks(marked);
@@ -20,9 +46,7 @@ export function renderText(text: string, mentions?: Mention[]): React.ReactNode 
           return <Fragment key={i}>{part.text}</Fragment>;
         case 'mention':
           return (
-            <bdi key={i} className="font-semibold text-(--c-link)">
-              @{names[part.at]}
-            </bdi>
+            <Mentioned key={i} who={names[part.at]!} />
           );
         case 'bold':
           return (

@@ -23,7 +23,9 @@ const clamp = (ratio: number) => Math.max(0, Math.min(1, ratio));
  * screen's own rate, also while the app is busy. A jump (a click, the end) is a
  * short glide at the start of that same animation.
  */
-export function useVoiceProgress({ durationMs, playing, saved, since, speed, onShow }: VoiceProgress) {
+export function useVoiceProgress({ durationMs, playing: on, saved, since, speed, onShow }: VoiceProgress) {
+  // Pressed, but the sound isn't here yet: it stands still, or it would jump back when it comes
+  const playing = on && since !== null;
   const windowRef = useRef<HTMLDivElement>(null);
   const barsRef = useRef<HTMLDivElement>(null);
   const lineRef = useRef<HTMLDivElement>(null);
@@ -96,7 +98,7 @@ export function useVoiceProgress({ durationMs, playing, saved, since, speed, onS
 
   // Play, pause, another speed, or another place from outside
   useLayoutEffect(() => {
-    const passed = playing && since !== null ? (performance.now() - since) * (speed / Math.max(1000, durationMs)) : 0;
+    const passed = playing ? (performance.now() - since) * (speed / Math.max(1000, durationMs)) : 0;
     start(saved + passed);
     return () => {
       place.current = { ratio: now(), since: null, perMs: 0 };

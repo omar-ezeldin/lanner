@@ -13,6 +13,8 @@ import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary } from '@/transport';
 
 export const ROW_HEIGHT = 70;
+/** From one row to the next: two lit rows beside each other stay two. */
+export const ROW_STEP = ROW_HEIGHT + 3;
 
 export const ChatRow = memo(function ChatRow({
   chat,
@@ -47,7 +49,7 @@ export const ChatRow = memo(function ChatRow({
 
   return (
     <div className="group/row relative h-full px-2">
-      {inside && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-[30px] z-10 w-px bg-line" />}
+      {inside && <span aria-hidden="true" className="pointer-events-none absolute top-0 -bottom-[3px] left-[30px] z-10 w-px bg-line" />}
       <button
         type="button"
         data-chat-id={chat.id}

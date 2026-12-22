@@ -222,7 +222,24 @@ func TestMentionsAndGroups(t *testing.T) {
 	if body != "yes @900002" || ci.MentionedJID[0] != annaLID.String() {
 		t.Fatalf("out: %q %v", body, ci)
 	}
+	p, err := a.Person(context.Background(), annaJID.String())
+	if err != nil || p.PhoneNumber != "+15550000002" || p.IsMe {
+		t.Fatalf("person: %+v %v", p, err)
+	}
+	with := func() int { g, _ := acc.store.GroupsWith(annaJID.String()); return len(g) }
+	if with() != 1 {
+		t.Fatal("the group both are in is missing")
+	}
+	if p, err = a.Person(context.Background(), "me"); err != nil || !p.IsMe {
+		t.Fatalf("me: %+v %v", p, err)
+	}
+	if _, err = a.Person(context.Background(), club.String()); err == nil {
+		t.Fatal("a group is no person")
+	}
 	a.callbacks.OnGroups(nil, true)
+	if with() != 0 {
+		t.Fatal("a group that was left is still in common")
+	}
 	if d, _ = m.GetChat("acc", club.String()); !d.HasLeft {
 		t.Fatal("still in a group the phone doesn't have")
 	}

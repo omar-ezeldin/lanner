@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MotionConfig } from 'motion/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -588,6 +588,9 @@ describe('AppShell', () => {
     // Pausing keeps the place
     const plays = screen.getAllByRole('button', { name: 'Play voice note' });
     await user.click(plays[plays.length - 1]!);
+    // No sound here: the player would say that it is heard
+    expect(useLannerStore.getState().voicePlayback.since).toBeNull();
+    act(() => useLannerStore.getState().voiceGoesOn(0));
     await new Promise((r) => setTimeout(r, 400));
     await user.click(screen.getByRole('button', { name: 'Pause voice note' }));
     const paused = useLannerStore.getState().voicePlayback;

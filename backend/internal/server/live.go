@@ -67,6 +67,9 @@ func (s *Server) registerLiveRoutes() {
 	s.mux.HandleFunc("GET /api/contacts", func(w http.ResponseWriter, r *http.Request) {
 		answer(w)(s.mgr.Contacts(r.Context(), r.URL.Query().Get("accountId")))
 	})
+	s.mux.HandleFunc("GET /api/person", func(w http.ResponseWriter, r *http.Request) {
+		answer(w)(s.mgr.Person(r.Context(), r.URL.Query().Get("accountId"), r.URL.Query().Get("id")))
+	})
 	s.mux.HandleFunc("GET /api/stickers", func(w http.ResponseWriter, r *http.Request) {
 		answer(w)(s.mgr.Stickers(r.URL.Query().Get("accountId")))
 	})

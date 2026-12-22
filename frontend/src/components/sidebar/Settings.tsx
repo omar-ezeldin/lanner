@@ -1,12 +1,14 @@
-import { AudioLines, ChevronRight, DownloadCloud, EyeOff, Ghost, Gauge, HardDriveDownload, ImagePlay, PhoneIncoming, Moon, Smartphone, Unlink } from 'lucide-react';
+import { AudioLines, ChevronRight, DownloadCloud, EyeOff, Ghost, Gauge, HardDriveDownload, ImagePlay, PhoneIncoming, Moon, Smartphone, Smile, Unlink } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GifKey } from '@/components/composer/GifKey';
+import { EmojiFont } from '@/components/modals/EmojiFont';
 import { Avatar } from '@/components/ui/Avatar';
 import { Dialog } from '@/components/ui/Dialog';
 import { Switch } from '@/components/ui/Switch';
 import { Menu, pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { MenuChoice } from '@/components/ui/SubMenu';
+import { emojiFontName } from '@/lib/emojiFont';
 import { useLannerStore, VOICE_SPEEDS } from '@/store/useLannerStore';
 
 const KEYS: Array<[string, string]> = [
@@ -57,6 +59,9 @@ export function Settings() {
   const showNotice = useLannerStore((s) => s.showNotice);
   const [gifKey, setHasKey] = useState(false);
   const [gifOpen, setGifOpen] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiFont, setEmojiFont] = useState<string | null>(null);
+  useEffect(() => void emojiFontName().then(setEmojiFont), []);
   useEffect(() => {
     hasGifKey().then(setHasKey, () => {});
   }, [hasGifKey]);
@@ -143,6 +148,13 @@ export function Settings() {
         detail="Save your chats on this computer"
         onClick={() => setBackupModalOpen(true)}
       />
+      <Row
+        icon={<Smile size={20} strokeWidth={1.75} />}
+        title="Emoji"
+        detail={emojiFont ? 'From your own file' : 'Your computer’s own'}
+        onClick={() => setEmojiOpen(true)}
+      />
+      <EmojiFont open={emojiOpen} name={emojiFont} onChange={setEmojiFont} onClose={() => setEmojiOpen(false)} />
       <Row
         icon={<ImagePlay size={20} strokeWidth={1.75} />}
         title="GIF search"

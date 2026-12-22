@@ -15,6 +15,7 @@ import { Backups } from '@/components/modals/Backups';
 import { groupsCommunities, listRows } from '@/lib/communities';
 import { LinkWindow, Welcome } from '@/components/link/LinkPhone';
 import { MessageInfo } from '@/components/modals/MessageInfo';
+import { PersonCard } from '@/components/modals/PersonCard';
 import { StickerCard } from '@/components/modals/StickerCard';
 import { Reacted } from '@/components/modals/Reacted';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
@@ -342,6 +343,7 @@ export function AppShell() {
       <SendAgain />
       <MessageInfo />
       <StickerCard />
+      <PersonCard onOpenChat={openChat} />
       <Reacted />
       <Ask />
       <QuickSearch onNewChat={newChat} onOpenChat={openChat} onOpenMessage={openMessage} />

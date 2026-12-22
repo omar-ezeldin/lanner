@@ -153,3 +153,7 @@ Only the picture that the program put into the file is shown. Of 61 real files l
 - **For me** can be undone for six seconds; WhatsApp is told after that.
 
 Sources: [Apple, context menus](https://developer.apple.com/design/human-interface-guidelines/context-menus) and [menus](https://developer.apple.com/design/human-interface-guidelines/menus) (relevance, few items, about three groups, one level, hide what doesn't apply, no shortcuts); [Microsoft](https://learn.microsoft.com/en-us/windows/win32/uxguide/cmd-menus) (never the only way, "…", groups of seven or fewer); [GNOME](https://developer.gnome.org/hig/patterns/controls/menus.html) (3 to 12 items, submenus 3 to 6); [NN/g](https://www.nngroup.com/articles/contextual-menus-guidelines/) (secondary actions, a visible trigger, no mixing of unrelated things). Signal Desktop's own message menu was read for comparison: it also has a single Delete.
+
+## Emoji from a file
+
+Lanner shows the computer's own emoji, unless the person chooses a font file in Settings > Emoji (`frontend/src/lib/emojiFont.ts`). The file is copied into the app's own storage on that computer. Such fonts belong to others: none is ever in this repository, the installer, the website or a test page (`.gitignore` keeps them out). Only emoji use it; digits, © and ™ stay in the text font. Firefox can't draw fonts made of bitmaps, the installed app and Chrome can.

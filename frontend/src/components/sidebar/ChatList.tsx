@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useMemo, useRef } from 'react';
-import { ChatRow, ROW_HEIGHT } from '@/components/sidebar/ChatRow';
+import { ChatRow, ROW_HEIGHT, ROW_STEP } from '@/components/sidebar/ChatRow';
 import { CommunityRow } from '@/components/sidebar/CommunityRow';
 import { listRows, openKey, type ListRow } from '@/lib/communities';
 import { useListShift } from '@/motion/useListShift';
@@ -35,14 +35,14 @@ export function ChatList({
   );
   const ids = useMemo(() => rows.map((r) => r.id), [rows]);
   const inside = useMemo(() => new Set(rows.flatMap((r) => (r.kind === 'chat' && r.inside ? [r.id] : []))), [rows]);
-  useListShift(scrollRef, ids, ROW_HEIGHT, inside);
-  const hover = useSlidingHover(rows.length, ROW_HEIGHT, ids);
+  useListShift(scrollRef, ids, ROW_STEP, inside);
+  const hover = useSlidingHover(rows.length, ROW_STEP, ids);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     getItemKey: (i) => ids[i] ?? i,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => ROW_STEP,
     overscan: 6,
     initialRect: { width: 340, height: 720 },
   });
@@ -92,7 +92,7 @@ export function ChatList({
           className="travel absolute inset-x-2 top-0 rounded-xl bg-active"
           style={{
             height: ROW_HEIGHT,
-            transform: `translateY(${Math.max(0, lastAt.current) * ROW_HEIGHT}px)`,
+            transform: `translateY(${Math.max(0, lastAt.current) * ROW_STEP}px)`,
             opacity: at === -1 ? 0 : 1,
           }}
         />
