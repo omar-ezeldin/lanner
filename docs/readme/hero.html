@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- The picture at the top of the README. make.mjs turns the clock and photographs it. -->
+<style>
+  @font-face { font-family: Jakarta; src: url(../../site/fonts/plus-jakarta-sans-latin-800-normal.woff2); font-weight: 800; }
+  @font-face { font-family: Jakarta; src: url(../../site/fonts/plus-jakarta-sans-latin-700-normal.woff2); font-weight: 700; }
+  body { margin: 0; background: transparent; }
+  canvas { display: block; width: 1280px; height: 560px; }
+</style>
+<canvas id="c" width="1280" height="560"></canvas>
+<script src="../../site/falcon.js"></script>
+<script>
+  const W = 1280, H = 560, g = document.getElementById('c').getContext('2d');
+  const TONES = { cap: '#0b2a1b', cheek: '#fbf8ea', pale: '#fbf8ea', back: '#0f4d31', back2: '#14613d', beak: '#4b5b66', cere: '#ffc92e', eye: '#ffd52e', eye2: '#f2b91c', eye3: '#ffe272', pupil: '#17100a', pupil2: '#33241a', glint: '#ffffff', cover: '#0c3b26', cover2: '#10492f', wing: '#fbf8ea', wing2: '#e6ecd9', long: '#0a2f1f', long2: '#0e3d28', crown: '#d9a441', drop: '#1c4a34', claw: '#1d2a30', band: '#bccbb0', bar: '#1f6443', shaft: '#2a7a54', tip: '#e6ecd9' };
+  const LOOKS = {
+    day: { sky: '#2fd67c', far: '#28c36f', land: '#1fae62', word: '#fbf8ea', line: '#04200f', tint: 0 },
+    night: { sky: '#0a1a12', far: '#0e2419', land: '#123021', word: '#25cf72', line: '#e6efe8', tint: 0.08 },
+  };
+  // The same hills come round again after `count` of them, so the film has no seam
+  const hills = (at, base, tall, step, count, seed) => {
+    const shift = at * step * count, first = Math.floor(shift / step) - 1;
+    g.beginPath(); g.moveTo(-step, H);
+    for (let n = first; (n - first) * step < W + step * 3; n++) {
+      const m = ((n % count) + count) % count, a = Math.abs(Math.sin(m * 12.9898 + seed) * 43758.5453) % 1;
+      g.lineTo(n * step - shift, base - tall * (0.25 + 0.75 * a));
+    }
+    g.lineTo(W + step, H); g.closePath(); g.fill();
+  };
+  // t from 0 to 1 is once round
+  window.show = (look, t, o = {}) => {
+    const L = LOOKS[look], turn = t * Math.PI * 2;
+    g.clearRect(0, 0, W, H); g.save(); g.beginPath(); g.roundRect(0, 0, W, H, 28); g.clip();
+    g.fillStyle = L.sky; g.fillRect(0, 0, W, H);
+    g.fillStyle = L.far; hills(t, H * 0.86, H * 0.2, 150, 6, 3);
+    g.fillStyle = L.word; g.textAlign = 'center'; g.font = '800 340px Jakarta'; g.letterSpacing = '-16px'; g.fillText('Lanner', W / 2 - 8, 372);
+    g.fillStyle = L.land; hills(t, H * 1.02, H * 0.2, 130, 12, 8);
+    // In on the left, over the name and out on the right; then the name stands alone for a while
+    const u = o.u ?? (t * 1.45) - 0.08;
+    if (u > 0 && u < 1) {
+      const a = u * Math.PI * 2 * 5.5 + 1.9, p = 0.72 + 0.2 * Math.cos(u * Math.PI * 2), c = Math.cos(a), px = 285;
+      const x = -520 + (W + 1010) * u, y = H * (0.5 - 0.16 * Math.sin(u * Math.PI)) + px * 0.07 * p * c, flap = 0.14;
+      drawFalcon(g, { x, y, size: px, tones: TONES, ground: L.sky, tint: L.tint, pose: {
+        fold: 0, bank: 0.5 - 0.3 * u, pitch: 0.24 - 0.34 * u - 0.05 * p * Math.sin(a), yaw: 1.2 - 0.1 * u,
+        flap: flap + p * (0.05 + 0.75 * c), hand: flap + p * (0.05 + Math.cos(a - 0.75)), tuck: 0.5 * p * Math.max(0, -Math.sin(a - 0.3)), flex: 0.16 * p * Math.sin(a), brake: 0, nod: 0, look: 0, legs: 0, rest: 0 } });
+    }
+    g.restore();
+  };
+</script>

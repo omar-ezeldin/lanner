@@ -1,123 +1,165 @@
-# Lanner
+<div align="center">
 
-An independent WhatsApp app for Windows, named after a falcon. Built with **Go**, **Wails v3** and **React**.
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/readme/hero-night-still.webp" />
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/hero-day-still.webp" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-night.webp" />
+  <img src="docs/readme/hero-day.webp" alt="Lanner. A falcon flies across the name, low over green hills." width="100%" />
+</picture>
 
-![Lanner with made-up chats](site/shots/chats.webp)
+# There before you blink.
 
-- **Reads quietly.** No blue ticks, no "online", no "typing", until you turn it off.
-- **Chats, status, channels, groups and communities**, with several accounts side by side.
-- **Your chats stay on your computer**, in a database per account. Lanner has no server of its own.
-- **Arabic and English**, each message its own way round.
-- **Every movement plays back in reverse**, on `transform` and `opacity` only, and stands still when Windows asks for less motion.
+An independent app for WhatsApp on Windows, named after a falcon.<br />
+Your chats open at once, stay on your computer, and nobody sees you read them.
 
-It can't call, it can't open photos that are to be seen once, and it only runs on Windows so far. WhatsApp doesn't support apps like this one and may block a number that uses one.
+[**Download for Windows**](https://github.com/omar-ezeldin/lanner/releases) &nbsp;·&nbsp; [What’s in it](#everything-lands-in-one-place) &nbsp;·&nbsp; [What it can’t do](#what-it-cant-do) &nbsp;·&nbsp; [How it’s built](#how-its-built)
 
-## Install
+<br />
 
-Take the newest `…-windows-amd64-setup.exe` from [Releases](https://github.com/omar-ezeldin/lanner/releases). Windows warns you the first time, because the installer has no certificate yet: "More info", then "Run anyway". From then on it updates itself when you close it.
+<img src="docs/readme/app.webp" alt="Lanner in use: a chat opens, a message is written and sent, a photo opens out of its message and goes back, and the whole window turns from dark to light and back." width="100%" />
 
-**Lanner Canary** gets every change first and lives beside **Lanner**, with its own chats and settings.
+<sub>Filmed in the app itself, with made-up people.</sub>
 
----
+</div>
 
-## Tech Stack
+<br />
 
-| Layer | Technology | Role |
-|---|---|---|
-| **Frontend UI** | React 19, TypeScript, Vite, Tailwind CSS | Views, virtualized lists, composer, media lightbox, command palette |
-| **State & Motion** | Zustand, `motion/react` | Client state backed strictly by `Transport`, spring choreography |
-| **Icons & Fonts** | Lucide, `Plus Jakarta Sans`, `IBM Plex Sans Arabic` | Minimal iconography and bilingual typography |
-| **Core Engine** | Go 1.26+, `whatsmeow` | Multi-device WhatsApp protocol, local events, media pipeline |
-| **Storage** | SQLite (WAL + FTS5) | Per-account isolated DBs, `<5ms` search across 100k+ messages |
-| **Desktop Shell** | Wails v3 (system WebView) | Native tray, Tray Sleep, notifications, installers, auto-updater |
-| **Testing** | Vitest, Playwright | Unit/integration tests, visual & motion QA |
+## Read it. Say nothing.
 
----
+Someone writes. You read it. On their phone it stays at “delivered”.
 
-## Architecture Overview
+**No blue ticks. No “online”. No “typing”.** That’s how Lanner starts. Two switches under Privacy turn it off.
 
+<br />
+
+## Everything lands in one place
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="site/shots/groups.webp" alt="A group chat in Lanner" /><br />
+      <b>Groups and communities</b><br />
+      Make one, join one with a link, change its name and its rules.
+    </td>
+    <td width="50%" valign="top">
+      <img src="site/shots/channels.webp" alt="The channels page in Lanner" /><br />
+      <b>Channels</b><br />
+      On a page of their own. They never sit between your chats.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="site/shots/status.webp" alt="A status in Lanner" /><br />
+      <b>Status</b><br />
+      Watch, answer, or post your own.
+    </td>
+    <td width="50%" valign="top">
+      <img src="site/shots/day.webp" alt="Lanner in its light theme" /><br />
+      <b>By day</b><br />
+      The same app with the light on.
+    </td>
+  </tr>
+</table>
+
+- **Arabic and English in the same chat**, each message its own way round.
+- **Several accounts** side by side, each with its own database.
+- **Answer from the notification**, on whichever screen you’re looking at.
+- **Voice messages and videos wait for Bluetooth headphones**, so picture and sound stay together.
+- **What opens also closes.** Every movement has its way back, and all of them stand still when Windows asks for less motion.
+- **It updates itself** when you close it.
+
+<br />
+
+## Put it on your computer
+
+1. Take the newest `…-windows-amd64-setup.exe` from [**Releases**](https://github.com/omar-ezeldin/lanner/releases).
+2. Windows warns you the first time, because Lanner has no certificate yet: **More info**, then **Run anyway**.
+3. Scan the code with your phone. Your old chats come along.
+
+For now there is only **Lanner Canary**, the version that gets every change first. When **Lanner** itself comes out, the two live beside each other, each with its own chats and settings.
+
+<br />
+
+## What it can’t do
+
+| | |
+|---|---|
+| **Calls** | Your phone still has to ring. |
+| **Photos to be seen once** | They open on your phone only. |
+| **Mac, Linux, phones** | Windows only for now. |
+| **Promise you anything** | It’s early, and WhatsApp doesn’t support apps like this one. **It may block a number that uses one.** |
+
+<br />
+
+## How it’s built
+
+```mermaid
+flowchart LR
+  W([WhatsApp]) <--> E
+  subgraph computer [Your computer]
+    E["<b>Engine</b><br/>Go · whatsmeow"] <--> D[("<b>One database<br/>per account</b><br/>SQLite · FTS5")]
+    E <-->|"Transport<br/>one typed contract"| U["<b>Window</b><br/>React · motion"]
+    S["<b>Shell</b><br/>Wails · WebView2"] --- U
+    S --- E
+  end
 ```
-┌──────────────────────────────────────────────────────────┐
-│                 Wails v3 Desktop Shell                   │
-│       (System Tray · Tray Sleep · OS Notifications)      │
-│  ┌────────────────────────────────────────────────────┐  │
-│  │           React + TypeScript Frontend              │  │
-│  │   Components → Zustand Stores → Transport Layer    │  │
-│  └─────────────────────────┬──────────────────────────┘  │
-│                            │ RPC + Real-Time Event Stream │
-│  ┌─────────────────────────┴──────────────────────────┐  │
-│  │         Go Engine  /  MockEngine (demo)            │  │
-│  │  whatsmeow · SQLite WAL+FTS5 · Media · Updater     │  │
-│  └────────────────────────────────────────────────────┘  │
-└──────────────────────────────────────────────────────────┘
-```
 
-All UI components communicate exclusively through the typed `Transport` interface (`frontend/src/transport/`). The demo in the browser runs a `MockEngine` with made-up chats behind that contract; the desktop app runs the Go engine.
+There is no Lanner server in that picture, because there is none.
 
----
-
-## Work on it
-
-Requires **Node.js 22+** and **pnpm 10+**.
+The window knows the engine only through [one contract](docs/contracts.md). Behind it can stand the real engine or a made-up one, so the whole app also runs in a browser, without a phone and without anybody’s chats:
 
 ```bash
-# Install workspace dependencies
 pnpm install
+pnpm dev          # the app with made-up chats
+```
 
-# Start the Vite dev server (runs MockEngine in the browser)
-pnpm dev
+<details>
+<summary><b>Everything else for people who want to work on it</b></summary>
 
-# Type-check all TypeScript code
+<br />
+
+You need **Node.js 22+** and **pnpm 10+**; for the engine and the shell also **Go 1.26+**.
+
+```bash
 pnpm typecheck
-
-# Run unit & component tests
 pnpm test
-
-# Build the production frontend bundle
 pnpm build
+
+cd backend && go vet ./... && go test ./...
 ```
 
-For interactive motion debugging in development, open the built-in Motion Inspector (`0.25x` slow-motion playback) documented in [docs/motion.md](docs/motion.md).
+| Folder | What’s in it |
+|---|---|
+| `frontend/` | The window: React 19, TypeScript, Vite, Tailwind CSS, Zustand, `motion` |
+| `backend/` | The engine: Go, `whatsmeow`, SQLite with full-text search |
+| `desktop/` | The shell: Wails v3, tray, notifications, installer, updater |
+| `site/` | The website, and the falcon |
+| `docs/` | How it all works, and why |
+
+| Read | About |
+|---|---|
+| [AGENTS.md](AGENTS.md) | The rules of the house, for people and for AI agents |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Branches, tests, commits |
+| [Architecture](docs/architecture.md) | What runs where |
+| [Contracts](docs/contracts.md) | Every call and event between window and engine |
+| [Design](docs/design-system.md) · [Motion](docs/motion.md) | Colours, type, right-to-left, springs |
+| [Database](docs/database.md) | What is kept, and how it’s backed up |
+| [Releases and updates](docs/release-and-updates.md) | Channels, signing, the updater |
+| Decisions | [Go, Wails, React](docs/adr/001-go-wails-react.md) · [Transport and tray](docs/adr/002-transport-and-tray-sleep.md) · [Accounts and backups](docs/adr/003-multi-account-and-backup.md) · [Releases](docs/adr/004-release-and-updater.md) |
+
+The pictures at the top are made by [`docs/readme/make.mjs`](docs/readme/make.mjs).
+
+</details>
+
+<br />
 
 ---
 
-## Repository Structure
+<div align="center">
+<sub>
 
-```text
-lanner/
-├── frontend/          # React + TypeScript + Vite client (MockEngine + UI)
-├── backend/           # Go core engine (whatsmeow, SQLite WAL+FTS5, local API)
-├── desktop/           # Wails v3 shell, tray sleep, installers, updater
-├── site/              # The website
-├── docs/              # Architecture, contracts, design system, motion, DB, releases, ADRs
-├── .github/           # Issue/PR templates and CI/Release workflows
-├── AGENTS.md          # Hard invariants and conventions for contributors & AI agents
-├── CONTRIBUTING.md    # Branching, testing, Stable vs Canary workflow, commit style
-└── LICENSE            # MIT License
-```
+Lanner is independent. It isn’t made, approved or supported by WhatsApp or Meta.<br />
+[MIT](LICENSE) © 2026 Omar Ezzeldin
 
----
-
-## Documentation
-
-Start here before making changes:
-
-- [AGENTS.md](AGENTS.md) — Architecture map, hard invariants, commands, and conventions
-- [CONTRIBUTING.md](CONTRIBUTING.md) — Workflow, testing, Stable vs Canary QA, and commit format
-- [docs/architecture.md](docs/architecture.md) — Process model, data flow, Tray Sleep, and RAM budgets
-- [docs/contracts.md](docs/contracts.md) — Complete `Transport` RPC & event contract + TS/Go parity rules
-- [docs/design-system.md](docs/design-system.md) — Color tokens, typography, RTL/bidi rules, and layout specs
-- [docs/motion.md](docs/motion.md) — Spring tokens, GPU rules, `layoutId` registry, and Motion Inspector
-- [docs/database.md](docs/database.md) — Per-account SQLite WAL + FTS5 schema, backups, and exports
-- [docs/release-and-updates.md](docs/release-and-updates.md) — Channels, packaging, signed manifests, and updater flow
-- `docs/adr/` — Architecture Decision Records ([001](docs/adr/001-go-wails-react.md), [002](docs/adr/002-transport-and-tray-sleep.md), [003](docs/adr/003-multi-account-and-backup.md), [004](docs/adr/004-release-and-updater.md))
-
----
-
-## Disclaimer
-
-Lanner is an independent, unofficial client and is not affiliated with, endorsed by, or sponsored by WhatsApp LLC or Meta Platforms, Inc.
-
-## License
-
-MIT © 2026 Omar Ezzeldin — see [LICENSE](LICENSE).
+</sub>
+</div>
