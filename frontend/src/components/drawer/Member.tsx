@@ -28,7 +28,7 @@ export function Member({
       {admin && <span className="content-in text-[12px] text-ink2">Admin</span>}
     </>
   );
-  if (me) return <li className="flex h-13 items-center gap-3 px-3">{inside}</li>;
+  if (me) return <li className="flex h-13 items-center gap-3 ps-3 pe-[42px]">{inside}</li>;
 
   const setRole = (role: 'admin' | 'member') => {
     close();

@@ -839,9 +839,9 @@ export function createInitialFixtureState(): InitialFixtureState {
       isPinned: true,
       participants: [
         mePersonal,
-        { id: 'user-mama', displayName: 'ماما', avatarColor: '#F472B6', role: 'admin' },
-        { id: 'user-baba', displayName: 'بابا', avatarColor: '#60A5FA', role: 'admin' },
-        { id: 'user-salma', displayName: 'سلمى', avatarColor: '#A78BFA', role: 'member' },
+        { id: 'user-mama', displayName: 'ماما', phoneNumber: '+20 100 000 0043', avatarColor: '#F472B6', role: 'admin' },
+        { id: 'user-baba', displayName: 'بابا', phoneNumber: '+20 100 000 0044', avatarColor: '#60A5FA', role: 'admin' },
+        { id: 'user-salma', displayName: 'سلمى', phoneNumber: '+20 100 000 0045', avatarColor: '#A78BFA', role: 'member' },
       ],
       messages: familyMessages,
       createdAt: isoMinutesAgo(80_000),
@@ -945,7 +945,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       isArchived: true,
       participants: [
         mePersonal,
-        { id: 'user-courier', displayName: 'Old Delivery', avatarColor: '#78716C', role: 'member' },
+        { id: 'user-courier', displayName: 'Old Delivery', phoneNumber: '+20 100 000 0046', avatarColor: '#78716C', role: 'member' },
       ],
       messages: deliveryMessages,
       createdAt: isoMinutesAgo(15_000),
@@ -1254,8 +1254,8 @@ export function createInitialFixtureState(): InitialFixtureState {
       isPinned: true,
       participants: [
         meWork,
-        { id: 'user-layla', displayName: 'Layla Mansour', avatarColor: '#F59E0B', role: 'admin' },
-        { id: 'user-tarek', displayName: 'Tarek Zaki', avatarColor: '#34D399', role: 'member' },
+        { id: 'user-layla', displayName: 'Layla Mansour', phoneNumber: '+20 100 000 0047', avatarColor: '#F59E0B', role: 'admin' },
+        { id: 'user-tarek', displayName: 'Tarek Zaki', phoneNumber: '+20 100 000 0048', avatarColor: '#34D399', role: 'member' },
       ],
       messages: designGuildMessages,
       createdAt: isoMinutesAgo(60_000),
@@ -1297,8 +1297,8 @@ export function createInitialFixtureState(): InitialFixtureState {
       isPinned: false,
       participants: [
         meWork,
-        { id: 'user-nadia', displayName: 'Nadia Farouk', avatarColor: '#A78BFA', role: 'admin' },
-        { id: 'user-rami', displayName: 'Rami Adel', avatarColor: '#34D399', role: 'member' },
+        { id: 'user-nadia', displayName: 'Nadia Farouk', phoneNumber: '+20 100 000 0049', avatarColor: '#A78BFA', role: 'admin' },
+        { id: 'user-rami', displayName: 'Rami Adel', phoneNumber: '+20 100 000 0050', avatarColor: '#34D399', role: 'member' },
       ],
       messages: releaseOpsMessages,
       createdAt: isoMinutesAgo(32_000),
@@ -1341,7 +1341,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       isArchived: true,
       participants: [
         meWork,
-        { id: 'user-vendor', displayName: 'Paper Supplier', avatarColor: '#78716C', role: 'member' },
+        { id: 'user-vendor', displayName: 'Paper Supplier', phoneNumber: '+20 100 000 0051', avatarColor: '#78716C', role: 'member' },
       ],
       messages: vendorMessages,
       createdAt: isoMinutesAgo(90_000),

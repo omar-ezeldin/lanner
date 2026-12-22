@@ -14,7 +14,8 @@ const EDGE = 12;
 /**
  * A call lies over the app and leaves it usable: write, open another chat, move
  * the window aside, or make it small. Nothing here takes the focus from the
- * message box.
+ * message box. It is above dialogs and open photos: a call must always be
+ * possible to answer and to end.
  */
 export function CallWindow() {
   const call = useLannerStore((s) => s.call);
@@ -62,13 +63,25 @@ function Frame({ call }: { call: Call }) {
     el.addEventListener('pointercancel', stop);
   };
 
+  /** A click in here gives the focus back to whatever was being typed in. */
+  const typedIn = useRef<Element | null>(null);
   const ringing = call.incoming && call.state === 'ringing';
   return (
-    <div ref={moveRef} className="fixed top-[72px] right-5 z-50 max-w-[calc(100vw-24px)]">
+    <div ref={moveRef} className="fixed top-[72px] right-5 z-[60] max-w-[calc(100vw-24px)]">
       <Pop away="translateY(-16px) scale(0.92)" className="origin-top-right">
         <section
           aria-label={`${call.video ? 'Video' : 'Voice'} call with ${call.title}`}
+          onPointerDownCapture={() => {
+            typedIn.current = document.activeElement;
+          }}
           onPointerDown={drag}
+          onClick={(e) => {
+            const field = typedIn.current;
+            // `detail` is 0 when a key pressed the button
+            if (e.detail > 0 && field instanceof HTMLElement && field.isConnected && !e.currentTarget.contains(field)) {
+              field.focus({ preventScroll: true });
+            }
+          }}
           className="touch-none cursor-grab rounded-2xl bg-raised text-ink shadow-(--c-shadow) active:cursor-grabbing"
         >
           <AnimatePresence initial={false} mode="popLayout">

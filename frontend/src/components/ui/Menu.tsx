@@ -150,7 +150,7 @@ function MenuBody({ at, label, onClose, children }: MenuProps & { at: MenuPoint 
       aria-label={label}
       tabIndex={-1}
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-50 min-w-[196px] rounded-xl bg-raised p-1.5 shadow-(--c-shadow) outline-none"
+      className="fixed z-[70] min-w-[196px] rounded-xl bg-raised p-1.5 shadow-(--c-shadow) outline-none"
     >
       {children}
     </div>

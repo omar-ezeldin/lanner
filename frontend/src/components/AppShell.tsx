@@ -280,7 +280,6 @@ export function AppShell() {
       </AnimatePresence>
 
       <PhotoViewer onJumpToMessage={jump} />
-      {/* Over an open photo too: somebody may be calling */}
       <CallWindow />
       <SendAgain />
       <MessageInfo />
