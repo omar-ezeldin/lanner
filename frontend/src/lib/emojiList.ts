@@ -28,11 +28,17 @@ function drawer(): ((emoji: string) => boolean) | null {
   ctx.font = `16px ${getComputedStyle(document.body).fontFamily}`;
   ctx.textBaseline = 'top';
   const one = ctx.measureText('😀').width;
-  return (emoji) => {
-    if (ctx.measureText(emoji).width > one * 1.4) return false;
+  const draw = (emoji: string) => {
     ctx.clearRect(0, 0, 24, 24);
     ctx.fillText(emoji, 2, 2);
-    const { data } = ctx.getImageData(0, 0, 24, 24);
+    return ctx.getImageData(0, 0, 24, 24).data;
+  };
+  const blackFlag = draw('🏴').join();
+  return (emoji) => {
+    if (ctx.measureText(emoji).width > one * 1.4) return false;
+    const data = draw(emoji);
+    // A flag that isn't known comes out as the black one
+    if (emoji.startsWith('🏴') && data.join() === blackFlag) return false;
     // The box for "not known" is black, a picture has a colour somewhere
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3]! > 100 && Math.max(data[i]!, data[i + 1]!, data[i + 2]!) - Math.min(data[i]!, data[i + 1]!, data[i + 2]!) > 24) return true;
