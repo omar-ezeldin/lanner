@@ -21,8 +21,8 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Lanner"
 
 !define REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\${ID}"
-!define MUI_ICON "..\icon.ico"
-!define MUI_UNICON "..\icon.ico"
+!define MUI_ICON "${ICON}"
+!define MUI_UNICON "${ICON}"
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "${NAME} is installed"
 !define MUI_FINISHPAGE_TEXT "It is in the Start menu, and keeps itself up to date."
@@ -103,6 +103,8 @@ Section
   swapped:
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${NAME}.exe"
+  ; Windows keeps old pictures of programs until somebody says that they changed (SHCNE_ASSOCCHANGED)
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   WriteRegStr HKCU "${REG}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${REG}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${REG}" "Publisher" "Lanner"

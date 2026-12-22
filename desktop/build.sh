@@ -7,8 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 version="${1:?which version, for example 0.1.0-canary.1}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-canary\.[0-9]+)?$ ]] || { echo "not a version: $version" >&2; exit 1; }
-name="Lanner"; id="com.lanner.stable"
-if [[ "$version" == *-canary.* ]]; then name="Lanner Canary"; id="com.lanner.canary"; fi
+name="Lanner"; id="com.lanner.stable"; icon="../icon.ico"
+if [[ "$version" == *-canary.* ]]; then name="Lanner Canary"; id="com.lanner.canary"; icon="../canary/icon.ico"; fi
 numbers="${version%%-*}.0"; [[ "$version" == *-canary.* ]] && numbers="${version%%-*}.${version##*.}"
 
 find web -mindepth 1 ! -name .gitignore ! -name placeholder.txt -delete
@@ -16,7 +16,7 @@ find web -mindepth 1 ! -name .gitignore ! -name placeholder.txt -delete
 mv web/next/* web/ && rmdir web/next
 
 mkdir -p bin
-sed "s/@NAME@/$name/" packaging/windows/winres.json > packaging/windows/winres.tmp.json
+sed "s/@NAME@/$name/; s#@ICON@#$icon#" packaging/windows/winres.json > packaging/windows/winres.tmp.json
 go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64 --in packaging/windows/winres.tmp.json \
   --product-version "$numbers" --file-version "$numbers" --out rsrc
 rm packaging/windows/winres.tmp.json
@@ -27,6 +27,6 @@ rm -f rsrc_windows_*.syso
 
 out="$PWD/bin/${name// /-}-$version-windows-amd64-setup.exe"
 path() { if [[ "${MAKENSIS:-}" == *.exe ]]; then wslpath -w "$1"; else echo "$1"; fi; }
-(cd packaging/windows && "${MAKENSIS:-makensis}" -V2 "-DNAME=$name" "-DID=$id" "-DVERSION=$version" "-DNUMBERS=$numbers" \
+(cd packaging/windows && "${MAKENSIS:-makensis}" -V2 "-DNAME=$name" "-DID=$id" "-DICON=${icon//\//\\}" "-DVERSION=$version" "-DNUMBERS=$numbers" \
   "-DEXE=$(path "$exe")" "-DOUT=$(path "$out")" installer.nsi)
 ls -l "$out"

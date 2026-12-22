@@ -54,6 +54,7 @@ func main() {
 	channel, name, id := "stable", "Lanner", "com.lanner.stable"
 	if strings.Contains(version, "-canary.") {
 		channel, name, id = "canary", "Lanner Canary", "com.lanner.canary"
+		trayIcon, trayIconNew = canaryTrayIcon, canaryTrayIconNew
 	}
 	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(publicKey))
 	if err != nil {

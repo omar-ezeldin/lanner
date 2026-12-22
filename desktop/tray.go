@@ -25,6 +25,14 @@ var trayIcon []byte
 //go:embed packaging/tray-new.png
 var trayIconNew []byte
 
+// Canary's feather is yellow, so that the two can be told apart side by side
+//
+//go:embed packaging/canary/tray.png
+var canaryTrayIcon []byte
+
+//go:embed packaging/canary/tray-new.png
+var canaryTrayIconNew []byte
+
 // background is Lanner without its window: the icon beside the clock and the notifications.
 type background struct {
 	name     string
