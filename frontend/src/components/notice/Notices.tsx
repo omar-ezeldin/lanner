@@ -244,6 +244,7 @@ function Card({ card, typing, onTyping, onGone }: LookProps) {
       >
         <X size={16} strokeWidth={2} />
       </button>
+      {!card.noReply && (
       <div className="notice-answer px-3.5">
         <div className="flex items-center gap-2">
           <input
@@ -294,6 +295,7 @@ function Card({ card, typing, onTyping, onGone }: LookProps) {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

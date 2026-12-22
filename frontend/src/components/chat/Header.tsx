@@ -1,4 +1,5 @@
 import { ArrowLeft, ChevronDown, ChevronUp, EllipsisVertical, Info, Phone, Search, Video, X } from 'lucide-react';
+import { Official } from '@/components/ui/Official';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PinnedBar } from '@/components/chat/Bars';
@@ -58,6 +59,7 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
     const who = !chat.isGroup ? '' : several ? `${typing.people.length} people are ` : typing.participantName ? `${typing.participantName} is ` : '';
     status = several ? `${who}typing…` : `${who}${typing.state === 'recording' ? 'recording a voice message…' : 'typing…'}`;
   } else if (chat.isSelfChat) status = 'Message yourself';
+  else if (chat.isOfficial) status = 'Official account';
   else if (chat.isGroup) {
     const people =
       details?.participants.map((p) => (p.id === 'me' ? 'You' : p.displayName.split(' ')[0])).join(', ') ??
@@ -89,11 +91,13 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
             seed={chat.id}
             url={chat.avatarUrl}
             isGroup={chat.isGroup}
-            isSelfChat={chat.isSelfChat}
             size={40}
           />
           <span className="min-w-0 flex-1">
-            <bdi className="block truncate text-left text-[15px] leading-5 font-semibold text-ink">{chat.title}</bdi>
+            <span className="flex items-center gap-1">
+              <bdi className="block truncate text-left text-[15px] leading-5 font-semibold text-ink">{chat.title}</bdi>
+              {chat.isOfficial && <Official />}
+            </span>
             <span
               key={live ? 'live' : 'rest'}
               className={`content-in block truncate text-[12px] leading-4 ${live ? 'text-green-text' : 'text-ink2'}`}
@@ -102,7 +106,7 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
             </span>
           </span>
         </button>
-        {!chat.isGroup && !chat.isSelfChat && !chat.isBlocked && (
+        {!chat.isGroup && !chat.isSelfChat && !chat.isOfficial && !chat.isBlocked && (
           <>
             <IconButton label="Voice call" disabled={inCall} onClick={() => call(false)}>
               <Phone size={19} strokeWidth={1.75} aria-hidden="true" />

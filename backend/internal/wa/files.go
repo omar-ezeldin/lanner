@@ -226,5 +226,6 @@ func (m *Manager) ownPicture(acc *managedAccount) {
 	m.mu.Unlock()
 	if !same {
 		m.emitAccount(acc)
+		m.nameSelf(acc)
 	}
 }

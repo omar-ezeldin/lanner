@@ -543,6 +543,7 @@ FROM chats WHERE id = ?;`, chatID).Scan(
 	readExtra(extra, &d.ChatExtra)
 	d.IsGroup = isGroup == 1
 	d.IsSelfChat = isSelf == 1
+	d.IsOfficial = d.ID == domain.OfficialID
 	d.IsPinned = isPinned == 1
 	d.IsArchived = isArchived == 1
 	d.IsMuted = isMuted == 1
@@ -667,6 +668,7 @@ LIMIT ?;`, strings.Join(conds, " AND "))
 		readExtra(extra, &c.ChatExtra)
 		c.IsGroup = isGroup == 1
 		c.IsSelfChat = isSelf == 1
+		c.IsOfficial = c.ID == domain.OfficialID
 		c.IsPinned = isPinned == 1
 		c.IsArchived = isArchived == 1
 		c.IsMuted = isMuted == 1

@@ -303,7 +303,7 @@ export function AppShell() {
             />
             <Composer
               chatId={chat.id}
-              away={selecting || Boolean(chat.isBlocked || chat.hasLeft || chat.adminsOnly)}
+              away={selecting || Boolean(chat.isBlocked || chat.hasLeft || chat.adminsOnly || chat.isOfficial)}
               onHeightChange={setDockHeight}
               onShowMessage={show}
               dropped={dropped}

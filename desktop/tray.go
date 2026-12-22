@@ -191,7 +191,7 @@ func (b *background) watch(chats *engine.Engine) {
 				// Own ones count for themselves. In a full screen game or with Do not disturb, Windows
 				// keeps the message in its list and stays quiet
 				if s := b.settings.get(); s.Notify && s.NotifyStyle != "windows" && !b.inFront() && welcome() {
-					b.cards.show(note, n.Avatar, n.IsGroup, s)
+					b.cards.show(note, n.Avatar, n.IsGroup, n.NoReply, s)
 					return
 				}
 				b.group.Add(note)

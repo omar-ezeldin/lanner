@@ -603,6 +603,22 @@ func (s *AccountStore) People() ([]string, error) {
 		UNION SELECT DISTINCT id FROM chat_participants WHERE id != 'me';`)
 }
 
+// NameSelf calls the chat with yourself as you are called, and gives it your picture. It gives back the chats that changed.
+func (s *AccountStore) NameSelf(name, avatarURL string) ([]string, error) {
+	title := "You"
+	if name = strings.TrimSpace(name); name != "" {
+		title = name + " (You)"
+	}
+	changed, err := s.ids(`SELECT id FROM chats WHERE is_self_chat = 1 AND (title != ? OR avatar_url != ?);`, title, avatarURL)
+	if err != nil || len(changed) == 0 {
+		return nil, err
+	}
+	return changed, s.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE chats SET title = ?, avatar_url = ? WHERE is_self_chat = 1;", title, avatarURL)
+		return err
+	})
+}
+
 // Rename takes over names: as chats, as senders and as members.
 func (s *AccountStore) Rename(names map[string]string) error {
 	return s.write(func(tx *sql.Tx) error {

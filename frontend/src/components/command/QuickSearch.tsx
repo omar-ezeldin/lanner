@@ -90,7 +90,7 @@ function Body({ close, onNewChat, onOpenChat, onOpenMessage }: QuickSearchProps 
           id: `chat-${c.id}`,
           group: 'Chats',
           icon: (
-            <Avatar name={c.title} seed={c.id} url={c.avatarUrl} isGroup={c.isGroup} isSelfChat={c.isSelfChat} size={36} />
+            <Avatar name={c.title} seed={c.id} url={c.avatarUrl} isGroup={c.isGroup} size={36} />
           ),
           title: c.title,
           end: formatSidebarTime(c.lastActivityAt),
@@ -103,7 +103,7 @@ function Body({ close, onNewChat, onOpenChat, onOpenMessage }: QuickSearchProps 
           id: `message-${hit.messageId}`,
           group: 'Messages',
           icon: (
-            <Avatar name={hit.chatTitle} seed={hit.chatId} url={c?.avatarUrl} isGroup={c?.isGroup} isSelfChat={c?.isSelfChat} size={36} />
+            <Avatar name={hit.chatTitle} seed={hit.chatId} url={c?.avatarUrl} isGroup={c?.isGroup} size={36} />
           ),
           title: hit.chatTitle,
           detail: hit.snippet,

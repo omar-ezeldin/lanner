@@ -1620,6 +1620,17 @@ func (m *Manager) openManagedAccountLocked(cfg AccountConfig) (*managedAccount, 
 	}
 	_ = st.FailUnsent()
 	_ = st.Mend()
+	// Kept as "+0" before
+	own := map[string]string{}
+	for jid, name := range fixedNames {
+		own[jid.String()] = name
+	}
+	_ = st.Rename(own)
+	self := cfg.DisplayName
+	if self == cfg.PhoneNumber {
+		self = ""
+	}
+	_, _ = st.NameSelf(self, cfg.AvatarURL)
 	return &managedAccount{
 		summary: domain.AccountSummary{
 			ID:              cfg.ID,

@@ -121,7 +121,7 @@ export interface Question {
 export function canWriteIn(chatId: ChatId): boolean {
   const { chats, chatDetailsById } = useLannerStore.getState();
   const chat = chats.find((c) => c.id === chatId) ?? chatDetailsById[chatId];
-  return !chat?.isBlocked && !chat?.hasLeft && !chat?.adminsOnly;
+  return !chat?.isBlocked && !chat?.hasLeft && !chat?.adminsOnly && !chat?.isOfficial;
 }
 
 export interface ComposerState {

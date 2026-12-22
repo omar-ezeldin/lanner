@@ -215,6 +215,22 @@ func (m *Manager) emitAccount(acc *managedAccount) {
 	m.Emit(domain.TransportEvent{Type: "account.updated", Account: &snap})
 }
 
+// nameSelf keeps the chat with yourself named and pictured as you are.
+func (m *Manager) nameSelf(acc *managedAccount) {
+	me := acc.snapshot()
+	name := me.DisplayName
+	if name == me.PhoneNumber {
+		name = ""
+	}
+	ids, err := acc.store.NameSelf(name, me.AvatarURL)
+	if err != nil {
+		return
+	}
+	for _, id := range ids {
+		m.emitChat(acc, id)
+	}
+}
+
 // changed says that so much is new that the list has to be read again.
 func (m *Manager) changed(acc *managedAccount) {
 	snap := acc.snapshot()
@@ -234,6 +250,9 @@ func (m *Manager) ensureChat(acc *managedAccount, phone Phone, msg domain.Messag
 	c := phone.Chat(context.Background(), msg.ChatID, push)
 	c.LastActivityAt = msg.CreatedAt
 	_ = acc.store.AddChat(c, true)
+	if c.IsSelfChat {
+		m.nameSelf(acc)
+	}
 	if c.IsGroup {
 		go func() {
 			if d, err := phone.Group(context.Background(), msg.ChatID); err == nil && acc.store.PutGroups([]domain.ChatDetails{d}) == nil {
@@ -269,6 +288,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			acc.mu.Unlock()
 			m.saveRegistry()
 			m.emitAccount(acc)
+			m.nameSelf(acc)
 		})
 	}
 	c.OnHistory = func(h store.History, progress int) {
@@ -291,6 +311,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 				m.settle(acc)
 			})
 			acc.mu.Unlock()
+			m.nameSelf(acc)
 			m.changed(acc)
 		})
 	}

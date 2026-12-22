@@ -57,8 +57,15 @@ func (a *WhatsmeowAdapter) personID(ctx context.Context, jid, other types.JID) s
 	return a.known(ctx, jid, other).String()
 }
 
+// fixedNames are WhatsApp's own addresses. They look like numbers and aren't.
+var fixedNames = map[types.JID]string{
+	types.PSAJID:       "WhatsApp",
+	types.MetaAIJID:    "Meta AI",
+	types.NewMetaAIJID: "Meta AI",
+}
+
 func phoneOf(jid types.JID) string {
-	if jid.Server == types.DefaultUserServer {
+	if fixedNames[jid] == "" && jid.Server == types.DefaultUserServer {
 		return "+" + jid.User
 	}
 	return ""
@@ -66,6 +73,9 @@ func phoneOf(jid types.JID) string {
 
 // name is what to call somebody: as saved on the phone, else as they call themselves, else the number.
 func (a *WhatsmeowAdapter) name(ctx context.Context, jid types.JID, push string) string {
+	if n := fixedNames[jid]; n != "" {
+		return n
+	}
 	look := []types.JID{jid}
 	if jid.Server == types.DefaultUserServer {
 		if lid, err := a.cli.Store.LIDs.GetLIDForPN(ctx, jid); err == nil && !lid.IsEmpty() {
@@ -119,7 +129,8 @@ func (a *WhatsmeowAdapter) chatWith(ctx context.Context, jid types.JID, push str
 	case jid.Server == types.GroupServer:
 		c.IsGroup, c.Title = true, "Group"
 	case a.isMe(jid):
-		c.IsSelfChat, c.Title, c.AvatarURL = true, "Notes to yourself", ""
+		// Named after the account: nameSelf
+		c.IsSelfChat, c.Title = true, "You"
 	default:
 		c.Title = a.name(ctx, jid, push)
 	}

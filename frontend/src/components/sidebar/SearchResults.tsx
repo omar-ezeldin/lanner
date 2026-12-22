@@ -76,7 +76,6 @@ export function SearchResults({ query, chats, onOpenChat, onOpenMessage }: Searc
             seed={chat.id}
             url={chat.avatarUrl}
             isGroup={chat.isGroup}
-            isSelfChat={chat.isSelfChat}
             size={40}
           />
           <bdi className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">

@@ -110,6 +110,8 @@ export interface ChatSummary {
   subtitle?: string;
   isGroup: boolean;
   isSelfChat?: boolean;
+  /** WhatsApp's own news, told by its fixed address and never by a name. Nobody can answer. */
+  isOfficial?: boolean;
   /** Nothing was ever written: only in the list while it is the open chat. */
   isNew?: boolean;
   avatarColor: string;

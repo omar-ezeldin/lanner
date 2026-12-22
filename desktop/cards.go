@@ -42,9 +42,10 @@ type card struct {
 	Text    string `json:"text"`
 	Avatar  string `json:"avatarUrl,omitempty"`
 	IsGroup bool   `json:"isGroup"`
+	NoReply bool   `json:"noReply,omitempty"`
 }
 
-func (c *cards) show(n notify.Note, avatar string, group bool, s settings) {
+func (c *cards) show(n notify.Note, avatar string, group, noReply bool, s settings) {
 	text := n.Text
 	if !s.NotifyText {
 		text = "New message"
@@ -57,7 +58,7 @@ func (c *cards) show(n notify.Note, avatar string, group bool, s settings) {
 		}
 	}
 	one := card{Style: s.NotifyStyle, Place: place, Seconds: s.NotifySeconds, Dark: c.dark.Load(),
-		Account: n.Account, Chat: n.Chat, Title: n.Title, Text: text, Avatar: avatar, IsGroup: group}
+		Account: n.Account, Chat: n.Chat, Title: n.Title, Text: text, Avatar: avatar, IsGroup: group, NoReply: noReply}
 	c.mu.Lock()
 	c.place = place
 	missing := c.window == nil
@@ -176,7 +177,7 @@ func (c *cards) serve(w http.ResponseWriter, r *http.Request) {
 		if s.NotifyStyle == "windows" {
 			c.b.later(func() { c.b.send(sample) })
 		} else {
-			c.b.later(func() { c.show(sample, "", false, s) })
+			c.b.later(func() { c.show(sample, "", false, false, s) })
 		}
 	default:
 		http.Error(w, "not understood", http.StatusBadRequest)

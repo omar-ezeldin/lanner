@@ -11,6 +11,8 @@ export interface NoticeCard {
   text: string;
   avatarUrl?: string;
   isGroup: boolean;
+  /** Only somebody else can write in this chat. */
+  noReply?: boolean;
 }
 
 export interface NoticeOrder {

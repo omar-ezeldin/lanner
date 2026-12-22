@@ -1,4 +1,5 @@
 import { BellOff, ChevronDown, Pin } from 'lucide-react';
+import { Official } from '@/components/ui/Official';
 import { memo, useCallback, useState } from 'react';
 import { ChatMenu } from '@/components/chat/ChatMenu';
 import { Avatar } from '@/components/ui/Avatar';
@@ -74,19 +75,17 @@ export const ChatRow = memo(function ChatRow({
             seed={chat.id}
             url={chat.avatarUrl}
             isGroup={chat.isGroup}
-            isSelfChat={chat.isSelfChat}
             size={inside ? 40 : 48}
           />
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
-            <bdi
-              dir={titleDir.dir}
-              lang={titleDir.lang}
-              className="min-w-0 flex-1 truncate text-left text-[15px] leading-6 font-semibold text-ink"
-            >
-              {chat.title}
-            </bdi>
+            <span className="flex min-w-0 flex-1 items-center gap-1">
+              <bdi dir={titleDir.dir} lang={titleDir.lang} className="min-w-0 truncate text-left text-[15px] leading-6 font-semibold text-ink">
+                {chat.title}
+              </bdi>
+              {chat.isOfficial && <Official size={15} />}
+            </span>
             {named && chat.community && (
               <bdi className="max-w-[38%] shrink-0 truncate text-[12px] text-ink3">{chat.community.title}</bdi>
             )}

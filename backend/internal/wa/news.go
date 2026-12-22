@@ -17,6 +17,8 @@ type News struct {
 	// Avatar is the address of the chat's picture in the app.
 	Avatar  string
 	IsGroup bool
+	// NoReply: only WhatsApp itself, or only admins, can write there.
+	NoReply bool
 }
 
 // What is older arrived while this computer slept or was offline: the unread counts tell about it.
@@ -65,7 +67,7 @@ func (m *Manager) news(accountID string, msg *domain.MessageRecord) (News, bool)
 	if chat.IsGroup && msg.SenderName != "" {
 		text = msg.SenderName + ": " + text
 	}
-	return News{AccountID: accountID, ChatID: msg.ChatID, Title: chat.Title, Text: text, Avatar: chat.AvatarURL, IsGroup: chat.IsGroup}, true
+	return News{AccountID: accountID, ChatID: msg.ChatID, Title: chat.Title, Text: text, Avatar: chat.AvatarURL, IsGroup: chat.IsGroup, NoReply: chat.IsOfficial || chat.AdminsOnly || chat.HasLeft}, true
 }
 
 func toMe(msg *domain.MessageRecord) bool {

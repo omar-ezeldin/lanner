@@ -122,7 +122,7 @@ function Body({ first, withText, onSend }: Omit<SendToProps, 'open'>) {
               className="focus-ring-in flex h-14 w-full items-center gap-3 rounded-xl px-3 text-start hover:bg-hover disabled:opacity-45"
             >
               <span aria-hidden="true">
-                <Avatar name={r.title} seed={r.id} url={r.avatarUrl} isGroup={r.isGroup} isSelfChat={r.isSelfChat} size={40} />
+                <Avatar name={r.title} seed={r.id} url={r.avatarUrl} isGroup={r.isGroup} size={40} />
               </span>
               <span className="min-w-0 flex-1">
                 <bdi className="block truncate text-left text-[15px] text-ink">

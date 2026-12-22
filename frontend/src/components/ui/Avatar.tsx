@@ -1,4 +1,4 @@
-import { Bookmark, User, Users } from 'lucide-react';
+import { User, Users } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
 import { containsArabic } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
@@ -28,7 +28,6 @@ interface AvatarProps {
   url?: string;
   size?: number;
   isGroup?: boolean;
-  isSelfChat?: boolean;
   className?: string;
 }
 
@@ -57,7 +56,6 @@ export function Avatar({
   url,
   size = 48,
   isGroup = false,
-  isSelfChat = false,
   className,
 }: AvatarProps) {
   const [, answered] = useState(0);
@@ -85,9 +83,7 @@ export function Avatar({
         className,
       )}
     >
-      {isSelfChat ? (
-        <Bookmark size={icon} strokeWidth={1.75} />
-      ) : isGroup ? (
+      {isGroup ? (
         <Users size={icon} strokeWidth={1.75} />
       ) : isNumber(name) ? (
         <User size={icon} strokeWidth={1.75} />

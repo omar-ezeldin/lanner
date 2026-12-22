@@ -75,6 +75,10 @@ export function BottomBar({ chat, messages }: { chat: ChatSummary; messages: Mes
         <Bar key="left">
           <p className="flex-1 text-center text-[14px] text-ink2">You left this group</p>
         </Bar>
+      ) : chat.isOfficial ? (
+        <Bar key="official">
+          <p className="flex-1 text-center text-[14px] text-ink2">News from WhatsApp. You can’t answer here</p>
+        </Bar>
       ) : chat.adminsOnly ? (
         <Bar key="admins">
           <p className="flex-1 text-center text-[14px] text-ink2">Only admins can write here</p>

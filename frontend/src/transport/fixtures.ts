@@ -1046,9 +1046,8 @@ export function createInitialFixtureState(): InitialFixtureState {
     'chat-saved': createChatDetails({
       id: 'chat-saved',
       accountId: 'acc-personal',
-      title: 'Saved Notes',
+      title: 'Karim Adel (You)',
       subtitle: 'Message yourself',
-      description: 'Notes to yourself',
       phoneNumber: '+20 100 000 0000',
       isGroup: false,
       isSelfChat: true,

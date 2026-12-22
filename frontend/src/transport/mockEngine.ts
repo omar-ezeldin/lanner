@@ -725,6 +725,12 @@ export class MockEngine implements Transport {
     if (about !== undefined) this.abouts.set(account.id, about);
     if (picture !== undefined) account.avatarUrl = picture || undefined;
     this.emit({ type: 'account.updated', account: clone(account) });
+    const { chats } = this.getAccountStore(input.accountId);
+    for (const chat of Object.values(chats).filter((c) => c.isSelfChat)) {
+      chat.title = `${account.displayName} (You)`;
+      chat.avatarUrl = account.avatarUrl;
+      this.emit({ type: 'chat.updated', accountId: account.id, chat: clone(chat) });
+    }
   }
 
   async listChannels(input: { accountId: AccountId }): Promise<Channel[]> {

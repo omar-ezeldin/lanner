@@ -170,6 +170,9 @@ type AccountSummary struct {
 	Problem string `json:"problem,omitempty"`
 }
 
+// OfficialID is the address WhatsApp itself writes from. It has no number.
+const OfficialID = "0@s.whatsapp.net"
+
 // ChatSummary describes a conversation row in the sidebar.
 type ChatSummary struct {
 	ID         ChatId    `json:"id"`
@@ -178,6 +181,8 @@ type ChatSummary struct {
 	Subtitle   string    `json:"subtitle,omitempty"`
 	IsGroup    bool      `json:"isGroup"`
 	IsSelfChat bool      `json:"isSelfChat,omitempty"`
+	// IsOfficial: WhatsApp's own news. Nobody can answer them. By the address alone: a name can be chosen.
+	IsOfficial bool `json:"isOfficial,omitempty"`
 	// IsNew: nothing was ever written, so it isn't in the list.
 	IsNew       bool           `json:"isNew,omitempty"`
 	AvatarColor string         `json:"avatarColor"`
