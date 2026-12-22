@@ -502,7 +502,7 @@ function StarMark({ on, live }: { on: boolean; live: boolean }) {
 }
 
 /** Half on the bubble, half below it. */
-function Reactions({ message, hidden }: { message: MessageRecord; hidden: boolean }) {
+export function Reactions({ message, hidden }: { message: MessageRecord; hidden: boolean }) {
   const toggleReaction = useLannerStore((s) => s.toggleReaction);
   const slowMo = useLannerStore((s) => s.slowMo);
   const groups = useMemo(() => groupReactions(message.reactions), [message.reactions]);

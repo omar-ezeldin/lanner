@@ -1029,9 +1029,10 @@ export class MockEngine implements Transport {
     const existingIndex = message.reactions.findIndex(
       (r) => r.fromMe && r.emoji === input.emoji,
     );
-    if (existingIndex >= 0) {
-      message.reactions.splice(existingIndex, 1);
-    } else {
+    const had = existingIndex >= 0;
+    // One reaction a person: another emoji takes the place of the first
+    message.reactions = message.reactions.filter((r) => !r.fromMe);
+    if (!had) {
       message.reactions.push({
         emoji: input.emoji,
         senderId: 'me',

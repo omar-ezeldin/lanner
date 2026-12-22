@@ -1,6 +1,10 @@
-import { ChevronLeft, ChevronRight, Download, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, SmilePlus, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { AnimatePresence, usePresence } from 'motion/react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Reactions } from '@/components/chat/Bubble';
+import { MessageMenu } from '@/components/chat/MessageMenu';
+import { VideoPlayer } from '@/components/modals/VideoPlayer';
+import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
 import { getBidiProps } from '@/lib/bidi';
 import { formatSidebarTime } from '@/lib/format';
@@ -41,7 +45,7 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
   const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
   const [isPresent, safeToRemove] = usePresence();
   const backRef = useRef<HTMLDivElement>(null);
-  const imgRef = useRef<HTMLImageElement & HTMLVideoElement>(null);
+  const imgRef = useRef<HTMLElement>(null);
   const running = useRef<Animation[]>([]);
   const returnTo = useRef<Element | null>(null);
   const [zoomed, setZoomed] = useState(false);
@@ -49,10 +53,16 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
   const index = photos.findIndex((p) => p.mediaId === id);
   const photo = photos[index]!;
   const url = photo.url ?? photo.thumbUrl ?? '';
+  const message = useLannerStore((s) =>
+    s.messagesByChat[photo.chatId]?.find((m) => m.id === photo.messageId && !m.deleted),
+  );
+  const [reactAt, setReactAt] = useState<MenuPoint | null>(null);
+  const closeReact = useCallback(() => setReactAt(null), []);
   const step = (by: number) => {
     const next = photos[index + by];
     if (next) {
       setZoomed(false);
+      setReactAt(null);
       setLightboxMediaId(next.mediaId);
     }
   };
@@ -90,7 +100,7 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
       };
     };
     // A video has its size at once
-    if (img.tagName === 'VIDEO' || img.complete) play();
+    if (!(img instanceof HTMLImageElement) || img.complete) play();
     else img.addEventListener('load', play, { once: true });
     // Going to the next photo moves the row instead
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -107,7 +117,11 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
   useEffect(() => {
     if (!isPresent) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxMediaId(null);
+      // The open menu, and a bar that is held with the keys, come first
+      if (reactAt) return;
+      if (e.key === 'Escape' && document.fullscreenElement) void document.exitFullscreen();
+      else if (e.key === 'Escape') setLightboxMediaId(null);
+      else if ((e.target as HTMLElement).closest('[role="slider"]')) return;
       else if (e.key === 'ArrowLeft') step(-1);
       else if (e.key === 'ArrowRight') step(1);
       else return;
@@ -117,15 +131,6 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   });
-
-  // Only the one in front plays, and not over a voice message
-  useEffect(() => {
-    const video = imgRef.current;
-    if (!isPresent || video?.tagName !== 'VIDEO') return;
-    useLannerStore.getState().pauseVoiceNote();
-    video.play().catch(() => {});
-    return () => video.pause();
-  }, [id, isPresent]);
 
   const isVideo = photo.kind === 'video';
   const button =
@@ -139,7 +144,7 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
       aria-label={isVideo ? 'Video' : 'Photo'}
       tabIndex={-1}
       className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#080b0a] text-white outline-none"
-      style={{ pointerEvents: isPresent ? undefined : 'none' }}
+      style={{ pointerEvents: isPresent ? undefined : 'none', '--c-bg': '#080b0a' } as React.CSSProperties}
     >
       <header className="flex h-[60px] shrink-0 items-center gap-1 px-3">
         <p className="min-w-0 flex-1 truncate ps-2 text-[14px]">
@@ -193,23 +198,15 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
                   onClick={(e) => e.target === e.currentTarget && setLightboxMediaId(null)}
                 >
                   {p.kind === 'video' ? (
-                    <video
-                      ref={here ? imgRef : undefined}
-                      src={p.url}
-                      poster={p.thumbUrl}
-                      width={p.width}
-                      height={p.height}
-                      controls={here && !p.gif}
-                      loop={p.gif}
-                      muted={p.gif}
-                      playsInline
-                      preload="none"
-                      aria-label={p.caption ?? 'Video'}
-                      className="h-auto max-h-full w-[min(100%,1100px)] rounded-lg object-contain"
-                    />
+                    <div
+                      className="grid h-full w-full place-items-center [container-type:size]"
+                      onClick={(e) => e.target === e.currentTarget && setLightboxMediaId(null)}
+                    >
+                      <VideoPlayer video={p} on={here && isPresent} frameRef={here ? (imgRef as React.Ref<HTMLDivElement>) : undefined} />
+                    </div>
                   ) : (
                     <img
-                      ref={here ? imgRef : undefined}
+                      ref={here ? (imgRef as React.Ref<HTMLImageElement>) : undefined}
                       src={p.url ?? p.thumbUrl ?? ''}
                       alt={here ? (p.caption ?? 'Photo') : ''}
                       draggable={false}
@@ -220,8 +217,34 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
                     />
                   )}
                 </div>
-                <figcaption {...getBidiProps(p.caption ?? '')} className="min-h-12 px-6 pb-5 text-center text-[15px]">
-                  {p.caption}
+                <figcaption className="flex flex-col items-center px-6 pb-4 text-[15px]">
+                  {p.caption && (
+                    <p {...getBidiProps(p.caption)} className="pb-2 text-center">
+                      {p.caption}
+                    </p>
+                  )}
+                  <div className="flex h-9 items-center gap-1">
+                    {here && message && (
+                      <>
+                        <div className="[&>div]:mt-0 [&>div]:pb-0">
+                          <Reactions message={message} hidden={false} />
+                        </div>
+                        <button
+                          type="button"
+                          aria-haspopup="menu"
+                          aria-expanded={reactAt !== null}
+                          onClick={(e) => {
+                            const box = e.currentTarget.getBoundingClientRect();
+                            setReactAt({ ...pointBelow(e.currentTarget, e.detail === 0), y: box.top - 4 });
+                          }}
+                          className="press flex h-9 items-center gap-2 rounded-full px-3 text-[14px] font-semibold text-white/85 outline-none hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+                        >
+                          <SmilePlus size={18} strokeWidth={1.75} aria-hidden="true" />
+                          React
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </figcaption>
               </figure>
             );
@@ -238,6 +261,7 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
           <ChevronRight size={24} strokeWidth={1.75} aria-hidden="true" />
         </button>
       )}
+      {message && <MessageMenu message={message} at={reactAt} reactOnly onClose={closeReact} />}
     </div>
   );
 }
