@@ -134,9 +134,17 @@ A right-click menu is a short way to what is likely now. It is not a list of eve
 8. **Wording:** a verb, no "the" or "this", and "…" when something is asked first. No shortcuts in the menu; they are in Settings.
 9. **What the two chat menus are about:** in the list it is the chat's place there; at the top of an open chat it is what is in it.
 
+### Listening before sending
+
+Paused, the line of the recording becomes the whole recording, with a play button where the red light was. A click goes to that place. Space stops the sound first, and only then records again; Esc takes one step at a time too. It plays a copy, never into the recording, and stops for a call, another voice message, sending or another chat.
+
+### Word, Excel and PowerPoint
+
+Only the picture that the program put into the file is shown. Of 61 real files looked at, 5 had one (all from Office on a Mac), so most stay a plain row. Drawing the page in the browser comes out wrong too often to pass for the file.
+
 ### Suggestions while typing
 
-`@` in a group lists its people, who wrote last first, then `all` (more than 32 people: only for admins). `:` and two letters list emoji. Arrows choose, Enter or Tab puts it in, Esc shuts only the list, Ctrl Z takes it back. Accents, case and the spellings of alef don't matter. Nothing opens in a private chat, an email address, a time or a web address.
+`@` in a group lists its people, who wrote last first, then `all` (more than 32 people: only for admins). `:` on its own lists the emoji you use, and letters narrow it down. After `:` alone or with one letter nothing is chosen, so Enter still sends (`:D` stays `:D`). Stuck to a word (`like this:`) it is only a colon. Arrows choose, Enter or Tab puts it in, Esc shuts only the list, Ctrl Z takes it back. Accents, case and the spellings of alef don't matter. Nothing opens in a private chat, an email address, a time or a web address.
 
 ### Deleting
 

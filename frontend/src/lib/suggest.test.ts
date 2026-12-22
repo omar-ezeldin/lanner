@@ -11,8 +11,10 @@ describe('suggestions while typing', () => {
   it('knows a mention and an emoji from an address and a time', () => {
     expect(at('hi @jo')).toEqual({ kind: 'mention', start: 3, query: 'jo' });
     expect(at('شكرا @أح')).toMatchObject({ kind: 'mention', query: 'أح' });
+    expect(at(':')).toEqual({ kind: 'emoji', start: 0, query: '' });
+    expect(at('ok :')).toMatchObject({ query: '' });
     expect(at('ok :smi')).toEqual({ kind: 'emoji', start: 3, query: 'smi' });
-    for (const text of ['me@example', 'at 10:30', 'https://a', 'note: this', ':D', 'a:bcd', '@a\nb']) expect(at(text)).toBeNull();
+    for (const text of ['me@example', 'at 10:30', 'https://a', 'note: this', 'fdf:', 'fdf:lol', 'كده:', 'a:bcd', '@a\nb']) expect(at(text)).toBeNull();
     expect(typedAt('@sa and more', 3)).toMatchObject({ query: 'sa' });
   });
 
@@ -48,5 +50,7 @@ describe('suggestions while typing', () => {
     expect(first('+1')).toBe('👍');
     expect(first('smi', ['😸'])).toBe('😸');
     expect(findEmoji(list, 'zzzz')).toEqual([]);
+    expect(findEmoji(list, '')).toHaveLength(8);
+    expect(findEmoji(list, '', ['🍕'])[0]).toMatchObject({ emoji: '🍕', name: 'pizza' });
   });
 });

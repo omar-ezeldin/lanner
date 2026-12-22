@@ -23,7 +23,8 @@ export function plain(text: string): string {
 /** Not in an email address (a@b), a time (10:30), or an address (https:). */
 export function typedAt(text: string, cursor: number): Typed | null {
   const before = text.slice(0, cursor);
-  const emoji = /(?:^|[^\p{L}\p{N}_:/])(:([\p{L}\p{N}_+-]{2,30}))$/u.exec(before);
+  // Alone it opens the list; stuck to a word (like this:) it is a colon
+  const emoji = /(?:^|[\s(])(:([\p{L}\p{N}_+-]{0,30}))$/u.exec(before);
   if (emoji) return { kind: 'emoji', start: cursor - emoji[1]!.length, query: emoji[2]! };
   const mention = /(?:^|[^\p{L}\p{N}_@.])(@([^@\n]{0,40}))$/u.exec(before);
   if (mention) return { kind: 'mention', start: cursor - mention[1]!.length, query: mention[2]! };
@@ -101,6 +102,19 @@ export interface EmojiHit {
 }
 export type EmojiList = Array<[emoji: string, names: string, words: string]>;
 
+/** Until something is used: what most people send most. */
+const USUAL = ['😂', '❤️', '👍', '🙏', '😭', '😍', '🔥', '🎉'];
+
+/** For a `:` alone. */
+function usualEmoji(list: EmojiList, recent: string[], most: number): EmojiHit[] {
+  const bare = (emoji: string) => emoji.replace(/\uFE0F/g, '');
+  const names = new Map(list.map(([emoji, all]) => [bare(emoji), all.split(' ').find((n) => /^[a-z]/.test(n)) ?? all]));
+  return [...new Set([...recent, ...USUAL].map(bare))]
+    .filter((emoji) => names.has(emoji))
+    .slice(0, most)
+    .map((emoji) => ({ emoji: list.find(([e]) => bare(e) === emoji)![0], name: names.get(emoji)! }));
+}
+
 /** What people write, and what they mean by it. */
 const SLANG: Record<string, string> = {
   lol: '😂', lmao: '😂', haha: '😂', rofl: '🤣', xd: '😆', dead: '💀', cry: '😭', sad: '😢', love: '❤️', ok: '👌',
@@ -110,6 +124,7 @@ const SLANG: Record<string, string> = {
 
 /** The best names first; of equals, what was used lately. */
 export function findEmoji(list: EmojiList, query: string, recent: string[] = [], most = 8): EmojiHit[] {
+  if (!query) return usualEmoji(list, recent, most);
   const q = plain(query).replace(/-/g, '_');
   const hits: Array<EmojiHit & { rank: number }> = [];
   for (const [emoji, names, words] of list) {

@@ -1,4 +1,18 @@
-import { ChartBar, Check, FileText, Image as ImageIcon, Mic, Pause, Pencil, Plus, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
+import {
+  ChartBar,
+  Check,
+  FileText,
+  Image as ImageIcon,
+  Mic,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  SendHorizontal,
+  Smile,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Picker, type ClipKind } from '@/components/composer/Picker';
@@ -18,6 +32,7 @@ import { fileFacts, filePreview, type FilePreview } from '@/lib/filePreview';
 import { noteEmoji, recentEmoji } from '@/lib/recentEmoji';
 import { findEmoji, findPeople, mentionsIn, typedAt, type EmojiList } from '@/lib/suggest';
 import { LIST_ID, Suggestions, optionId, type Suggestion } from '@/components/composer/Suggestions';
+import { useListenBack } from '@/lib/useListenBack';
 import { startRecording, whyNoMicrophone, type Recorder } from '@/lib/recorder';
 import { RecordingLine } from '@/components/composer/RecordingLine';
 import { useHoldSpace } from '@/lib/useHoldSpace';
@@ -337,16 +352,6 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRecording, take === 'paused', chatId]);
 
-  // The clock; it stops with the recording
-  useEffect(() => {
-    const show = () =>
-      setRecordingMs(recorder?.time() ?? 0);
-    show();
-    if (!recorder || take === 'paused') return;
-    const id = window.setInterval(show, 200);
-    return () => window.clearInterval(id);
-  }, [recorder, take]);
-
   // Thrown away, another chat, or sent: the microphone is never left on
   useEffect(() => {
     if (isRecording) return;
@@ -407,6 +412,26 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     recorder?.pause();
     setTake('paused');
   };
+  const cantListen = useCallback(() => showNotice('Couldn’t play the recording. It is still here.'), [showNotice]);
+  const listen = useListenBack(recorder, isRecording && take === 'paused', cantListen);
+  // Two sounds at once, or one into a call
+  const otherSound = useLannerStore((s) => s.call !== null || s.voicePlayback.isPlaying);
+  const { stop: stopListening } = listen;
+  useEffect(() => {
+    if (otherSound) stopListening();
+  }, [otherSound, stopListening]);
+  // The clock; it stops with the recording
+  useEffect(() => {
+    const show = () => {
+      const heard = take === 'paused' ? listen.place() : 0;
+      setRecordingMs((recorder?.time() ?? 0) * (heard > 0 ? heard : 1));
+    };
+    show();
+    if (!recorder) return;
+    const id = window.setInterval(show, 200);
+    return () => window.clearInterval(id);
+  }, [listen, recorder, take]);
+
   const goOn = (how: 'held' | 'running') => {
     if (!recorder) return;
     setTake(how);
@@ -655,7 +680,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const [suggestedFor, setSuggestedFor] = useState(typedKey);
   if (suggestedFor !== typedKey) {
     setSuggestedFor(typedKey);
-    setChoice(0);
+    // After ":" or ":D" Enter still sends: an emoji is chosen by its name or with the arrows
+    setChoice(typed?.kind === 'emoji' && typed.query.length < 2 ? -1 : 0);
   }
   if (shut !== null && typed?.start !== shut) setShut(null);
   const suggesting = suggestions.length > 0;
@@ -678,7 +704,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
 
   /** One layer per press. True when there was one. */
   const closeOne = (): boolean => {
-    if (isRecording) {
+    if (isRecording && listen.playing) listen.stop();
+    else if (isRecording) {
       emitPaused(chatId);
       clearComposerTarget();
     } else if (attached.length > 0) {
@@ -826,7 +853,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
               }}
               aria-autocomplete="list"
               aria-controls={suggesting ? LIST_ID : undefined}
-              aria-activedescendant={suggesting ? optionId(choice) : undefined}
+              aria-activedescendant={suggesting && choice >= 0 ? optionId(choice) : undefined}
               onSelect={(e) => {
                 const { selectionStart: from, selectionEnd: to } = e.currentTarget;
                 // Nothing is offered over a marked piece of text
@@ -844,12 +871,12 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                 if (e.nativeEvent.isComposing) return;
                 if (suggesting && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
                   const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
-                  const known = step !== 0 || ['Enter', 'Tab', 'Escape'].includes(e.key);
+                  const known = step !== 0 || e.key === 'Escape' || (['Enter', 'Tab'].includes(e.key) && choice >= 0);
                   if (known) {
                     e.preventDefault();
                     e.stopPropagation();
                     e.nativeEvent.stopImmediatePropagation();
-                    if (step) setChoice((choice + step + suggestions.length) % suggestions.length);
+                    if (step) setChoice(choice < 0 ? (step > 0 ? 0 : suggestions.length - 1) : (choice + step + suggestions.length) % suggestions.length);
                     else if (e.key === 'Escape') setShut(typed!.start);
                     else complete(suggestions[choice]!);
                     return;
@@ -922,7 +949,9 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                     if (e.key === 'Enter' && !e.repeat && take !== 'held') void sendVoice();
                     else if (e.code !== 'Space') return;
                     else if (take === 'running' && !e.repeat) pause();
-                    else if (take === 'paused') holdAgain(e);
+                    else if (listen.playing) {
+                      if (!e.repeat) listen.stop();
+                    } else if (take === 'paused') holdAgain(e);
                     e.preventDefault();
                   }}
                   // The same gap on every side of the round buttons at both ends
@@ -938,14 +967,42 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                 >
                   <Trash2 size={20} strokeWidth={1.75} aria-hidden="true" />
                 </IconButton>
-                <span aria-hidden="true" className={cn('fade h-2.5 w-2.5 shrink-0 rounded-full', take === 'paused' || !recorder ? 'bg-ink3' : 'rec-dot bg-danger')} />
+                {/* The light of the recording becomes the button that plays it */}
+                <span className="relative -mx-1 flex h-10 w-10 shrink-0 items-center justify-center">
+                  <AnimatePresence initial={false}>
+                    {take === 'paused' && recorder ? (
+                      <Pop key="play" away="scale(0.4)" className="absolute inset-0">
+                        <IconButton
+                          label={listen.playing ? 'Stop listening (Space)' : 'Listen to it first'}
+                          onClick={() => {
+                            useLannerStore.getState().pauseVoiceNote();
+                            listen.toggle();
+                            recordingRef.current?.focus({ preventScroll: true });
+                          }}
+                        >
+                          <Swap id={listen.playing ? 'stop' : 'play'}>
+                            {listen.playing ? (
+                              <Pause size={20} strokeWidth={1.75} aria-hidden="true" />
+                            ) : (
+                              <Play size={20} strokeWidth={1.75} aria-hidden="true" />
+                            )}
+                          </Swap>
+                        </IconButton>
+                      </Pop>
+                    ) : (
+                      <Pop key="dot" away="scale(0.4)" className="absolute inset-0 flex items-center justify-center">
+                        <span aria-hidden="true" className={cn('h-2.5 w-2.5 rounded-full', recorder ? 'rec-dot bg-danger' : 'bg-ink3')} />
+                      </Pop>
+                    )}
+                  </AnimatePresence>
+                </span>
                 <span role="timer" className="w-10 text-[15px] text-ink tabular-nums">
                   {formatDuration(recordingMs)}
                 </span>
-                <RecordingLine recorder={recorder} />
+                <RecordingLine recorder={recorder} whole={take === 'paused' && recorder !== null} listen={listen} />
                 {(take !== 'running' || !recorder) && (
                   <span key={recorder ? take : 'asking'} role="status" className="content-in shrink-0 text-[14px] text-ink2 max-[560px]:sr-only">
-                    {!recorder ? 'Starting the microphone…' : take === 'held' ? 'Let go to pause' : 'Paused, Space goes on'}
+                    {!recorder ? 'Starting the microphone…' : take === 'held' ? 'Let go to pause' : listen.playing ? 'Playing, Space stops' : 'Paused, Space goes on'}
                   </span>
                 )}
                 <IconButton

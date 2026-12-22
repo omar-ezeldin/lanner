@@ -1,5 +1,6 @@
 import { getBidiProps } from '@/lib/bidi';
 import { formatBytes } from '@/lib/format';
+import { zipPart } from '@/lib/zip';
 
 /** A picture of a file's first page, so that it can be recognised before it is opened. */
 export interface FilePreview {
@@ -16,11 +17,14 @@ const PDF_MS = 10_000;
 const TEXT_NAMES =
   /\.(txt|md|csv|tsv|log|json|ya?ml|toml|ini|xml|html?|css|scss|jsx?|tsx?|mjs|vue|svelte|py|c|h|cc|cpp|hpp|cs|java|kt|go|rs|rb|php|swift|lua|sql|sh|ps1|bat|tex|m|r|v|sv|vhdl?|ino)$/i;
 
+const OFFICE_NAMES = /\.(docx|xlsx|pptx|docm|xlsm|pptm|dotx|potx|ppsx|odt|ods|odp|pages|numbers|key)$/i;
+
 /** Nothing for a file without a picture: locked, broken, empty, or of a kind this can't draw. */
 export async function filePreview(file: File): Promise<FilePreview | null> {
   try {
     const start = await file.slice(0, 1024).text();
     if (start.includes('%PDF-')) return await pdfPreview(file);
+    if (start.startsWith('PK')) return OFFICE_NAMES.test(file.name) ? await officePreview(file) : null;
     if (file.type.startsWith('text/') || TEXT_NAMES.test(file.name)) return await textPreview(file);
   } catch {
     // The file goes out as a plain row
@@ -97,6 +101,27 @@ async function pdfPreview(file: File): Promise<FilePreview | null> {
   } finally {
     window.clearTimeout(limit);
     void task.destroy();
+  }
+}
+
+/**
+ * The picture of the first page that the program which wrote the file put into it.
+ * Many leave it out (Word and Excel on Windows do, unless told otherwise), and drawing the
+ * page here instead would come out wrong, so then there is none.
+ */
+async function officePreview(file: File): Promise<FilePreview | null> {
+  const picture = await zipPart(file, /^(docProps\/thumbnail\.(jpe?g|png)|Thumbnails\/thumbnail\.png|preview\.jpg)$/i);
+  if (!picture) return null;
+  const image = await createImageBitmap(new Blob([picture as BlobPart]));
+  try {
+    // Too small to recognise anything
+    if (image.width < 120 || image.height < 90) return null;
+    const scale = Math.min(1, WIDTH / image.width);
+    const [canvas, pen] = paper(image.width * scale, Math.min(image.height * scale, image.width * scale * TALLEST));
+    pen.drawImage(image, 0, 0, image.width * scale, image.height * scale);
+    return asPicture(canvas);
+  } finally {
+    image.close();
   }
 }
 

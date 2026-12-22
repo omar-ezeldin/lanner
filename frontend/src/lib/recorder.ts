@@ -20,6 +20,8 @@ export interface Recorder {
   pause: () => void;
   /** Rejects when the microphone doesn't come back. The recording stays. */
   resume: () => Promise<void>;
+  /** What was said so far, to listen to. The recording stays as it is. */
+  sound: () => Promise<Blob>;
   /** Lets go of the microphone and keeps what was said. */
   stop: () => Promise<Take>;
   /** Lets go of the microphone and of what was said. */
@@ -86,7 +88,9 @@ export async function startRecording(): Promise<Recorder> {
     plug();
     const media = new MediaRecorder(mix.stream, { mimeType });
     const parts: Blob[] = [];
-    media.ondataavailable = (e) => parts.push(e.data);
+    media.ondataavailable = (e) => {
+      if (e.data.size > 0) parts.push(e.data);
+    };
     const samples = new Float32Array(ear.fftSize);
 
     media.start();
@@ -125,6 +129,15 @@ export async function startRecording(): Promise<Recorder> {
       since = performance.now();
     };
 
+    const soFar = async () => {
+      if (media.state !== 'inactive') {
+        const came = new Promise((go) => media.addEventListener('dataavailable', go, { once: true }));
+        media.requestData();
+        await came;
+      }
+      return new Blob(parts, { type: media.mimeType || mimeType || 'audio/webm' });
+    };
+
     let taken: Promise<Take> | undefined;
     let thrown = false;
     const stop = () => {
@@ -154,7 +167,7 @@ export async function startRecording(): Promise<Recorder> {
         () => {},
       );
     };
-    return { time, live: () => since !== null, levels, pause, resume, stop, cancel };
+    return { time, live: () => since !== null, levels, pause, resume, sound: soFar, stop, cancel };
   } catch (error) {
     letGo();
     void context?.close();
