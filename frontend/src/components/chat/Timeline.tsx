@@ -101,7 +101,8 @@ function estimateRowSize(row: TimelineRow | undefined): number {
   if (!row) return 68;
   if (row.type === 'date') return 50;
   const msg = row.message;
-  if (msg.media?.kind === 'image') return 340;
+  if (msg.media?.kind === 'image' || msg.media?.kind === 'video') return 340;
+  if (msg.kind === 'sticker') return 190;
   if (msg.poll) return 224;
   if (msg.voiceNote) return 68;
   if (msg.replyToMessageId) return 104;

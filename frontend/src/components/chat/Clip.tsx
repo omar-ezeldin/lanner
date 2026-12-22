@@ -1,0 +1,85 @@
+import { Play } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { formatDuration } from '@/lib/format';
+import { prefersReducedMotion } from '@/motion/springs';
+import type { MediaAttachment } from '@/transport';
+
+/**
+ * A GIF: a silent video in a loop. It runs only while it is in view and the
+ * window is looked at. With reduced motion it stands still until it is pressed.
+ */
+export function Gif({ media }: { media: MediaAttachment }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [still, setStill] = useState(prefersReducedMotion);
+
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || typeof IntersectionObserver === 'undefined') return;
+    let inView = false;
+    const update = () => {
+      if (inView && !still && !document.hidden) video.play().catch(() => {});
+      else video.pause();
+    };
+    const watch = new IntersectionObserver(
+      ([entry]) => {
+        inView = entry?.isIntersecting ?? false;
+        update();
+      },
+      { threshold: 0.2 },
+    );
+    watch.observe(video);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      watch.disconnect();
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [still]);
+
+  return (
+    <button
+      type="button"
+      aria-label={`${still ? 'Play' : 'Pause'} GIF${media.caption ? `: ${media.caption}` : ''}`}
+      onClick={() => setStill((s) => !s)}
+      className="focus-ring-in relative block w-full overflow-hidden rounded-lg bg-inset"
+      style={{ aspectRatio: `${media.width || 4} / ${media.height || 3}`, maxHeight: 420 }}
+    >
+      <video
+        ref={ref}
+        src={media.fullUrl}
+        poster={media.thumbUrl}
+        muted
+        loop
+        playsInline
+        preload="metadata"
+        className="h-full w-full object-cover"
+      />
+      <span
+        aria-hidden="true"
+        className="travel absolute inset-0 m-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/60 text-[13px] font-semibold text-white"
+        style={{ opacity: still ? 1 : 0, transform: still ? 'none' : 'scale(0.7)' }}
+      >
+        GIF
+      </span>
+    </button>
+  );
+}
+
+/** What lies on a video's picture until it is opened. */
+export function VideoMark({ durationMs }: { durationMs?: number }) {
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className="absolute inset-0 m-auto flex h-13 w-13 items-center justify-center rounded-full bg-black/60 text-white"
+      >
+        {/* A triangle's middle is left of its box's */}
+        <Play size={24} fill="currentColor" strokeWidth={1.5} className="translate-x-[2px]" />
+      </span>
+      {durationMs !== undefined && (
+        <span className="absolute bottom-1.5 left-1.5 flex h-[18px] items-center rounded-full bg-black/60 px-1.5 text-[11px] leading-none text-white tabular-nums">
+          {formatDuration(durationMs)}
+        </span>
+      )}
+    </>
+  );
+}

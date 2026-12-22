@@ -6,6 +6,7 @@ import {
   type BackupInfo,
   type BackupProgressState,
   type ChatDetails,
+  type ClipChoice,
   type Contact,
   type ChatFilter,
   type ChatId,
@@ -97,7 +98,10 @@ export interface LannerState {
     body: string,
     options?: Partial<
       Pick<SendMessageInput, 'kind' | 'media' | 'voiceNote' | 'poll' | 'replyToMessageId'>
-    >,
+    > & {
+      /** What is typed stays in the box: a sticker goes out beside it. */
+      keepDraft?: boolean;
+    },
   ) => Promise<MessageRecord | null>;
   editMessage: (
     chatId: ChatId,
@@ -114,6 +118,8 @@ export interface LannerState {
   votePoll: (chatId: ChatId, messageId: MessageId, optionId: string) => Promise<void>;
 
   listContacts: () => Promise<Contact[]>;
+  listStickers: () => Promise<ClipChoice[]>;
+  searchGifs: (query?: string) => Promise<ClipChoice[]>;
   /** Opens the chat with one person and gives its id, or null when the account was changed meanwhile. */
   startChat: (who: { contactId?: string; phoneNumber?: string }) => Promise<ChatId | null>;
   togglePin: (chatId: ChatId) => Promise<void>;
@@ -1097,7 +1103,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         (composer.mode === 'reply' ? composer.targetMessage?.id : undefined);
 
       // A save still waiting would put the sent text back as a draft
-      const heldDraft = takePendingDraftSave();
+      const heldDraft = options?.keepDraft ? null : takePendingDraftSave();
       let sent: MessageRecord;
       try {
         sent = await transport.sendMessage({
@@ -1124,7 +1130,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       if (get().activeAccountId === activeAccountId) {
         set((prev) => {
           const nextDrafts = { ...prev.composer.draftByChat };
-          delete nextDrafts[activeChatId];
+          if (!options?.keepDraft) delete nextDrafts[activeChatId];
           draftsByAccount.set(activeAccountId, nextDrafts);
           return {
             composer: {
@@ -1136,12 +1142,16 @@ export const useLannerStore = create<LannerState>((set, get) => {
         });
       } else {
         const saved = draftsByAccount.get(activeAccountId);
-        if (saved && activeChatId in saved) {
+        if (!options?.keepDraft && saved && activeChatId in saved) {
           const nextSaved = { ...saved };
           delete nextSaved[activeChatId];
           draftsByAccount.set(activeAccountId, nextSaved);
         }
       }
+
+      // Sending clears the saved draft on the other side
+      const kept = options?.keepDraft && get().composer.draftByChat[activeChatId];
+      if (kept && get().activeAccountId === activeAccountId) get().setDraft(activeChatId, kept);
 
       if (sent.media || sent.voiceNote || URL_TEST_REGEX.test(sent.body)) {
         await refreshChatMetaAndMedia(transport, activeAccountId, activeChatId);
@@ -1267,6 +1277,18 @@ export const useLannerStore = create<LannerState>((set, get) => {
         messageId,
         optionId,
       });
+    },
+
+    listStickers: async () => {
+      const { activeAccountId } = get();
+      if (!activeAccountId) return [];
+      return ensureTransport().listStickers({ accountId: activeAccountId });
+    },
+
+    searchGifs: async (query) => {
+      const { activeAccountId } = get();
+      if (!activeAccountId) return [];
+      return ensureTransport().searchGifs({ accountId: activeAccountId, query });
     },
 
     listContacts: async () => {

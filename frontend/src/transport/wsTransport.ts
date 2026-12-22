@@ -5,6 +5,7 @@ import {
   type BackupInfo,
   type BootstrapSnapshot,
   type ChatDetails,
+  type ClipChoice,
   type Contact,
   type ChatFilter,
   type ChatId,
@@ -644,6 +645,14 @@ export class WsTransport implements Transport {
         chatId: input.chatId,
       },
     });
+  }
+
+  listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]> {
+    return this.request<ClipChoice[]>('GET', '/api/stickers', { query: input });
+  }
+
+  searchGifs(input: { accountId: AccountId; query?: string }): Promise<ClipChoice[]> {
+    return this.request<ClipChoice[]>('GET', '/api/gifs', { query: input });
   }
 
   listContacts(input: { accountId: AccountId }): Promise<Contact[]> {

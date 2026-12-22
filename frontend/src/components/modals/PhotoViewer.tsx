@@ -28,7 +28,7 @@ export function PhotoViewer() {
   const photos = useMemo(
     () =>
       media
-        .filter((m) => m.kind === 'image')
+        .filter((m) => m.kind === 'image' || m.kind === 'video')
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     [media],
   );
@@ -41,7 +41,7 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
   const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
   const [isPresent, safeToRemove] = usePresence();
   const backRef = useRef<HTMLDivElement>(null);
-  const imgRef = useRef<HTMLImageElement>(null);
+  const imgRef = useRef<HTMLImageElement & HTMLVideoElement>(null);
   const running = useRef<Animation[]>([]);
   const returnTo = useRef<Element | null>(null);
   const [zoomed, setZoomed] = useState(false);
@@ -89,7 +89,8 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
         safeToRemove();
       };
     };
-    if (img.complete) play();
+    // A video has its size at once
+    if (img.tagName === 'VIDEO' || img.complete) play();
     else img.addEventListener('load', play, { once: true });
     // Going to the next photo moves the row instead
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -117,6 +118,16 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   });
 
+  // Only the one in front plays, and not over a voice message
+  useEffect(() => {
+    const video = imgRef.current;
+    if (!isPresent || video?.tagName !== 'VIDEO') return;
+    useLannerStore.getState().pauseVoiceNote();
+    video.play().catch(() => {});
+    return () => video.pause();
+  }, [id, isPresent]);
+
+  const isVideo = photo.kind === 'video';
   const button =
     'press flex h-10 w-10 items-center justify-center rounded-full text-white/85 outline-none hover:bg-white/10 hover:text-white focus-visible:bg-white/20';
 
@@ -125,7 +136,7 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
       ref={backRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Photo"
+      aria-label={isVideo ? 'Video' : 'Photo'}
       tabIndex={-1}
       className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#080b0a] text-white outline-none"
       style={{ pointerEvents: isPresent ? undefined : 'none' }}
@@ -140,25 +151,27 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
             {index + 1} of {photos.length}
           </span>
         )}
-        <button
-          type="button"
-          aria-label={zoomed ? 'Zoom out' : 'Zoom in'}
-          aria-pressed={zoomed}
-          onClick={() => setZoomed((z) => !z)}
-          className={button}
-        >
-          <Swap id={zoomed ? 'out' : 'in'}>
-            {zoomed ? (
-              <ZoomOut size={20} strokeWidth={1.75} aria-hidden="true" />
-            ) : (
-              <ZoomIn size={20} strokeWidth={1.75} aria-hidden="true" />
-            )}
-          </Swap>
-        </button>
-        <a href={url} download={photo.fileName ?? 'photo'} aria-label="Save photo" title="Save photo" className={button}>
+        {!isVideo && (
+          <button
+            type="button"
+            aria-label={zoomed ? 'Zoom out' : 'Zoom in'}
+            aria-pressed={zoomed}
+            onClick={() => setZoomed((z) => !z)}
+            className={button}
+          >
+            <Swap id={zoomed ? 'out' : 'in'}>
+              {zoomed ? (
+                <ZoomOut size={20} strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <ZoomIn size={20} strokeWidth={1.75} aria-hidden="true" />
+              )}
+            </Swap>
+          </button>
+        )}
+        <a href={url} download={photo.fileName ?? (isVideo ? 'video' : 'photo')} aria-label={isVideo ? 'Save video' : 'Save photo'} title={isVideo ? 'Save video' : 'Save photo'} className={button}>
           <Download size={20} strokeWidth={1.75} aria-hidden="true" />
         </a>
-        <button type="button" aria-label="Close photo" title="Close (Esc)" onClick={() => setLightboxMediaId(null)} className={button}>
+        <button type="button" aria-label={isVideo ? 'Close video' : 'Close photo'} title="Close (Esc)" onClick={() => setLightboxMediaId(null)} className={button}>
           <X size={20} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </header>
@@ -179,16 +192,33 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
                   className="flex min-h-0 flex-1 items-center justify-center px-16 pb-4 max-[760px]:px-2"
                   onClick={(e) => e.target === e.currentTarget && setLightboxMediaId(null)}
                 >
-                  <img
-                    ref={here ? imgRef : undefined}
-                    src={p.url ?? p.thumbUrl ?? ''}
-                    alt={here ? (p.caption ?? 'Photo') : ''}
-                    draggable={false}
-                    onClick={() => setZoomed((z) => !z)}
-                    className={`max-h-full max-w-full rounded-lg object-contain transition-[scale] duration-200 ease-(--ease) ${
-                      here && zoomed ? 'scale-[2] cursor-zoom-out' : 'cursor-zoom-in'
-                    }`}
-                  />
+                  {p.kind === 'video' ? (
+                    <video
+                      ref={here ? imgRef : undefined}
+                      src={p.url}
+                      poster={p.thumbUrl}
+                      width={p.width}
+                      height={p.height}
+                      controls={here && !p.gif}
+                      loop={p.gif}
+                      muted={p.gif}
+                      playsInline
+                      preload="none"
+                      aria-label={p.caption ?? 'Video'}
+                      className="h-auto max-h-full w-[min(100%,1100px)] rounded-lg object-contain"
+                    />
+                  ) : (
+                    <img
+                      ref={here ? imgRef : undefined}
+                      src={p.url ?? p.thumbUrl ?? ''}
+                      alt={here ? (p.caption ?? 'Photo') : ''}
+                      draggable={false}
+                      onClick={() => setZoomed((z) => !z)}
+                      className={`max-h-full max-w-full rounded-lg object-contain transition-[scale] duration-200 ease-(--ease) ${
+                        here && zoomed ? 'scale-[2] cursor-zoom-out' : 'cursor-zoom-in'
+                      }`}
+                    />
+                  )}
                 </div>
                 <figcaption {...getBidiProps(p.caption ?? '')} className="min-h-12 px-6 pb-5 text-center text-[15px]">
                   {p.caption}
@@ -199,12 +229,12 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
         </div>
       </div>
       {index > 0 && (
-        <button type="button" aria-label="Photo before" onClick={() => step(-1)} className={`${button} absolute top-1/2 left-3`}>
+        <button type="button" aria-label="The one before" onClick={() => step(-1)} className={`${button} absolute top-1/2 left-3`}>
           <ChevronLeft size={24} strokeWidth={1.75} aria-hidden="true" />
         </button>
       )}
       {index < photos.length - 1 && (
-        <button type="button" aria-label="Next photo" onClick={() => step(1)} className={`${button} absolute top-1/2 right-3`}>
+        <button type="button" aria-label="The next one" onClick={() => step(1)} className={`${button} absolute top-1/2 right-3`}>
           <ChevronRight size={24} strokeWidth={1.75} aria-hidden="true" />
         </button>
       )}

@@ -6,6 +6,11 @@ export function messagePreview(message: MessageRecord): string {
   if (message.deleted) {
     return message.fromMe ? 'You deleted this message' : 'This message was deleted';
   }
+  // What these are called is a description, not a text somebody wrote
+  if (!message.body.trim()) {
+    if (message.media?.gif) return 'GIF';
+    if (message.media?.kind === 'sticker') return 'Sticker';
+  }
   const text = message.body.trim() || message.media?.caption?.trim();
   if (message.kind === 'poll') return message.poll?.question ?? text ?? 'Poll';
   if (text) return text;

@@ -78,7 +78,7 @@ function MenuBody({ at, label, onClose, children }: MenuProps & { at: MenuPoint 
     const onKeyDown = (e: KeyboardEvent) => {
       const items = [
         ...(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []),
-      ];
+      ].filter((item) => !item.closest('[inert]'));
       const i = items.indexOf(document.activeElement as HTMLElement);
       let next = -1;
       if (e.key === 'Escape' || e.key === 'Tab') {

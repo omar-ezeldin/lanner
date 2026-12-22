@@ -170,7 +170,7 @@ describe('Windows over the app', () => {
       expect(screen.getByText('1 of 2')).toBeInTheDocument();
 
       // Next button skips documents and goes to img-2 (Arabic caption RTL)
-      await user.click(screen.getByRole('button', { name: /next photo/i }));
+      await user.click(screen.getByRole('button', { name: /the next one/i }));
       await waitFor(() => {
         expect(screen.getByText('لقطة جديدة للتصميم')).toBeInTheDocument();
       });

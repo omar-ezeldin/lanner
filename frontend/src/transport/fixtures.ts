@@ -1,5 +1,6 @@
 import { detectTextDirection } from '@/lib/bidi';
 import type {
+  ClipChoice,
   AccountId,
   AccountSummary,
   BackupInfo,
@@ -252,10 +253,14 @@ function createZiadThread(): MessageSeed[] {
     { ...me, body: "تمام، ولو اتأخرت هبعتلك", editedAt: isoMinutesAgo(32) },
     { ...ziad, body: "And bring the charger this time 😅" },
     { ...me, body: "It is already in the bag" },
+    { ...ziad, kind: 'sticker', body: '', media: { mediaId: 'media-ziad-sticker', kind: 'sticker', mimeType: 'image/svg+xml', caption: 'Sun in sunglasses', sizeBytes: 3_900, width: 256, height: 256, fullUrl: '/stickers/sun.svg' } },
+    { ...me, kind: 'sticker', body: '', media: { mediaId: 'media-ziad-sticker-2', kind: 'sticker', mimeType: 'image/svg+xml', caption: 'Cat waving', sizeBytes: 2_900, width: 256, height: 256, fullUrl: '/stickers/cat-hello.svg' } },
+    { ...ziad, kind: 'video', body: "From the boat yesterday", media: { mediaId: 'media-ziad-video', kind: 'video', mimeType: 'video/webm', fileName: 'nile-dusk.webm', caption: "From the boat yesterday", sizeBytes: 87_865, width: 640, height: 426, durationMs: 6000, thumbUrl: '/mock-media/nile-dusk.jpg', fullUrl: '/mock-media/nile-dusk.webm' } },
+    { ...me, kind: 'video', body: '', media: { mediaId: 'media-ziad-gif', kind: 'video', gif: true, mimeType: 'video/webm', caption: 'Tea', sizeBytes: 13_786, width: 320, height: 240, durationMs: 2000, thumbUrl: '/mock-media/tea-time.jpg', fullUrl: '/mock-media/tea-time.webm' } },
   ];
 
   // The last ones are from today
-  const todayOffsets = [96, 58, 55, 52, 41, 39, 33, 12, 9];
+  const todayOffsets = [96, 58, 55, 52, 41, 39, 33, 12, 9, 8, 7, 5, 4];
   const todayStartIdx = pairs.length - todayOffsets.length;
 
   return pairs.map((item, idx) => {
@@ -285,6 +290,24 @@ const WORK_CONTACTS: Contact[] = [
   { id: 'user-hana', displayName: 'Hana El-Sayed', phoneNumber: '+20 100 000 0007', avatarColor: '#F472B6' },
   { id: 'user-rami', displayName: 'Rami Adel', phoneNumber: '+20 100 000 0008', avatarColor: '#34D399' },
   { id: 'direct-1000000025', displayName: 'Print shop', phoneNumber: '+20 100 000 0025', about: 'Orders before 5 pm', avatarColor: '#60A5FA' },
+];
+
+export const DEMO_STICKERS: ClipChoice[] = [
+  { id: 'sticker-sun', label: 'Sun in sunglasses', url: '/stickers/sun.svg', mimeType: 'image/svg+xml', sizeBytes: 3869, width: 256, height: 256 },
+  { id: 'sticker-cat-hello', label: 'Cat waving', url: '/stickers/cat-hello.svg', mimeType: 'image/svg+xml', sizeBytes: 2847, width: 256, height: 256 },
+  { id: 'sticker-heart', label: 'Beating heart', url: '/stickers/heart.svg', mimeType: 'image/svg+xml', sizeBytes: 1169, width: 256, height: 256 },
+  { id: 'sticker-yes', label: 'Yes', url: '/stickers/yes.svg', mimeType: 'image/svg+xml', sizeBytes: 883, width: 256, height: 256 },
+  { id: 'sticker-tea', label: 'Glass of tea', url: '/stickers/tea.svg', mimeType: 'image/svg+xml', sizeBytes: 2333, width: 256, height: 256 },
+  { id: 'sticker-koshari', label: 'Bowl of koshari', url: '/stickers/koshari.svg', mimeType: 'image/svg+xml', sizeBytes: 2101, width: 256, height: 256 },
+  { id: 'sticker-felucca', label: 'Felucca on the Nile', url: '/stickers/felucca.svg', mimeType: 'image/svg+xml', sizeBytes: 2014, width: 256, height: 256 },
+  { id: 'sticker-cat-asleep', label: 'Cat asleep', url: '/stickers/cat-asleep.svg', mimeType: 'image/svg+xml', sizeBytes: 3619, width: 256, height: 256 },
+];
+
+export const DEMO_GIFS: ClipChoice[] = [
+  { id: 'gif-cat-nod', label: 'Cat nodding, yes', url: '/mock-media/cat-nod.webm', thumbUrl: '/mock-media/cat-nod.jpg', mimeType: 'video/webm', sizeBytes: 14541, width: 320, height: 240, durationMs: 1200 },
+  { id: 'gif-confetti', label: 'Confetti, done', url: '/mock-media/confetti.webm', thumbUrl: '/mock-media/confetti.jpg', mimeType: 'video/webm', sizeBytes: 83337, width: 320, height: 240, durationMs: 2000 },
+  { id: 'gif-tea-time', label: 'Tea', url: '/mock-media/tea-time.webm', thumbUrl: '/mock-media/tea-time.jpg', mimeType: 'video/webm', sizeBytes: 13786, width: 320, height: 240, durationMs: 2000 },
+  { id: 'gif-felucca', label: 'Felucca on the Nile', url: '/mock-media/felucca.webm', thumbUrl: '/mock-media/felucca.jpg', mimeType: 'video/webm', sizeBytes: 18928, width: 320, height: 240, durationMs: 2600 },
 ];
 
 export function createInitialFixtureState(): InitialFixtureState {

@@ -1,6 +1,8 @@
 import { detectTextDirection } from '@/lib/bidi';
 import { normalizeSearchText } from '@/lib/format';
 import {
+  DEMO_GIFS,
+  DEMO_STICKERS,
   createInitialFixtureState,
   type AccountFixtureStore,
   type InitialFixtureState,
@@ -12,6 +14,7 @@ import {
   type BackupInfo,
   type BootstrapSnapshot,
   type ChatDetails,
+  type ClipChoice,
   type Contact,
   type ChatFilter,
   type ChatId,
@@ -436,6 +439,17 @@ export class MockEngine implements Transport {
     return clone(chat);
   }
 
+  async listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]> {
+    this.getAccountStore(input.accountId);
+    return clone(DEMO_STICKERS);
+  }
+
+  async searchGifs(input: { accountId: AccountId; query?: string }): Promise<ClipChoice[]> {
+    this.getAccountStore(input.accountId);
+    const wanted = input.query?.trim().toLowerCase() ?? '';
+    return clone(DEMO_GIFS.filter((g) => g.label.toLowerCase().includes(wanted)));
+  }
+
   async listContacts(input: { accountId: AccountId }): Promise<Contact[]> {
     const { contacts } = this.getAccountStore(input.accountId);
     return clone(contacts).sort((a, b) => a.displayName.localeCompare(b.displayName));
@@ -658,7 +672,7 @@ export class MockEngine implements Transport {
 
     const kind: MessageKind =
       input.kind ??
-      (input.voiceNote ? 'voice' : input.media ? (input.media.kind === 'document' ? 'document' : 'image') : input.poll ? 'poll' : 'text');
+      (input.voiceNote ? 'voice' : input.media ? (input.media.kind === 'audio' ? 'document' : input.media.kind) : input.poll ? 'poll' : 'text');
 
     const trimmedBody = input.body.trim();
     if (kind === 'text' && !trimmedBody) {
@@ -1209,7 +1223,8 @@ export class MockEngine implements Transport {
     for (const msg of messages) {
       if (msg.deleted) continue;
 
-      if (msg.media) {
+      // A sticker is not something that was shared: it stays out of the gallery
+      if (msg.media && msg.media.kind !== 'sticker') {
         const isDoc = msg.media.kind === 'document';
         const category = isDoc ? 'documents' : 'media';
         if (!input.category || input.category === category) {
@@ -1218,7 +1233,7 @@ export class MockEngine implements Transport {
             messageId: msg.id,
             chatId: msg.chatId,
             category,
-            kind: msg.media.kind === 'sticker' ? 'image' : msg.media.kind,
+            kind: msg.media.kind,
             mimeType: msg.media.mimeType,
             fileName: msg.media.fileName,
             url: msg.media.fullUrl ?? msg.media.thumbUrl,
@@ -1228,6 +1243,7 @@ export class MockEngine implements Transport {
             width: msg.media.width,
             height: msg.media.height,
             durationMs: msg.media.durationMs,
+            gif: msg.media.gif,
             senderName: msg.senderName,
             createdAt: msg.createdAt,
           });

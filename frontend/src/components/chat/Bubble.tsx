@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageMenu } from '@/components/chat/MessageMenu';
 import { Poll } from '@/components/chat/Poll';
 import { renderText } from '@/components/chat/text';
+import { Gif, VideoMark } from '@/components/chat/Clip';
 import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
 import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { Ticks } from '@/components/ui/Ticks';
@@ -117,13 +118,19 @@ export const Bubble = memo(function Bubble({
   }
 
   const first = clusterPosition === 'single' || clusterPosition === 'first';
-  const image = !deleted && message.media?.kind === 'image' ? message.media : null;
-  const file = !deleted && message.media && message.media.kind !== 'image' ? message.media : null;
+  const media = deleted ? undefined : message.media;
+  const sticker = media?.kind === 'sticker' ? media : null;
+  const gif = media?.kind === 'video' && media.gif ? media : null;
+  // A photo, or a video's first picture: both open the viewer
+  const image = media?.kind === 'image' || (media?.kind === 'video' && !gif) ? media : null;
+  const video = image?.kind === 'video';
+  const file = media && !image && !gif && !sticker ? media : null;
+  const wide = Boolean(image || gif);
   const voice = !deleted ? message.voiceNote : undefined;
   const poll = !deleted && message.poll;
   const text = deleted || poll ? '' : message.body.trim();
   const dir = getBidiProps(message.body);
-  const bigEmoji = Boolean(text) && !image && !quotedMessage && ONLY_EMOJI.test(text);
+  const bigEmoji = Boolean(text) && !media && !quotedMessage && ONLY_EMOJI.test(text);
   const quote = !deleted && quotedMessage ? quotedMessage : null;
   const quoteText = quote ? messagePreview(quote) : '';
   const quoteDir = getBidiProps(quoteText);
@@ -189,25 +196,26 @@ export const Bubble = memo(function Bubble({
           style={
             {
               '--meta': fromMe ? 'var(--c-out-meta)' : 'var(--c-ink2)',
-              backgroundColor: fromMe ? 'var(--c-out)' : 'var(--c-in)',
+              // A sticker with nothing else has no bubble
+              backgroundColor: sticker && !quote ? 'transparent' : fromMe ? 'var(--c-out)' : 'var(--c-in)',
             } as React.CSSProperties
           }
           className={cn(
             'bubble relative max-w-full min-w-0 rounded-[10px] text-ink',
             highlighted && 'bubble-lit',
             first && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
-            image || quote
+            wide || quote || sticker
               ? 'p-1'
               : voice || file || poll
                 ? 'px-2.5 py-1.5'
                 : 'px-2.5 pt-[5px] pb-[7px]', // Letters sit low in their line
           )}
         >
-          {first && <Tail fromMe={fromMe} />}
-          <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', image && 'w-[340px] max-w-full')}>
+          {first && !(sticker && !quote) && <Tail fromMe={fromMe} />}
+          <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', wide && 'w-[340px] max-w-full')}>
             {isGroup && !fromMe && first && message.senderName && (
               <p
-                className={cn('truncate text-[14px] leading-5 font-semibold', (image || quote) && 'px-1.5')}
+                className={cn('truncate text-[14px] leading-5 font-semibold', (wide || quote) && 'px-1.5')}
                 style={{ color: nameColour(message.senderId, dark) }}
               >
                 <bdi>{message.senderName}</bdi>
@@ -236,8 +244,12 @@ export const Bubble = memo(function Bubble({
                     {quoteText}
                   </bdi>
                 </span>
-                {!quote.deleted && quote.media?.thumbUrl && quote.media.kind === 'image' && (
-                  <img src={quote.media.thumbUrl} alt="" className="h-12 w-12 object-cover" />
+                {!quote.deleted && quote.media && quote.media.kind !== 'document' && (quote.media.thumbUrl ?? quote.media.fullUrl) && (
+                  <img
+                    src={quote.media.thumbUrl ?? quote.media.fullUrl}
+                    alt=""
+                    className={cn('h-12 w-12', quote.media.kind === 'sticker' ? 'object-contain p-1' : 'object-cover')}
+                  />
                 )}
               </button>
             )}
@@ -247,7 +259,7 @@ export const Bubble = memo(function Bubble({
                 type="button"
                 data-photo-id={image.mediaId}
                 onClick={() => setLightboxMediaId(image.mediaId)}
-                aria-label={`Open photo${image.caption ? `: ${image.caption}` : ''}`}
+                aria-label={`${video ? 'Play video' : 'Open photo'}${image.caption ? `: ${image.caption}` : ''}`}
                 className="focus-ring-in relative block w-full overflow-hidden rounded-lg bg-inset"
                 style={{ aspectRatio: `${image.width || 4} / ${image.height || 3}`, maxHeight: 420 }}
               >
@@ -257,15 +269,48 @@ export const Bubble = memo(function Bubble({
                   draggable={false}
                   className="h-full w-full object-cover"
                 />
+                {video && <VideoMark durationMs={image.durationMs} />}
                 {!text && (
                   <span
-                    className="absolute right-1.5 bottom-1.5 rounded-full bg-black/60 px-2 py-1"
-                    style={{ '--meta': '#fff' } as React.CSSProperties}
+                    className="pointer-events-none absolute right-1.5 bottom-1.5 flex rounded-full bg-black/60 px-1.5 py-[3px]"
+                    style={{ '--meta': '#fff', '--c-read': '#6cc3f7' } as React.CSSProperties}
                   >
                     {meta}
                   </span>
                 )}
               </button>
+            )}
+
+            {gif && (
+              <div className="relative">
+                <Gif media={gif} />
+                {!text && (
+                  <span
+                    className="pointer-events-none absolute right-1.5 bottom-1.5 flex rounded-full bg-black/60 px-1.5 py-[3px]"
+                    style={{ '--meta': '#fff', '--c-read': '#6cc3f7' } as React.CSSProperties}
+                  >
+                    {meta}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {sticker && (
+              <div className={cn('flex flex-col', fromMe ? 'items-end' : 'items-start')}>
+                <img
+                  src={sticker.fullUrl ?? sticker.thumbUrl}
+                  alt={`Sticker${sticker.caption ? `: ${sticker.caption}` : ''}`}
+                  width={160}
+                  height={160}
+                  draggable={false}
+                  className="h-40 w-40 object-contain"
+                />
+                <span
+                  className={cn('mt-0.5 flex rounded-full px-1.5 py-[3px]', !quote && (fromMe ? 'bg-out' : 'bg-in'))}
+                >
+                  {meta}
+                </span>
+              </div>
             )}
 
             {file && (
@@ -288,7 +333,7 @@ export const Bubble = memo(function Bubble({
 
             {deleted ? (
               <p className="flex items-baseline gap-2 text-[14px] leading-[21px] text-(--meta)">
-                <Ban size={15} strokeWidth={1.75} aria-hidden="true" className="mb-[3px] shrink-0" />
+                <Ban size={15} strokeWidth={1.75} aria-hidden="true" className="shrink-0 self-center" />
                 <span className="flex-1 italic">{messagePreview(message)}</span>
                 {meta}
               </p>
@@ -297,7 +342,7 @@ export const Bubble = memo(function Bubble({
                 text={text}
                 dir={dir}
                 big={bigEmoji}
-                inset={Boolean(image || quote)}
+                inset={Boolean(wide || quote)}
                 meta={meta}
                 edited={Boolean(message.editedAt)}
                 starred={message.isStarred}
@@ -383,7 +428,7 @@ function TextWithTime({
         <span data-text>{renderText(text)}</span>
         {!rtl && <span aria-hidden="true" className="inline-block h-3" style={{ width }} />}
       </p>
-      <span className={rtl ? 'mb-px translate-y-px' : cn('absolute -bottom-0.5', inset ? 'right-1.5' : 'right-0')}>
+      <span className={rtl ? 'mb-px translate-y-px' : cn('absolute', inset ? 'right-1.5 bottom-0' : 'right-0 -bottom-0.5')}>
         {meta}
       </span>
     </div>

@@ -136,6 +136,22 @@ describe('useLannerStore', () => {
     expect(pollMsg?.poll?.options.find((o) => o.id === 'opt-fam-1')?.votedByMe).toBe(true);
   });
 
+  it('sends a sticker beside the text, which stays in the box', async () => {
+    await useLannerStore.getState().selectChat('chat-ziad');
+    useLannerStore.getState().setDraft('chat-ziad', 'half written');
+    const [sticker] = await useLannerStore.getState().listStickers();
+    const sent = await useLannerStore.getState().sendMessage('', {
+      kind: 'sticker',
+      media: { kind: 'sticker', mimeType: sticker!.mimeType, sizeBytes: sticker!.sizeBytes, fullUrl: sticker!.url },
+      keepDraft: true,
+    });
+    expect(sent?.kind).toBe('sticker');
+    expect(useLannerStore.getState().composer.draftByChat['chat-ziad']).toBe('half written');
+    // Not something shared: it stays out of the gallery
+    const media = useLannerStore.getState().mediaByChat['chat-ziad'] ?? [];
+    expect(media.some((m) => m.messageId === sent!.id)).toBe(false);
+  });
+
   it('syncs theme to documentElement, toggles slowMo, and controls voice playback', () => {
     const store = useLannerStore.getState();
 

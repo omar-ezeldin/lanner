@@ -36,7 +36,7 @@ export function Details({
   const showNotice = useLannerStore((s) => s.showNotice);
   const [exportAt, setExportAt] = useState<MenuPoint | null>(null);
 
-  const photos = media.filter((m) => m.kind === 'image');
+  const photos = media.filter((m) => m.kind === 'image' || m.kind === 'video');
   const close = () => {
     setRightDrawer(null);
     focusMessageBox();
@@ -194,10 +194,15 @@ function Photo({ item, onOpen }: { item: MediaItem; onOpen: (id: string) => void
       type="button"
       data-photo-id={item.mediaId}
       onClick={() => onOpen(item.mediaId)}
-      aria-label={`Open photo${item.caption ? `: ${item.caption}` : ''}`}
-      className="focus-ring press block aspect-square overflow-hidden rounded-lg bg-raised"
+      aria-label={`${item.kind === 'video' ? 'Open video' : 'Open photo'}${item.caption ? `: ${item.caption}` : ''}`}
+      className="focus-ring press relative block aspect-square overflow-hidden rounded-lg bg-raised"
     >
       <img src={item.thumbUrl ?? item.url} alt="" draggable={false} className="h-full w-full object-cover" />
+      {item.kind === 'video' && (
+        <span className="absolute bottom-1 left-1 rounded-full bg-black/60 px-1.5 py-1 text-[11px] leading-none text-white tabular-nums">
+          {item.gif ? 'GIF' : formatDuration(item.durationMs ?? 0)}
+        </span>
+      )}
     </button>
   );
 }
@@ -214,8 +219,8 @@ function Shared({
   onJumpToMessage: (messageId: string) => void;
 }) {
   const { ref } = useSlidePresence<HTMLElement>('x');
-  const photos = media.filter((m) => m.kind === 'image').reverse();
-  const rest = media.filter((m) => m.kind !== 'image').reverse();
+  const photos = media.filter((m) => m.kind === 'image' || m.kind === 'video').reverse();
+  const rest = media.filter((m) => m.kind !== 'image' && m.kind !== 'video').reverse();
   return (
     <section ref={ref} aria-label="Photos, files and links" className="absolute inset-0 z-10 flex flex-col bg-panel">
       <header className="flex h-[60px] shrink-0 items-center gap-1 px-2.5">

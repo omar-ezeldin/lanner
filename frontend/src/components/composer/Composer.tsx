@@ -1,7 +1,7 @@
 import { Check, FileText, Image as ImageIcon, Mic, Plus, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { EmojiGrid } from '@/components/composer/EmojiGrid';
+import { Picker, type ClipKind } from '@/components/composer/Picker';
 import { Caret } from '@/components/ui/Caret';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
@@ -14,6 +14,7 @@ import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
 import { useLannerStore } from '@/store/useLannerStore';
+import type { ClipChoice } from '@/transport';
 
 const PRESENCE_THROTTLE_MS = 3000;
 const PRESENCE_IDLE_MS = 3500;
@@ -24,21 +25,64 @@ const MAX_FILE_BYTES = 64 * 1024 * 1024;
 interface Attached {
   file: File;
   url: string;
-  image: boolean;
+  kind: 'image' | 'video' | 'document';
+  /** A video's first picture. */
+  thumbUrl?: string;
+  durationMs?: number;
   width: number;
   height: number;
 }
 
 async function readAttached(file: File): Promise<Attached> {
   const url = URL.createObjectURL(file);
-  const plain = { file, url, image: false, width: 0, height: 0 };
+  const plain: Attached = { file, url, kind: 'document', width: 0, height: 0 };
+  if (file.type.startsWith('video/')) return readVideo(plain);
   if (!file.type.startsWith('image/')) return plain;
   return new Promise((resolve) => {
     const probe = new Image();
     probe.onload = () =>
-      resolve({ file, url, image: true, width: probe.naturalWidth, height: probe.naturalHeight });
+      resolve({ file, url, kind: 'image', width: probe.naturalWidth, height: probe.naturalHeight });
     probe.onerror = () => resolve(plain);
     probe.src = url;
+  });
+}
+
+/** Its size, its length and a picture of it. A video this browser can't show goes as a file. */
+function readVideo(plain: Attached): Promise<Attached> {
+  return new Promise((resolve) => {
+    const video = document.createElement('video');
+    const give = (result: Attached) => {
+      window.clearTimeout(limit);
+      video.removeAttribute('src');
+      video.load();
+      resolve(result);
+    };
+    const limit = window.setTimeout(() => give(plain), 5000);
+    video.muted = true;
+    video.preload = 'auto';
+    video.onerror = () => give(plain);
+    video.onloadeddata = () => {
+      // The very first picture is often black
+      video.currentTime = Math.min(0.3, (Number.isFinite(video.duration) ? video.duration : 0) / 2);
+    };
+    video.onseeked = () => {
+      const { videoWidth: width, videoHeight: height } = video;
+      if (!width || !height) return give(plain);
+      const scale = Math.min(1, 720 / Math.max(width, height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      give({
+        ...plain,
+        kind: 'video',
+        width,
+        height,
+        durationMs: Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : undefined,
+        thumbUrl: canvas.toDataURL('image/jpeg', 0.8),
+      });
+    };
+    video.src = plain.url;
   });
 }
 
@@ -301,19 +345,20 @@ export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProp
       }
       setAttached([]);
       // The text goes with the first one, as its caption
-      for (const [i, { file, url, image, width, height }] of files.entries()) {
+      for (const [i, { file, url, kind, thumbUrl, durationMs, width, height }] of files.entries()) {
         const caption = i === 0 ? text : '';
         await sendMessage(caption, {
-          kind: image ? 'image' : 'document',
+          kind,
           media: {
-            kind: image ? 'image' : 'document',
+            kind,
             mimeType: file.type || 'application/octet-stream',
             fileName: file.name,
             caption: caption || undefined,
             sizeBytes: file.size,
             width: width || undefined,
             height: height || undefined,
-            thumbUrl: image ? url : undefined,
+            durationMs,
+            thumbUrl: kind === 'image' ? url : thumbUrl,
             fullUrl: url,
           },
         });
@@ -342,6 +387,34 @@ export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProp
         listened: false,
       },
     });
+  };
+
+  /** Goes out at once. What is typed stays in the box. */
+  const sendClip = async (kind: ClipKind, clip: ClipChoice) => {
+    closeEmoji();
+    focusMessageBox();
+    if (isEditing) clearComposerTarget();
+    const sticker = kind === 'sticker';
+    try {
+      await sendMessage('', {
+        kind: sticker ? 'sticker' : 'video',
+        media: {
+          kind: sticker ? 'sticker' : 'video',
+          gif: sticker ? undefined : true,
+          mimeType: clip.mimeType,
+          caption: clip.label,
+          sizeBytes: clip.sizeBytes,
+          width: clip.width,
+          height: clip.height,
+          durationMs: clip.durationMs,
+          thumbUrl: clip.thumbUrl,
+          fullUrl: clip.url,
+        },
+        keepDraft: true,
+      });
+    } catch {
+      showNotice(`Couldn’t send the ${sticker ? 'sticker' : 'GIF'}. Try again.`);
+    }
   };
 
   const insert = (emoji: string) => {
@@ -457,7 +530,7 @@ export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProp
               />
             </IconButton>
             <IconButton
-              label="Emoji"
+              label="Emoji, stickers and GIFs"
               aria-haspopup="menu"
               aria-expanded={emojiAt !== null}
               on={emojiAt !== null}
@@ -593,7 +666,7 @@ export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProp
       <input
         ref={photoRef}
         type="file"
-        accept="image/*"
+        accept="image/*,video/*"
         multiple
         hidden
         onChange={(e) => {
@@ -619,7 +692,7 @@ export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProp
             photoRef.current?.click();
           }}
         >
-          Photos
+          Photos and videos
         </MenuItem>
         <MenuItem
           icon={FileText}
@@ -632,8 +705,8 @@ export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProp
         </MenuItem>
         <p className="px-2.5 pt-1 pb-1.5 text-[12px] text-ink2">Or drop or paste them into the chat</p>
       </Menu>
-      <Menu at={emojiAt} label="Emoji" onClose={closeEmoji}>
-        <EmojiGrid onPick={insert} />
+      <Menu at={emojiAt} label="Emoji, stickers and GIFs" onClose={closeEmoji}>
+        <Picker onEmoji={insert} onClip={(kind, clip) => void sendClip(kind, clip)} />
       </Menu>
       <AnimatePresence>
         {dropping && (
@@ -655,10 +728,17 @@ export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProp
 function Files({ files, onRemove }: { files: Attached[]; onRemove: (index: number) => void }) {
   return (
     <ul className="flex gap-2 overflow-x-auto pb-1">
-      {files.map(({ file, url, image }, i) => (
+      {files.map(({ file, url, kind, thumbUrl, durationMs }, i) => (
         <li key={url} className="content-in relative shrink-0">
-          {image ? (
-            <img src={url} alt={file.name} className="h-20 w-20 rounded-[14px] object-cover" />
+          {kind !== 'document' ? (
+            <>
+              <img src={thumbUrl ?? url} alt={file.name} className="h-20 w-20 rounded-[14px] object-cover" />
+              {kind === 'video' && (
+                <span className="absolute bottom-1 left-1 rounded-full bg-black/65 px-1.5 py-1 text-[11px] leading-none text-white tabular-nums">
+                  {durationMs === undefined ? 'Video' : formatDuration(durationMs)}
+                </span>
+              )}
+            </>
           ) : (
             <span className="flex h-20 w-44 items-center gap-2.5 rounded-[14px] bg-inset px-3">
               <FileText size={24} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-ink2" />

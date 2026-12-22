@@ -170,6 +170,8 @@ interface MediaAttachment {
   durationMs?: number;
   thumbUrl?: string;
   fullUrl?: string;
+  /** A video that plays by itself, silent and in a loop. */
+  gif?: boolean;
 }
 
 interface MessageRecord {
@@ -196,11 +198,25 @@ interface MessageRecord {
   createdAt: string;
 }
 
+/** A sticker or a GIF that can be sent. */
+interface ClipChoice {
+  id: string;
+  /** What is on it, for search and for screen readers. */
+  label: string;
+  url: string;
+  thumbUrl?: string;
+  mimeType: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+  durationMs?: number;
+}
+
 interface SendMessageInput {
   accountId: AccountId;
   chatId: ChatId;
   clientTempId?: string;
-  kind?: 'text' | 'image' | 'document' | 'voice' | 'poll';
+  kind?: 'text' | 'image' | 'video' | 'sticker' | 'document' | 'voice' | 'poll';
   body: string;
   replyToMessageId?: MessageId;
   media?: Omit<MediaAttachment, 'mediaId'> & { mediaId?: string };
@@ -349,6 +365,12 @@ export interface Transport {
 
   // Accounts
   listAccounts(): Promise<AccountSummary[]>;
+
+  /** The stickers this account has. */
+  listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]>;
+
+  /** GIFs to send; no `query` gives the ones offered first. */
+  searchGifs(input: { accountId: AccountId; query?: string }): Promise<ClipChoice[]>;
 
   // Chats
   listChats(input: {
