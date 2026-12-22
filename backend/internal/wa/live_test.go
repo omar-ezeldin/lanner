@@ -273,3 +273,59 @@ func TestLinkingLeavesNothingBehind(t *testing.T) {
 	}
 	t.Fatal("an attempt that was given up is still on the disk")
 }
+
+func TestLastMessageDespiteLaterActivity(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	now := time.Now().Unix() - 1000
+	piece := func(later int64, msgs ...*waHistorySync.HistorySyncMsg) {
+		a.handleEvent(&events.HistorySync{Data: &waHistorySync.HistorySync{SyncType: waHistorySync.HistorySync_RECENT.Enum(),
+			Conversations: []*waHistorySync.Conversation{{ID: proto.String(club.String()), Name: proto.String("Club"),
+				ConversationTimestamp: proto.Uint64(uint64(later)), Messages: msgs}}}})
+	}
+	piece(now + 500)
+	piece(now+500, web(club, "C2", false, annaLID, now+2, says("two")), web(club, "C1", false, annaLID, now, says("one")))
+	piece(now+500, web(club, "C0", false, annaLID, now-9, says("zero")))
+	last := func() string {
+		d, err := m.GetChat("acc", club.String())
+		if err != nil || d.LastMessage == nil {
+			t.Fatalf("no last message: %v", err)
+		}
+		return d.LastMessage.ID
+	}
+	if last() != "C2" {
+		t.Fatalf("last is %s", last())
+	}
+	if err := acc.store.Clear(club.String()); err != nil {
+		t.Fatal(err)
+	}
+	piece(now+500, web(club, "C3", false, annaLID, now+3, says("three")))
+	if last() != "C3" {
+		t.Fatalf("after clearing: %s", last())
+	}
+}
+
+func TestOwnChatIsAlwaysRead(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	a.handleEvent(event(meJID, meJID, true, "S1", says("to me")))
+	a.handleEvent(event(meLID, meLID, true, "S2", says("to me too")))
+	a.handleEvent(event(annaJID, meJID, true, "S3", says("to Anna")))
+	got := messages(t, m, meJID)
+	if len(got) != 2 || got[0].Status != domain.MessageStatusRead || got[1].Status != domain.MessageStatusRead {
+		t.Fatalf("own chat: %+v", got)
+	}
+	// Stored by an earlier version
+	old := got[0]
+	old.Status = domain.MessageStatusSent
+	if err := acc.store.UpsertMessage(old); err != nil {
+		t.Fatal(err)
+	}
+	if err := acc.store.Mend(); err != nil {
+		t.Fatal(err)
+	}
+	if got = messages(t, m, meJID); got[0].Status != domain.MessageStatusRead {
+		t.Fatalf("not mended: %s", got[0].Status)
+	}
+	if got = messages(t, m, annaJID); got[0].Status != domain.MessageStatusSent {
+		t.Fatalf("somebody else's: %s", got[0].Status)
+	}
+}

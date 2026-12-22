@@ -984,7 +984,7 @@ ON CONFLICT(id) DO UPDATE SET
 
 	stmtChatMeta, err := tx.Prepare(`
 UPDATE chats
-SET last_message_id  = CASE WHEN last_activity_at <= ? THEN ? ELSE last_message_id END,
+SET last_message_id  = CASE WHEN COALESCE((SELECT created_at FROM messages WHERE id = chats.last_message_id), '') <= ? THEN ? ELSE last_message_id END,
     last_activity_at = CASE WHEN last_activity_at <= ? THEN ? ELSE last_activity_at END,
     is_new           = 0,
     updated_at       = ?

@@ -394,6 +394,21 @@ func (s *AccountStore) FailUnsent() error {
 	})
 }
 
+// Mend puts right what earlier versions stored: chats that have messages but show no last one,
+// and messages to oneself that wait for an answer nobody gives.
+func (s *AccountStore) Mend() error {
+	return s.write(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE messages SET status = 'read' WHERE from_me = 1 AND status IN ('sent', 'delivered')
+			AND chat_id IN (SELECT id FROM chats WHERE is_self_chat = 1);`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`UPDATE chats SET last_message_id =
+			(SELECT id FROM messages WHERE chat_id = chats.id ORDER BY created_at DESC, id DESC LIMIT 1)
+			WHERE last_message_id IS NULL;`)
+		return err
+	})
+}
+
 // Clear takes all messages of a chat away.
 func (s *AccountStore) Clear(chatID string) error {
 	return s.write(func(tx *sql.Tx) error {

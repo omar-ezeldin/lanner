@@ -362,6 +362,9 @@ func (a *WhatsmeowAdapter) head(ctx context.Context, evt *events.Message) domain
 		who := a.known(ctx, i.Sender, i.SenderAlt)
 		rec.SenderID, rec.SenderName, rec.Status = who.String(), a.name(ctx, who, i.PushName), domain.MessageStatusDelivered
 	}
+	if i.IsFromMe && a.isMe(i.Chat) {
+		rec.Status = domain.MessageStatusRead // nobody else will ever answer
+	}
 	return rec
 }
 

@@ -1576,6 +1576,7 @@ func (m *Manager) openManagedAccountLocked(cfg AccountConfig) (*managedAccount, 
 		return nil, domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
 	}
 	_ = st.FailUnsent()
+	_ = st.Mend()
 	return &managedAccount{
 		summary: domain.AccountSummary{
 			ID:              cfg.ID,

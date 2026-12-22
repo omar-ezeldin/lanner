@@ -534,6 +534,9 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 
 	finish := func(r SendReceipt) (domain.MessageRecord, error) {
 		msg.Status, msg.SenderJID, msg.Raw = domain.MessageStatusSent, r.SenderJID, r.Raw
+		if chat, err := acc.store.GetChat(input.ChatID); err == nil && chat.IsSelfChat {
+			msg.Status = domain.MessageStatusRead // nobody else will ever answer
+		}
 		if !r.Timestamp.IsZero() {
 			msg.CreatedAt = domain.FormatTimestamp(r.Timestamp)
 		}
