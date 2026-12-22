@@ -244,6 +244,24 @@
   }
 }
 
+@keyframes message-leave {
+  to {
+    opacity: 0;
+    scale: var(--shrink, 1);
+  }
+}
+
+.message-leave {
+  pointer-events: none;
+  animation: message-leave calc(150ms * var(--slow, 1)) ease-in forwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .message-leave {
+    --shrink: 0.94;
+  }
+}
+
 .message-arrive {
   animation: fade-in calc(120ms * var(--slow, 1)) ease-out backwards;
 }

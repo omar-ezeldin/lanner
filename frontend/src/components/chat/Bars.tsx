@@ -1,0 +1,167 @@
+import { Copy, Forward, Pin, Star, StarOff, Trash2, X } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { useState, type ReactNode } from 'react';
+import { IconButton } from '@/components/ui/IconButton';
+import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
+import { copyText } from '@/lib/copy';
+import { messagePreview } from '@/lib/preview';
+import { Pop } from '@/motion/Pop';
+import { useSlidePresence } from '@/motion/useSlidePresence';
+import { useLannerStore } from '@/store/useLannerStore';
+import type { ChatSummary, MessageRecord } from '@/transport';
+
+export const PINNED_HEIGHT = 48;
+
+/** Comes out from behind the header while a message is pinned. */
+export function PinnedBar({
+  message,
+  onJump,
+  onUnpin,
+}: {
+  message: MessageRecord;
+  onJump: () => void;
+  onUnpin: () => void;
+}) {
+  const { ref } = useSlidePresence<HTMLDivElement>('y', -1);
+  const text = messagePreview(message);
+  return (
+    <div className="absolute inset-x-0 top-full overflow-hidden">
+      <div
+        ref={ref}
+        className="flex items-center gap-1 border-b border-line bg-panel ps-2 pe-3"
+        style={{ height: PINNED_HEIGHT }}
+      >
+        <button
+          type="button"
+          onClick={onJump}
+          aria-label={`Go to the pinned message: ${text}`}
+          className="focus-ring-in flex h-10 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 text-start hover:bg-hover"
+        >
+          <Pin size={17} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-green-text" />
+          <bdi className="min-w-0 truncate text-[14px]">{text}</bdi>
+        </button>
+        <IconButton label="Unpin this message" size={32} onClick={onUnpin}>
+          <X size={18} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
+      </div>
+    </div>
+  );
+}
+
+/** What can take the place of the message box. */
+export function BottomBar({ chat, messages }: { chat: ChatSummary; messages: MessageRecord[] }) {
+  const selected = useLannerStore((s) => s.selected);
+  const updateChat = useLannerStore((s) => s.updateChat);
+  return (
+    <AnimatePresence>
+      {selected ? (
+        <Bar key="select">
+          <Selected chat={chat} messages={messages.filter((m) => selected.includes(m.id) && !m.deleted)} />
+        </Bar>
+      ) : chat.isBlocked ? (
+        <Bar key="blocked">
+          <p className="min-w-0 flex-1 truncate ps-3 text-[14px] text-ink2">
+            You blocked <bdi>{chat.title}</bdi>
+          </p>
+          <button
+            type="button"
+            onClick={() => void updateChat(chat.id, { isBlocked: false })}
+            className="press focus-ring-in h-10 rounded-full px-4 text-[14px] font-semibold text-green-text hover:bg-hover"
+          >
+            Unblock
+          </button>
+        </Bar>
+      ) : chat.hasLeft ? (
+        <Bar key="left">
+          <p className="flex-1 text-center text-[14px] text-ink2">You left this group</p>
+        </Bar>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+function Bar({ children }: { children: ReactNode }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[31] flex justify-center px-3 pb-3">
+      <Pop
+        away="translateY(40px)"
+        className="pointer-events-auto flex h-12 w-full max-w-[1000px] items-center gap-1 rounded-[24px] bg-panel px-1"
+      >
+        {children}
+      </Pop>
+    </div>
+  );
+}
+
+function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageRecord[] }) {
+  const { setSelected, starMessage, setForwarding, deleteMessages } = useLannerStore.getState();
+  const [deleteAt, setDeleteAt] = useState<MenuPoint | null>(null);
+  const none = messages.length === 0;
+  const starred = !none && messages.every((m) => m.isStarred);
+  const texts = messages.map((m) => m.body || m.media?.caption).filter(Boolean);
+  const remove = (scope: 'me' | 'everyone') => {
+    setDeleteAt(null);
+    setSelected(null);
+    void deleteMessages(chat.id, messages.map((m) => m.id), scope);
+  };
+  return (
+    <>
+      <IconButton label="Stop selecting (Esc)" onClick={() => setSelected(null)}>
+        <X size={20} strokeWidth={1.75} aria-hidden="true" />
+      </IconButton>
+      <p role="status" className="min-w-0 flex-1 truncate px-1 text-[14px] tabular-nums">
+        {none ? 'Click the messages you want' : `${messages.length} selected`}
+      </p>
+      <IconButton
+        label={starred ? 'Remove the stars' : 'Star'}
+        disabled={none}
+        onClick={() => {
+          for (const m of messages) void starMessage(chat.id, m.id, !starred);
+          setSelected(null);
+        }}
+      >
+        {starred ? (
+          <StarOff size={20} strokeWidth={1.75} aria-hidden="true" />
+        ) : (
+          <Star size={20} strokeWidth={1.75} aria-hidden="true" />
+        )}
+      </IconButton>
+      <IconButton
+        label="Copy the text"
+        disabled={texts.length === 0}
+        onClick={() => {
+          setSelected(null);
+          copyText(texts.join('\n'));
+        }}
+      >
+        <Copy size={19} strokeWidth={1.75} aria-hidden="true" />
+      </IconButton>
+      <IconButton label="Forward" disabled={none} onClick={() => setForwarding(messages)}>
+        <Forward size={21} strokeWidth={1.75} aria-hidden="true" />
+      </IconButton>
+      <IconButton
+        label="Delete"
+        disabled={none}
+        aria-haspopup="menu"
+        aria-expanded={deleteAt !== null}
+        className="hover:text-danger"
+        onClick={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          setDeleteAt({ x: box.right, y: box.top - 8, byKey: e.detail === 0, up: true });
+        }}
+      >
+        <Trash2 size={20} strokeWidth={1.75} aria-hidden="true" />
+      </IconButton>
+      <Menu at={deleteAt} label="Delete" onClose={() => setDeleteAt(null)}>
+        <MenuItem icon={Trash2} danger onSelect={() => remove('me')}>
+          Delete for me
+        </MenuItem>
+        {messages.every((m) => m.fromMe) && (
+          <MenuItem icon={Trash2} danger onSelect={() => remove('everyone')}>
+            Delete for everyone
+          </MenuItem>
+        )}
+      </Menu>
+    </>
+  );
+}

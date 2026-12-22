@@ -72,6 +72,10 @@ None at the moment. The filters, rows and panes move with `transform` instead, w
 - **Text cursor:** slides to its next place in 90 ms and blinks softly (`ui/Caret.tsx`), in every text field. A password that is hidden keeps the browser's own.
 - **Message buttons:** two small ones beside the bubble that is pointed at, never on top of it.
 - **Menus and pickers:** grow out of what opened them and shrink back into it (`usePopPresence`).
+- **Menus beside a menu** (Mute, Labels): grow out of their item, on the side with room (`ui/SubMenu.tsx`).
+- **Deleted for me, chat cleared:** the messages shrink and fade where they stand (150 ms), then the others close the gap. Undo brings them in like new ones and the others make room.
+- **Choosing messages:** the ticks come in and incoming bubbles move 34 px aside; the bar rises where the message box sinks. The same way back.
+- **Pinned message:** its bar slides out from behind the header. The text under it stays where it is.
 - **Windows and quick search:** fade in, rise 12 px and take the same way back (`ui/Dialog.tsx`). The focus is inside from the first frame and goes back at once on closing.
 - **List and details:** slide their full width from the edge. The conversation changes width in one step and `usePaneShift` lets its content travel from the old place (FLIP). The header and the message box are the only elements whose `width` is animated.
 - **Pages over the list** (new chat, settings, archive): slide over it and back.

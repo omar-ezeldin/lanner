@@ -1,6 +1,6 @@
 import { ArrowLeft, Search, SquarePen, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ListPage } from '@/components/rail/Rail';
 import { ChatList } from '@/components/sidebar/ChatList';
 import { NewChat } from '@/components/sidebar/NewChat';
@@ -16,7 +16,13 @@ import { useSlidePresence } from '@/motion/useSlidePresence';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatFilter } from '@/transport';
 
-const FILTERS: Array<{ id: ChatFilter; label: string; empty: string }> = [
+interface Filter {
+  id: ChatFilter;
+  label: string;
+  empty: string;
+}
+
+const FILTERS: Filter[] = [
   { id: 'all', label: 'All', empty: 'No chats yet' },
   { id: 'unread', label: 'Unread', empty: 'You have read everything' },
   { id: 'groups', label: 'Groups', empty: 'No groups yet' },
@@ -61,7 +67,22 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
     else if (filter !== 'archived') setListed(chats);
   }, [chats, filter]);
   const shown = filter === 'archived' ? listed : chats;
-  const shownFilter = FILTERS.find((f) => f.id === filter) ?? FILTERS[0]!;
+  const accountId = useLannerStore((s) => s.activeAccountId);
+  const tags = useLannerStore((s) => s.chatTags);
+  const refreshChatTags = useLannerStore((s) => s.refreshChatTags);
+  useEffect(() => {
+    void refreshChatTags().catch(() => {});
+  }, [accountId, refreshChatTags]);
+  // Favorites and labels are there once there is something in them
+  const filters = useMemo<Filter[]>(
+    () => [
+      ...FILTERS,
+      ...(tags.favorites ? [{ id: 'favorites' as const, label: 'Favorites', empty: 'No favorites yet' }] : []),
+      ...tags.labels.map((label) => ({ id: `label:${label}` as const, label, empty: 'No chats with this label' })),
+    ],
+    [tags],
+  );
+  const shownFilter = filters.find((f) => f.id === filter) ?? FILTERS[0]!;
 
   const open = (chatId: string) => {
     onOpenChat(chatId);
@@ -155,6 +176,7 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
 
       <div className="relative flex min-h-0 flex-1 flex-col">
         <Filters
+          filters={filters}
           active={shownFilter.id}
           onPick={(id) => void setChatFilter(id)}
         />
@@ -249,21 +271,30 @@ function Page({
  * Two layers of the same words: the lit one shows only through a window as big
  * as the chosen filter, and the window travels.
  */
-function Filters({ active, onPick }: { active: ChatFilter; onPick: (id: ChatFilter) => void }) {
+function Filters({
+  filters,
+  active,
+  onPick,
+}: {
+  filters: Filter[];
+  active: ChatFilter;
+  onPick: (id: ChatFilter) => void;
+}) {
   const rowRef = useRef<HTMLDivElement>(null);
   const litRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const row = rowRef.current;
-    const chip = row?.querySelector<HTMLElement>(`[data-filter="${active}"]`);
+    const chip = row?.querySelector<HTMLElement>(`[data-filter="${CSS.escape(active)}"]`);
     if (!row || !chip || !litRef.current) return;
     const right = row.offsetWidth - chip.offsetLeft - chip.offsetWidth;
-    litRef.current.style.clipPath = `inset(0 ${right}px 0 ${chip.offsetLeft}px round 16px)`;
-  }, [active]);
-  const chip = 'flex h-8 items-center px-3.5 text-[14px]';
+    const under = row.offsetHeight - chip.offsetTop - chip.offsetHeight;
+    litRef.current.style.clipPath = `inset(${chip.offsetTop}px ${right}px ${under}px ${chip.offsetLeft}px round 16px)`;
+  }, [active, filters]);
+  const chip = 'block h-8 max-w-full truncate px-3.5 text-[14px] leading-8';
   return (
     <div className="px-3 pt-1.5 pb-2">
-      <div ref={rowRef} role="tablist" aria-label="Which chats to show" className="relative flex w-max gap-1.5">
-        {FILTERS.map(({ id, label }) => (
+      <div ref={rowRef} role="tablist" aria-label="Which chats to show" className="relative flex flex-wrap gap-1.5">
+        {filters.map(({ id, label }) => (
           <button
             key={id}
             type="button"
@@ -279,9 +310,9 @@ function Filters({ active, onPick }: { active: ChatFilter; onPick: (id: ChatFilt
         <div
           ref={litRef}
           aria-hidden="true"
-          className="clip-travel pointer-events-none absolute inset-0 flex gap-1.5 bg-panel"
+          className="clip-travel pointer-events-none absolute inset-0 flex flex-wrap content-start gap-1.5 bg-panel"
         >
-          {FILTERS.map(({ id, label }) => (
+          {filters.map(({ id, label }) => (
             <span key={id} className={cn(chip, 'rounded-full bg-green-soft text-green-text')}>
               {label}
             </span>

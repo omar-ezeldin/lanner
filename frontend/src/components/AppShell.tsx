@@ -3,11 +3,14 @@ import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { QuickSearch } from '@/components/command/QuickSearch';
 import { LannerMark } from '@/components/LannerMark';
+import { BottomBar, PINNED_HEIGHT } from '@/components/chat/Bars';
 import { Header, HEADER_HEIGHT } from '@/components/chat/Header';
 import { Timeline } from '@/components/chat/Timeline';
 import { Composer } from '@/components/composer/Composer';
 import { Details } from '@/components/drawer/Details';
+import { Ask } from '@/components/modals/Ask';
 import { Backups } from '@/components/modals/Backups';
+import { MessageInfo } from '@/components/modals/MessageInfo';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
 import { SendAgain } from '@/components/modals/SendAgain';
 import { Updates } from '@/components/modals/Updates';
@@ -41,6 +44,8 @@ export function AppShell() {
   const messages = useLannerStore((s) =>
     s.activeChatId ? (s.messagesByChat[s.activeChatId] ?? EMPTY) : EMPTY,
   );
+  const pinned = messages.find((m) => m.isPinned && !m.deleted);
+  const selecting = useLannerStore((s) => s.selected !== null);
   const detailsOpen = useLannerStore((s) => s.rightDrawer !== null);
   const listHidden = useLannerStore((s) => s.listHidden);
   const theme = useLannerStore((s) => s.theme);
@@ -68,7 +73,9 @@ export function AppShell() {
   const openChat = useCallback(
     (chatId: string) => {
       setChatInFront(true);
-      if (useLannerStore.getState().activeChatId !== chatId) void selectChat(chatId);
+      const { activeChatId, chats, markChatRead } = useLannerStore.getState();
+      if (activeChatId !== chatId) void selectChat(chatId);
+      else if (chats.find((c) => c.id === chatId)?.markedUnread) void markChatRead(chatId);
       focusMessageBox();
     },
     [selectChat],
@@ -110,7 +117,7 @@ export function AppShell() {
         s.setListHidden(!s.listHidden);
         return;
       }
-      const covered = s.lightboxMediaId || s.editingPhoto || s.forwarding || s.commandPaletteOpen || s.backupModalOpen || s.updateModalOpen;
+      const covered = s.lightboxMediaId || s.editingPhoto || s.forwarding || s.commandPaletteOpen || s.backupModalOpen || s.updateModalOpen || document.querySelector('[role="dialog"]');
 
       if (e.key === 'Escape') {
         if (e.defaultPrevented) return;
@@ -118,6 +125,7 @@ export function AppShell() {
         else if (s.commandPaletteOpen) s.setCommandPaletteOpen(false);
         else if (s.backupModalOpen) s.setBackupModalOpen(false);
         else if (s.updateModalOpen) s.setUpdateModalOpen(false);
+        else if (s.selected) s.setSelected(null);
         else if (s.composer.mode !== 'idle') s.clearComposerTarget();
         else if (s.rightDrawer === 'media') s.setRightDrawer('info');
         else if (s.rightDrawer) s.setRightDrawer(null);
@@ -193,6 +201,7 @@ export function AppShell() {
             <Header
               chat={chat}
               details={details}
+              pinned={pinned}
               onBack={() => setChatInFront(false)}
               onJumpToMessage={jump}
             />
@@ -204,17 +213,20 @@ export function AppShell() {
               loading={loading}
               jumpTarget={jumpTarget}
               onJumpHandled={jumped}
-              topInset={HEADER_HEIGHT + 8}
+              onOpenMessage={openMessage}
+              topInset={HEADER_HEIGHT + 8 + (pinned ? PINNED_HEIGHT : 0)}
               bottomInset={dockHeight + 6}
               widthKey={paneKey}
             />
             <Composer
               chatId={chat.id}
+              away={selecting || Boolean(chat.isBlocked || chat.hasLeft)}
               onHeightChange={setDockHeight}
               onShowMessage={show}
               dropped={dropped}
               onDroppedTaken={taken}
             />
+            <BottomBar chat={chat} messages={messages} />
           </>
         ) : (
           <div className="relative flex h-full flex-col items-center justify-center gap-4 px-8 text-center">
@@ -262,12 +274,14 @@ export function AppShell() {
 
       <AnimatePresence>
         {detailsOpen && chat && (
-          <Details key="details" chat={chat} details={details} onJumpToMessage={jump} />
+          <Details key="details" chat={chat} details={details} onJumpToMessage={jump} onOpenChat={openChat} />
         )}
       </AnimatePresence>
 
-      <PhotoViewer />
+      <PhotoViewer onJumpToMessage={jump} />
       <SendAgain />
+      <MessageInfo />
+      <Ask />
       <QuickSearch onNewChat={newChat} onOpenChat={openChat} onOpenMessage={openMessage} />
       <Backups />
       <Updates />

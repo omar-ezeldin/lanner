@@ -23,6 +23,7 @@ export function SendAgain() {
           if (!forwarding) return;
           await forwardMessages(forwarding, to);
           setForwarding(null);
+          useLannerStore.getState().setSelected(null);
           showNotice(sentTo(to));
         }}
       />

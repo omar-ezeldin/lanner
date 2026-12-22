@@ -1,17 +1,9 @@
-import {
-  Archive,
-  ArchiveRestore,
-  Bell,
-  BellOff,
-  CheckCheck,
-  ChevronDown,
-  Pin,
-  PinOff,
-} from 'lucide-react';
+import { BellOff, ChevronDown, Pin } from 'lucide-react';
 import { memo, useCallback, useState } from 'react';
+import { ChatMenu } from '@/components/chat/ChatMenu';
 import { Avatar } from '@/components/ui/Avatar';
 import { Count } from '@/components/ui/Count';
-import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu';
+import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { Ticks } from '@/components/ui/Ticks';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
@@ -89,7 +81,7 @@ export const ChatRow = memo(function ChatRow({
               dateTime={chat.lastActivityAt}
               className={cn(
                 'travel shrink-0 text-[12px] tabular-nums group-focus-within/row:-translate-x-6 group-hover/row:-translate-x-6',
-                chat.unreadCount > 0 && !chat.isMuted
+                (chat.unreadCount > 0 || chat.markedUnread) && !chat.isMuted
                   ? 'font-semibold text-green-text'
                   : 'text-ink3',
               )}
@@ -132,7 +124,7 @@ export const ChatRow = memo(function ChatRow({
             {chat.isPinned && (
               <Pin size={14} strokeWidth={1.75} aria-label="Pinned" className="shrink-0 text-ink3" />
             )}
-            <Count value={chat.unreadCount} quiet={chat.isMuted} />
+            <Count value={chat.unreadCount} marked={chat.markedUnread} quiet={chat.isMuted} />
           </span>
         </span>
       </button>
@@ -159,46 +151,7 @@ export const ChatRow = memo(function ChatRow({
         />
       </button>
 
-      <ChatMenu chat={chat} at={menuAt} onClose={closeMenu} />
+      <ChatMenu chat={chat} at={menuAt} onClose={closeMenu} onOpen={onOpen} />
     </div>
   );
 });
-
-export function ChatMenu({
-  chat,
-  at,
-  onClose,
-}: {
-  chat: ChatSummary;
-  at: MenuPoint | null;
-  onClose: () => void;
-}) {
-  const togglePin = useLannerStore((s) => s.togglePin);
-  const toggleMute = useLannerStore((s) => s.toggleMute);
-  const toggleArchive = useLannerStore((s) => s.toggleArchive);
-  const markChatRead = useLannerStore((s) => s.markChatRead);
-  const act = (action: (id: string) => Promise<void>) => () => {
-    onClose();
-    void action(chat.id);
-  };
-  return (
-    <Menu at={at} label={`Options for ${chat.title}`} onClose={onClose}>
-      {chat.unreadCount > 0 && (
-        <MenuItem icon={CheckCheck} onSelect={act(markChatRead)}>
-          Mark as read
-        </MenuItem>
-      )}
-      {!chat.isArchived && (
-        <MenuItem icon={chat.isPinned ? PinOff : Pin} onSelect={act(togglePin)}>
-          {chat.isPinned ? 'Unpin' : 'Pin to the top'}
-        </MenuItem>
-      )}
-      <MenuItem icon={chat.isMuted ? Bell : BellOff} onSelect={act(toggleMute)}>
-        {chat.isMuted ? 'Unmute' : 'Mute'}
-      </MenuItem>
-      <MenuItem icon={chat.isArchived ? ArchiveRestore : Archive} onSelect={act(toggleArchive)}>
-        {chat.isArchived ? 'Move back to chats' : 'Archive'}
-      </MenuItem>
-    </Menu>
-  );
-}

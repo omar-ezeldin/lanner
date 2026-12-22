@@ -16,6 +16,8 @@ import {
   type BootstrapSnapshot,
   type ChatDetails,
   type ClipChoice,
+  type ChatChange,
+  type MessageInfo,
   type GifPage,
   type Contact,
   type ChatFilter,
@@ -45,6 +47,7 @@ type EventPayloadWithoutMeta =
   | Omit<Extract<TransportEvent, { type: 'account.connection' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'account.updated' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'chat.updated' }>, 'seq' | 'emittedAt'>
+  | Omit<Extract<TransportEvent, { type: 'chat.removed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'typing.changed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'message.created' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'message.updated' }>, 'seq' | 'emittedAt'>
@@ -299,7 +302,7 @@ export class MockEngine implements Transport {
   }
 
   private refreshChatMeta(chat: ChatDetails, messages: MessageRecord[]): void {
-    const latest = messages[messages.length - 1];
+    const latest = messages.filter((m) => !(m.deleted && m.deletedScope === 'me')).at(-1);
     chat.lastMessage = latest ? clone(latest) : undefined;
     if (latest) {
       chat.lastActivityAt = latest.createdAt;
@@ -405,19 +408,22 @@ export class MockEngine implements Transport {
 
     const filtered = Object.values(store.chats).filter((chat) => {
       // Opened from the contacts, nothing written yet
-      if (!chat.lastMessage && !chat.isGroup && !chat.isSelfChat) return false;
+      if (!chat.lastMessage && !chat.isGroup && !chat.isSelfChat && !this.cleared.has(chat)) return false;
       switch (filter) {
         case 'archived':
           return chat.isArchived;
         case 'unread':
-          return !chat.isArchived && chat.unreadCount > 0;
+          return !chat.isArchived && (chat.unreadCount > 0 || Boolean(chat.markedUnread));
+        case 'favorites':
+          return !chat.isArchived && Boolean(chat.isFavorite);
         case 'groups':
           return !chat.isArchived && chat.isGroup;
         case 'pinned':
           return !chat.isArchived && chat.isPinned;
         case 'all':
-        default:
           return !chat.isArchived;
+        default:
+          return !chat.isArchived && Boolean(chat.labels?.includes(filter.slice('label:'.length)));
       }
     });
 
@@ -489,9 +495,14 @@ export class MockEngine implements Transport {
     const store = this.getAccountStore(input.accountId);
     const digits = (text = '') => text.replace(/\D/g, '').replace(/^(00)?20|^0/, '');
     const wanted = digits(input.phoneNumber);
-    const contact = store.contacts.find((c) =>
-      input.contactId ? c.id === input.contactId : digits(c.phoneNumber) === wanted,
-    );
+    // Somebody from a group can be written to as well, without being a contact
+    const member = Object.values(store.chats)
+      .flatMap((c) => c.participants)
+      .find((p) => p.id !== 'me' && p.id === input.contactId);
+    const contact: Contact | undefined =
+      store.contacts.find((c) =>
+        input.contactId ? c.id === input.contactId : digits(c.phoneNumber) === wanted,
+      ) ?? (member?.phoneNumber ? { ...member, phoneNumber: member.phoneNumber } : undefined);
     const phoneNumber = contact?.phoneNumber ?? input.phoneNumber?.trim();
     if (!phoneNumber || (!contact && (input.contactId || wanted.length < 7))) {
       throw new LannerTransportError({
@@ -544,6 +555,139 @@ export class MockEngine implements Transport {
     store.chats[id] = chat;
     store.messagesByChat[id] = [];
     return clone(chat);
+  }
+
+  /** Emptied by hand: such a chat stays in the list. */
+  private readonly cleared = new WeakSet<ChatDetails>();
+
+  private emitChat(accountId: AccountId, chat: ChatDetails): ChatSummary {
+    const summary = toChatSummary(chat);
+    this.emit({ type: 'chat.updated', accountId, chat: summary });
+    return summary;
+  }
+
+  async updateChat(input: { accountId: AccountId; chatId: ChatId; change: ChatChange }): Promise<ChatSummary> {
+    const { chat } = this.getChatStore(input.accountId, input.chatId);
+    const { voiceSpeed, ...change } = input.change;
+    Object.assign(chat, clone(change));
+    if (voiceSpeed !== undefined) chat.voiceSpeed = voiceSpeed ?? undefined;
+    return this.emitChat(input.accountId, chat);
+  }
+
+  async clearChat(input: { accountId: AccountId; chatId: ChatId }): Promise<void> {
+    const { accountStore, chat, messages } = this.getChatStore(input.accountId, input.chatId);
+    messages.length = 0;
+    chat.unreadCount = 0;
+    chat.markedUnread = undefined;
+    this.cleared.add(chat);
+    this.recomputeAccountUnread(accountStore);
+    this.refreshChatMeta(chat, messages);
+    this.emitChat(input.accountId, chat);
+    this.emit({ type: 'account.updated', account: clone(accountStore.account) });
+  }
+
+  async deleteChat(input: { accountId: AccountId; chatId: ChatId }): Promise<void> {
+    const { accountStore } = this.getChatStore(input.accountId, input.chatId);
+    delete accountStore.chats[input.chatId];
+    delete accountStore.messagesByChat[input.chatId];
+    this.recomputeAccountUnread(accountStore);
+    this.emit({ type: 'chat.removed', accountId: input.accountId, chatId: input.chatId });
+    this.emit({ type: 'account.updated', account: clone(accountStore.account) });
+  }
+
+  async leaveGroup(input: { accountId: AccountId; chatId: ChatId }): Promise<void> {
+    const { chat } = this.getChatStore(input.accountId, input.chatId);
+    chat.hasLeft = true;
+    chat.participants = chat.participants.filter((p) => p.id !== 'me');
+    this.emitChat(input.accountId, chat);
+  }
+
+  async setMember(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    memberId: string;
+    role: 'admin' | 'member' | null;
+  }): Promise<ChatDetails> {
+    const { chat } = this.getChatStore(input.accountId, input.chatId);
+    if (chat.participants.find((p) => p.id === 'me')?.role !== 'admin') {
+      throw new LannerTransportError({
+        code: 'VALIDATION',
+        message: 'Only an admin can do this',
+        retryable: false,
+      });
+    }
+    chat.participants = chat.participants.flatMap((p) =>
+      p.id !== input.memberId ? [p] : input.role ? [{ ...p, role: input.role }] : [],
+    );
+    this.emitChat(input.accountId, chat);
+    return clone(chat);
+  }
+
+  async pinMessage(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: string;
+    pinned: boolean;
+  }): Promise<MessageRecord> {
+    const { messages } = this.getChatStore(input.accountId, input.chatId);
+    const message = messages.find((m) => m.id === input.messageId && !m.deleted);
+    if (!message) {
+      throw new LannerTransportError({
+        code: 'NOT_FOUND',
+        message: `Message not found: ${input.messageId}`,
+        retryable: false,
+      });
+    }
+    for (const m of messages) {
+      const pinned = m === message && input.pinned;
+      if (Boolean(m.isPinned) === pinned) continue;
+      m.isPinned = pinned;
+      this.emit({
+        type: 'message.updated',
+        accountId: input.accountId,
+        chatId: input.chatId,
+        message: clone(m),
+      });
+    }
+    return clone(message);
+  }
+
+  async getMessageInfo(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: string;
+  }): Promise<MessageInfo> {
+    const { chat, messages } = this.getChatStore(input.accountId, input.chatId);
+    const message = messages.find((m) => m.id === input.messageId);
+    if (!message) {
+      throw new LannerTransportError({
+        code: 'NOT_FOUND',
+        message: `Message not found: ${input.messageId}`,
+        retryable: false,
+      });
+    }
+    const after = (seconds: number) =>
+      new Date(Math.min(Date.now(), Date.parse(message.createdAt) + seconds * 1000)).toISOString();
+    const delivered = message.status === 'delivered' || message.status === 'read';
+    const read = message.status === 'read';
+    if (!chat.isGroup) {
+      return {
+        sentAt: message.createdAt,
+        deliveredAt: delivered ? after(2) : undefined,
+        readAt: read ? after(95) : undefined,
+      };
+    }
+    return {
+      sentAt: message.createdAt,
+      people: chat.participants
+        .filter((p) => p.id !== 'me')
+        .map((p, i) => ({
+          id: p.id,
+          name: p.displayName,
+          deliveredAt: delivered ? after(2 + i) : undefined,
+          readAt: read ? after(60 + i * 140) : undefined,
+        })),
+    };
   }
 
   async togglePin(input: {
@@ -600,10 +744,11 @@ export class MockEngine implements Transport {
     chatId: ChatId;
   }): Promise<void> {
     const { accountStore, chat } = this.getChatStore(input.accountId, input.chatId);
-    if (chat.unreadCount === 0) {
+    if (chat.unreadCount === 0 && !chat.markedUnread) {
       return;
     }
     chat.unreadCount = 0;
+    chat.markedUnread = undefined;
     this.recomputeAccountUnread(accountStore);
     this.emit({ type: 'chat.updated', accountId: input.accountId, chat: toChatSummary(chat) });
     this.emit({ type: 'account.updated', account: clone(accountStore.account) });
@@ -720,6 +865,14 @@ export class MockEngine implements Transport {
       }
     }
 
+    if (chat.isBlocked || chat.hasLeft) {
+      throw new LannerTransportError({
+        code: 'VALIDATION',
+        message: chat.isBlocked ? 'This person is blocked' : 'You are not in this group',
+        retryable: false,
+      });
+    }
+
     const createdAt = new Date().toISOString();
     const messageId = this.nextId('msg');
     const dirSource = trimmedBody || input.poll?.question || input.media?.caption || '';
@@ -765,6 +918,10 @@ export class MockEngine implements Transport {
         : undefined,
       isStarred: false,
       forwarded: input.forwarded,
+      quoted:
+        input.replyToChatId && input.replyToChatId !== input.chatId
+          ? clone(accountStore.messagesByChat[input.replyToChatId]?.find((m) => m.id === input.replyToMessageId))
+          : undefined,
       createdAt,
     };
 

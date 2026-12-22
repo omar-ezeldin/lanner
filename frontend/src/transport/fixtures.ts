@@ -705,8 +705,8 @@ export function createInitialFixtureState(): InitialFixtureState {
     },
     {
       id: 'msg-cse-4',
-      senderId: 'user-karim',
-      senderName: 'Karim Adel',
+      senderId: 'user-tarek',
+      senderName: 'Tarek Samir',
       senderColor: '#38BDF8',
       fromMe: false,
       body: 'Good tip! Also compile with -Wall -Wextra -fsanitize=address before submitting.',
@@ -908,8 +908,8 @@ export function createInitialFixtureState(): InitialFixtureState {
       mutedUntil: '2026-12-31T23:59:59Z',
       participants: [
         mePersonal,
-        { id: 'user-karim', displayName: 'Karim Adel', avatarColor: '#38BDF8', role: 'admin' },
-        { id: 'user-mostafa', displayName: 'Mostafa Ali', avatarColor: '#FB923C', role: 'member' },
+        { id: 'user-tarek', displayName: 'Tarek Samir', phoneNumber: '+20 100 000 0041', avatarColor: '#38BDF8', role: 'admin' },
+        { id: 'user-mostafa', displayName: 'Mostafa Ali', phoneNumber: '+20 100 000 0042', avatarColor: '#FB923C', role: 'member' },
       ],
       messages: cse131Messages,
       createdAt: isoMinutesAgo(40_000),

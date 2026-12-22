@@ -6,9 +6,10 @@ import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { cn } from '@/lib/cn';
-import { downloadText } from '@/lib/download';
 import { focusMessageBox } from '@/lib/focus';
 import { formatBytes, formatCount, formatDuration, formatSidebarTime } from '@/lib/format';
+import { saveChat } from '@/lib/saveChat';
+import { Member } from '@/components/drawer/Member';
 import { useSlidePresence } from '@/motion/useSlidePresence';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatDetails, ChatSummary, MediaItem } from '@/transport';
@@ -20,9 +21,11 @@ export function Details({
   chat,
   details,
   onJumpToMessage,
+  onOpenChat,
 }: {
   chat: ChatSummary;
   details?: ChatDetails;
+  onOpenChat: (chatId: string) => void;
   onJumpToMessage: (messageId: string) => void;
 }) {
   const { ref, isPresent } = useSlidePresence<HTMLElement>('x');
@@ -32,8 +35,6 @@ export function Details({
   const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
   const toggleMute = useLannerStore((s) => s.toggleMute);
   const toggleArchive = useLannerStore((s) => s.toggleArchive);
-  const exportChat = useLannerStore((s) => s.exportChat);
-  const showNotice = useLannerStore((s) => s.showNotice);
   const [exportAt, setExportAt] = useState<MenuPoint | null>(null);
 
   const photos = media.filter((m) => m.kind === 'image' || m.kind === 'video');
@@ -41,16 +42,9 @@ export function Details({
     setRightDrawer(null);
     focusMessageBox();
   };
-  const save = async (format: 'json' | 'html') => {
+  const save = (format: 'json' | 'html') => {
     setExportAt(null);
-    try {
-      const result = await exportChat(chat.id, format, true);
-      if (!result) return;
-      downloadText(result.exportContent, result.fileName, format === 'json' ? 'application/json' : 'text/html');
-      showNotice(`Saved ${formatCount(result.messageCount)} messages to your downloads`);
-    } catch {
-      showNotice('Couldn’t save the chat. Try again.');
-    }
+    void saveChat(chat.id, format);
   };
 
   return (
@@ -92,6 +86,15 @@ export function Details({
               {details.description}
             </p>
           )}
+          {chat.labels && chat.labels.length > 0 && (
+            <ul aria-label="Labels" className="mt-3 flex flex-wrap justify-center gap-1.5">
+              {chat.labels.map((label) => (
+                <li key={label} dir="auto" className="content-in rounded-full bg-raised px-3 py-1 text-[12px] text-ink2">
+                  {label}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <button
@@ -124,10 +127,10 @@ export function Details({
           {chat.isArchived ? 'Move back to chats' : 'Archive'}
         </Action>
         <Menu at={exportAt} label="Save a copy of this chat" onClose={() => setExportAt(null)}>
-          <MenuItem icon={FileText} onSelect={() => void save('html')}>
+          <MenuItem icon={FileText} onSelect={() => save('html')}>
             To read (HTML)
           </MenuItem>
-          <MenuItem icon={FileText} onSelect={() => void save('json')}>
+          <MenuItem icon={FileText} onSelect={() => save('json')}>
             As data (JSON)
           </MenuItem>
         </Menu>
@@ -139,13 +142,7 @@ export function Details({
             </h3>
             <ul>
               {details.participants.map((person) => (
-                <li key={person.id} className="flex h-13 items-center gap-3 px-3">
-                  <Avatar name={person.displayName} seed={person.id} url={person.avatarUrl} size={36} />
-                  <bdi className="min-w-0 flex-1 truncate text-[14px]">
-                    {person.id === 'me' ? 'You' : person.displayName}
-                  </bdi>
-                  {person.role === 'admin' && <span className="text-[12px] text-ink2">Admin</span>}
-                </li>
+                <Member key={person.id} person={person} chat={details} onOpenChat={onOpenChat} />
               ))}
             </ul>
           </>

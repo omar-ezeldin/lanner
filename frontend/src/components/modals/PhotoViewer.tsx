@@ -1,12 +1,13 @@
-import { ChevronLeft, ChevronRight, Download, Forward, Pencil, SmilePlus, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Forward, ImageIcon, MessageCircle, Pencil, SmilePlus, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { AnimatePresence, usePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Reactions } from '@/components/chat/Bubble';
 import { MessageMenu } from '@/components/chat/MessageMenu';
 import { VideoPlayer } from '@/components/modals/VideoPlayer';
-import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
+import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
 import { getBidiProps } from '@/lib/bidi';
+import { copyPhoto, saveFile } from '@/lib/copy';
 import { formatSidebarTime } from '@/lib/format';
 import { playGlide, prefersReducedMotion } from '@/motion/springs';
 import { photoToEdit, useLannerStore } from '@/store/useLannerStore';
@@ -23,7 +24,7 @@ function placeOf(mediaId: string): DOMRect | null {
   return null;
 }
 
-export function PhotoViewer() {
+export function PhotoViewer({ onJumpToMessage }: { onJumpToMessage: (messageId: string) => void }) {
   const id = useLannerStore((s) => s.lightboxMediaId);
   const media = useLannerStore((s) =>
     s.activeChatId ? (s.mediaByChat[s.activeChatId] ?? NOTHING) : NOTHING,
@@ -37,11 +38,21 @@ export function PhotoViewer() {
     [media],
   );
   const open = photos.some((p) => p.mediaId === id);
-  return <AnimatePresence>{open && id && <Viewer key="viewer" id={id} photos={photos} />}</AnimatePresence>;
+  return <AnimatePresence>{open && id && <Viewer key="viewer" id={id} photos={photos} onJumpToMessage={onJumpToMessage} />}</AnimatePresence>;
 }
 
 /** The photo flies out of its message, and back into it. */
-function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
+function Viewer({
+  id,
+  photos,
+  onJumpToMessage,
+}: {
+  id: string;
+  photos: MediaItem[];
+  onJumpToMessage: (messageId: string) => void;
+}) {
+  const [menuAt, setMenuAt] = useState<MenuPoint | null>(null);
+  const closeMenu = useCallback(() => setMenuAt(null), []);
   const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
   const setEditingPhoto = useLannerStore((s) => s.setEditingPhoto);
   const setForwarding = useLannerStore((s) => s.setForwarding);
@@ -121,7 +132,7 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
     const onKeyDown = (e: KeyboardEvent) => {
       // The open menu, and a bar that is held with the keys, come first
       const { editingPhoto, forwarding } = useLannerStore.getState();
-      if (reactAt || editingPhoto || forwarding) return;
+      if (reactAt || menuAt || editingPhoto || forwarding) return;
       if (e.key === 'Escape' && document.fullscreenElement) void document.exitFullscreen();
       else if (e.key === 'Escape') setLightboxMediaId(null);
       else if ((e.target as HTMLElement).closest('[role="slider"]')) return;
@@ -195,7 +206,44 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
         </button>
       </header>
       {/* The photos lie side by side and the row moves, so a fast second press goes on from where it is */}
-      <div className="relative min-h-0 flex-1">
+      <Menu at={menuAt} label="Options" onClose={closeMenu}>
+        {!isVideo && (
+          <>
+            <MenuItem icon={ImageIcon} onSelect={() => { closeMenu(); copyPhoto(url); }}>
+              Copy photo
+            </MenuItem>
+            <MenuItem icon={Pencil} onSelect={() => { closeMenu(); setEditingPhoto(photoToEdit(photo)); }}>
+              Draw on it and send
+            </MenuItem>
+          </>
+        )}
+        {message && (
+          <MenuItem icon={Forward} onSelect={() => { closeMenu(); setForwarding([message]); }}>
+            Forward
+          </MenuItem>
+        )}
+        <MenuItem icon={Download} onSelect={() => { closeMenu(); saveFile(url, photo.fileName ?? (isVideo ? 'video' : 'photo')); }}>
+          Save to this computer
+        </MenuItem>
+        <MenuItem
+          icon={MessageCircle}
+          onSelect={() => {
+            closeMenu();
+            setLightboxMediaId(null);
+            onJumpToMessage(photo.messageId);
+          }}
+        >
+          Go to the message
+        </MenuItem>
+      </Menu>
+      <div
+        className="relative min-h-0 flex-1"
+        onContextMenu={(e) => {
+          if (!(e.target as HTMLElement).closest('img, video')) return;
+          e.preventDefault();
+          setMenuAt({ x: e.clientX, y: e.clientY });
+        }}
+      >
         <div className="photo-row absolute inset-0" style={{ transform: `translateX(calc(${-index} * (100% + 32px)))` }}>
           {photos.map((p, i) => {
             if (Math.abs(i - index) > 2) return null;

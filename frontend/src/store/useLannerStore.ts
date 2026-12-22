@@ -8,6 +8,8 @@ import {
   type BackupProgressState,
   type ChatDetails,
   type ClipChoice,
+  type ChatChange,
+  type MessageInfo,
   type GifPage,
   type Contact,
   type ChatFilter,
@@ -69,6 +71,24 @@ export function photoToEdit(item: MediaItem): PhotoToEdit {
   };
 }
 
+/** Asked before something that can't be taken back, or to get a name. */
+export interface Question {
+  title: string;
+  text: string;
+  action: string;
+  danger?: boolean;
+  /** There is a line to fill in, and this is what goes in it. */
+  field?: string;
+  run: (value: string) => unknown;
+}
+
+/** Can something be written in this chat? Not to somebody blocked, not in a group you left. */
+export function canWriteIn(chatId: ChatId): boolean {
+  const { chats, chatDetailsById } = useLannerStore.getState();
+  const chat = chats.find((c) => c.id === chatId) ?? chatDetailsById[chatId];
+  return !chat?.isBlocked && !chat?.hasLeft;
+}
+
 export interface ComposerState {
   mode: ComposerMode;
   targetMessage: MessageRecord | null;
@@ -122,6 +142,13 @@ export interface LannerState {
   notice: Notice | null;
   editingPhoto: PhotoToEdit | null;
   forwarding: MessageRecord[] | null;
+  /** Messages chosen in the open chat; null when nothing is being chosen. */
+  selected: MessageId[] | null;
+  question: Question | null;
+  /** The message whose readers are shown. */
+  infoFor: MessageRecord | null;
+  /** What there is to filter by: the labels in use, and whether any chat is a favorite. */
+  chatTags: { labels: string[]; favorites: boolean };
   composer: ComposerState;
   voicePlayback: VoicePlaybackState;
 
@@ -172,7 +199,26 @@ export interface LannerState {
   startChat: (who: { contactId?: string; phoneNumber?: string }) => Promise<ChatId | null>;
   togglePin: (chatId: ChatId) => Promise<void>;
   toggleArchive: (chatId: ChatId) => Promise<void>;
-  toggleMute: (chatId: ChatId) => Promise<void>;
+  /** `until`: when it ends by itself. */
+  toggleMute: (chatId: ChatId, until?: string) => Promise<void>;
+  updateChat: (chatId: ChatId, change: ChatChange) => Promise<void>;
+  clearChat: (chatId: ChatId) => Promise<void>;
+  deleteChat: (chatId: ChatId) => Promise<void>;
+  leaveGroup: (chatId: ChatId) => Promise<void>;
+  setMember: (chatId: ChatId, memberId: string, role: 'admin' | 'member' | null) => Promise<void>;
+  closeChat: () => void;
+  ask: (question: Question | null) => void;
+  setInfoFor: (message: MessageRecord | null) => void;
+  refreshChatTags: () => Promise<void>;
+  getPhoneNumber: (chatId: ChatId) => Promise<string | undefined>;
+  pinMessage: (chatId: ChatId, messageId: MessageId, pinned: boolean) => Promise<void>;
+  getMessageInfo: (chatId: ChatId, messageId: MessageId) => Promise<MessageInfo | null>;
+  /** Opens the chat with the sender and answers there. */
+  replyPrivately: (message: MessageRecord) => Promise<void>;
+  /** Chooses messages in the open chat; `null` ends it. */
+  setSelected: (messageIds: MessageId[] | null) => void;
+  toggleSelected: (messageId: MessageId) => void;
+  deleteMessages: (chatId: ChatId, messageIds: MessageId[], scope: 'me' | 'everyone') => Promise<void>;
   markChatRead: (chatId: ChatId) => Promise<void>;
 
   setComposerMode: (mode: ComposerMode, targetMessage?: MessageRecord | null) => void;
@@ -255,6 +301,10 @@ function createInitialDataState() {
     listHidden: false,
     editingPhoto: null as PhotoToEdit | null,
     forwarding: null as MessageRecord[] | null,
+    selected: null as MessageId[] | null,
+    question: null as Question | null,
+    infoFor: null as MessageRecord | null,
+    chatTags: { labels: [] as string[], favorites: false },
     notice: null as Notice | null,
     composer: {
       mode: 'idle' as ComposerMode,
@@ -345,6 +395,7 @@ if (typeof window !== 'undefined') {
 export const DELETE_UNDO_MS = 6000;
 
 interface PendingDelete {
+  scope: 'me' | 'everyone';
   accountId: AccountId;
   chatId: ChatId;
   original: MessageRecord;
@@ -366,7 +417,7 @@ async function commitDelete(messageId: MessageId): Promise<void> {
     accountId: pending.accountId,
     chatId: pending.chatId,
     messageId,
-    scope: 'everyone',
+    scope: pending.scope,
   });
 }
 
@@ -465,14 +516,17 @@ function matchesChatFilter(chat: ChatSummary, filter: ChatFilter): boolean {
     case 'archived':
       return chat.isArchived;
     case 'unread':
-      return !chat.isArchived && chat.unreadCount > 0;
+      return !chat.isArchived && (chat.unreadCount > 0 || Boolean(chat.markedUnread));
+    case 'favorites':
+      return !chat.isArchived && Boolean(chat.isFavorite);
     case 'groups':
       return !chat.isArchived && chat.isGroup;
     case 'pinned':
       return !chat.isArchived && chat.isPinned;
     case 'all':
-    default:
       return !chat.isArchived;
+    default:
+      return !chat.isArchived && Boolean(chat.labels?.includes(filter.slice('label:'.length)));
   }
 }
 
@@ -539,6 +593,26 @@ export const useLannerStore = create<LannerState>((set, get) => {
           return {
             chats: nextChats,
             chatDetailsById: nextDetails,
+          };
+        });
+        return;
+      }
+
+      case 'chat.removed': {
+        if (event.accountId !== state.activeAccountId) return;
+        set((prev) => {
+          const without = <T>(map: Record<ChatId, T>) => {
+            const next = { ...map };
+            delete next[event.chatId];
+            return next;
+          };
+          const open = prev.activeChatId === event.chatId;
+          return {
+            chats: prev.chats.filter((c) => c.id !== event.chatId),
+            messagesByChat: without(prev.messagesByChat),
+            chatDetailsById: without(prev.chatDetailsById),
+            mediaByChat: without(prev.mediaByChat),
+            ...(open ? { activeChatId: null, rightDrawer: null, selected: null } : {}),
           };
         });
         return;
@@ -840,7 +914,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         ...prev.messagesByChat,
         [chatId]: messagesRes.items.map((m) =>
           pendingDeletes.has(m.id)
-            ? { ...m, deleted: true, deletedScope: 'everyone' as const }
+            ? { ...m, deleted: true, deletedScope: pendingDeletes.get(m.id)!.scope }
             : m,
         ),
       },
@@ -854,7 +928,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       },
     }));
 
-    if (details.unreadCount > 0) {
+    if (details.unreadCount > 0 || details.markedUnread) {
       if (
         reqChatSeq !== chatLoadSeq ||
         reqAccountSeq !== accountSwitchSeq ||
@@ -981,6 +1055,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
         notice: null,
         editingPhoto: null,
         forwarding: null,
+        selected: null,
+        question: null,
+        infoFor: null,
+        chatTags: { labels: [], favorites: false },
         composer: {
           mode: 'idle',
           targetMessage: null,
@@ -1033,6 +1111,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           return {
             activeChatId: chatId,
             lightboxMediaId: null,
+            selected: null,
           };
         }
         let nextDrafts = prev.composer.draftByChat;
@@ -1047,6 +1126,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         return {
           activeChatId: chatId,
           lightboxMediaId: null,
+          selected: null,
           composer: {
             mode: 'idle',
             targetMessage: null,
@@ -1167,6 +1247,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
           voiceNote: options?.voiceNote,
           poll: options?.poll,
           replyToMessageId,
+          // A private reply answers a message from the group
+          replyToChatId:
+            composer.targetMessage?.quoted?.id === composer.targetMessage?.id
+              ? composer.targetMessage?.quoted?.chatId
+              : undefined,
         });
       } catch (error) {
         if (heldDraft && !pendingDraftSave) {
@@ -1226,72 +1311,79 @@ export const useLannerStore = create<LannerState>((set, get) => {
       return edited;
     },
 
-    deleteMessage: async (chatId, messageId, scope = 'everyone') => {
-      const { activeAccountId, messagesByChat, composer } = get();
-      if (!activeAccountId) return;
-      const accountId = activeAccountId;
-      const original = messagesByChat[chatId]?.find((m) => m.id === messageId);
-      if (!original || original.deleted) return;
-      if (composer.targetMessage?.id === messageId) get().clearComposerTarget();
+    deleteMessage: (chatId, messageId, scope = 'everyone') =>
+      get().deleteMessages(chatId, [messageId], scope),
 
-      const put = (message: MessageRecord) =>
+    deleteMessages: async (chatId, messageIds, scope) => {
+      const { activeAccountId: accountId, messagesByChat, composer } = get();
+      if (!accountId) return;
+      const originals = (messagesByChat[chatId] ?? []).filter((m) => messageIds.includes(m.id) && !m.deleted);
+      if (originals.length === 0) return;
+      if (originals.some((m) => m.id === composer.targetMessage?.id)) get().clearComposerTarget();
+
+      const put = (messages: MessageRecord[]) =>
         set((prev) => {
           const current = prev.messagesByChat[chatId];
           if (!current || prev.activeAccountId !== accountId) return prev;
+          const changed = new Map(messages.map((m) => [m.id, m]));
+          const next = current.map((m) => changed.get(m.id) ?? m);
+          const last = next.filter((m) => !(m.deleted && m.deletedScope === 'me')).at(-1);
           return {
-            messagesByChat: {
-              ...prev.messagesByChat,
-              [chatId]: current.map((m) => (m.id === messageId ? message : m)),
-            },
-            chats: prev.chats.map((c) =>
-              c.id === chatId && c.lastMessage?.id === messageId
-                ? { ...c, lastMessage: message }
-                : c,
-            ),
+            messagesByChat: { ...prev.messagesByChat, [chatId]: next },
+            chats: prev.chats.map((c) => (c.id === chatId ? { ...c, lastMessage: last } : c)),
           };
         });
+      const refresh = () =>
+        activeTransport ? refreshChatMetaAndMedia(activeTransport, accountId, chatId) : undefined;
 
-      put({ ...original, deleted: true, deletedScope: scope });
-      set((prev) => ({
-        mediaByChat: {
-          ...prev.mediaByChat,
-          [chatId]: (prev.mediaByChat[chatId] ?? []).filter((m) => m.messageId !== messageId),
+      put(originals.map((m) => ({ ...m, deleted: true, deletedScope: scope })));
+      const ids = new Set(originals.map((m) => m.id));
+      const starred = originals.filter((m) => m.isStarred).length;
+      set((prev) => {
+        const details = prev.chatDetailsById[chatId];
+        return {
+          mediaByChat: {
+            ...prev.mediaByChat,
+            [chatId]: (prev.mediaByChat[chatId] ?? []).filter((m) => !ids.has(m.messageId)),
+          },
+          chatDetailsById:
+            starred > 0 && details
+              ? {
+                  ...prev.chatDetailsById,
+                  [chatId]: { ...details, starredCount: details.starredCount - starred },
+                }
+              : prev.chatDetailsById,
+        };
+      });
+      for (const original of originals) {
+        pendingDeletes.set(original.id, {
+          accountId,
+          chatId,
+          original,
+          scope,
+          timer: setTimeout(() => {
+            void commitDelete(original.id)
+              .then(refresh)
+              .catch(() => {
+                put([original]);
+                get().showNotice('Couldn’t delete the message. It is back in the chat.');
+              });
+          }, DELETE_UNDO_MS),
+        });
+      }
+      const many = originals.length > 1;
+      get().showNotice(
+        `${many ? `${originals.length} messages` : 'Message'} deleted${scope === 'me' ? ' for you' : ''}`,
+        () => {
+          const back = originals.filter((m) => pendingDeletes.has(m.id));
+          for (const { id } of back) {
+            clearTimeout(pendingDeletes.get(id)!.timer);
+            pendingDeletes.delete(id);
+          }
+          put(back);
+          void refresh();
         },
-        chatDetailsById:
-          original.isStarred && prev.chatDetailsById[chatId]
-            ? {
-                ...prev.chatDetailsById,
-                [chatId]: {
-                  ...prev.chatDetailsById[chatId],
-                  starredCount: prev.chatDetailsById[chatId].starredCount - 1,
-                },
-              }
-            : prev.chatDetailsById,
-      }));
-      pendingDeletes.set(messageId, {
-        accountId,
-        chatId,
-        original,
-        timer: setTimeout(() => {
-          void commitDelete(messageId)
-            .then(() => {
-              const transport = activeTransport;
-              if (transport) return refreshChatMetaAndMedia(transport, accountId, chatId);
-            })
-            .catch(() => {
-              put(original);
-              get().showNotice('Couldn’t delete the message. It is back in the chat.');
-            });
-        }, DELETE_UNDO_MS),
-      });
-      get().showNotice('Message deleted', () => {
-        const pending = pendingDeletes.get(messageId);
-        if (!pending) return;
-        clearTimeout(pending.timer);
-        pendingDeletes.delete(messageId);
-        put(pending.original);
-        if (activeTransport) void refreshChatMetaAndMedia(activeTransport, accountId, chatId);
-      });
+      );
     },
 
     toggleReaction: async (chatId, messageId, emoji) => {
@@ -1359,7 +1451,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       ]);
       const known = new Set(items.flatMap((c) => (c.isGroup ? [c.id] : [c.id, c.title])));
       return [
-        ...items.map(({ id, title, avatarUrl, isGroup, isSelfChat }) => ({ id, title, avatarUrl, isGroup, isSelfChat })),
+        ...items.filter((c) => !c.isBlocked && !c.hasLeft).map(({ id, title, avatarUrl, isGroup, isSelfChat }) => ({ id, title, avatarUrl, isGroup, isSelfChat })),
         ...contacts
           .filter((c) => !known.has(c.id) && !known.has(c.displayName))
           .map((c) => ({ id: c.id, title: c.displayName, avatarUrl: c.avatarUrl, contactId: c.id })),
@@ -1450,12 +1542,129 @@ export const useLannerStore = create<LannerState>((set, get) => {
       );
     },
 
-    toggleMute: async (chatId) => {
+    toggleMute: async (chatId, until) => {
       const { activeAccountId } = get();
       if (!activeAccountId) return;
       const transport = ensureTransport();
-      await transport.toggleMute({ accountId: activeAccountId, chatId });
+      await transport.toggleMute({ accountId: activeAccountId, chatId, mutedUntil: until });
     },
+
+    updateChat: async (chatId, change) => {
+      const { activeAccountId: accountId } = get();
+      if (!accountId) return;
+      await ensureTransport().updateChat({ accountId, chatId, change });
+      if (change.labels || change.isFavorite !== undefined) await get().refreshChatTags();
+    },
+
+    clearChat: async (chatId) => {
+      const { activeAccountId: accountId } = get();
+      if (!accountId) return;
+      const transport = ensureTransport();
+      await transport.clearChat({ accountId, chatId });
+      if (get().activeAccountId !== accountId) return;
+      set((prev) => ({
+        selected: null,
+        messagesByChat: prev.messagesByChat[chatId]
+          ? { ...prev.messagesByChat, [chatId]: [] }
+          : prev.messagesByChat,
+      }));
+      if (get().composer.targetMessage?.chatId === chatId) get().clearComposerTarget();
+      await refreshChatMetaAndMedia(transport, accountId, chatId);
+    },
+
+    deleteChat: async (chatId) => {
+      const { activeAccountId: accountId } = get();
+      if (!accountId) return;
+      if (get().composer.targetMessage?.chatId === chatId) get().clearComposerTarget();
+      await ensureTransport().deleteChat({ accountId, chatId });
+      await get().refreshChatTags();
+    },
+
+    leaveGroup: async (chatId) => {
+      const { activeAccountId: accountId } = get();
+      if (!accountId) return;
+      const transport = ensureTransport();
+      await transport.leaveGroup({ accountId, chatId });
+      await refreshChatMetaAndMedia(transport, accountId, chatId);
+    },
+
+    setMember: async (chatId, memberId, role) => {
+      const { activeAccountId: accountId } = get();
+      if (!accountId) return;
+      const details = await ensureTransport().setMember({ accountId, chatId, memberId, role });
+      if (get().activeAccountId !== accountId) return;
+      set((prev) => ({ chatDetailsById: { ...prev.chatDetailsById, [chatId]: details } }));
+    },
+
+    ask: (question) => set({ question }),
+    setInfoFor: (infoFor) => set({ infoFor }),
+
+    refreshChatTags: async () => {
+      const { activeAccountId: accountId } = get();
+      if (!accountId) return;
+      const { items } = await ensureTransport().listChats({ accountId, filter: 'all' });
+      if (get().activeAccountId !== accountId) return;
+      const labels = [...new Set(items.flatMap((c) => c.labels ?? []))].sort((a, b) => a.localeCompare(b));
+      const favorites = items.some((c) => c.isFavorite);
+      set({ chatTags: { labels, favorites } });
+      // The last one was taken out of the list that is open: there is no way back to it
+      const { chatFilter } = get();
+      const over =
+        chatFilter === 'favorites'
+          ? !favorites
+          : chatFilter.startsWith('label:') && !labels.includes(chatFilter.slice('label:'.length));
+      if (over) await get().setChatFilter('all');
+    },
+
+    getPhoneNumber: async (chatId) => {
+      const { activeAccountId: accountId } = get();
+      if (!accountId) return undefined;
+      return (await ensureTransport().getChat({ accountId, chatId })).phoneNumber;
+    },
+
+    closeChat: () => {
+      flushDraftSave();
+      if (get().composer.targetMessage) get().clearComposerTarget();
+      set({ activeChatId: null, rightDrawer: null, selected: null, lightboxMediaId: null });
+    },
+
+    pinMessage: async (chatId, messageId, pinned) => {
+      const { activeAccountId: accountId } = get();
+      if (accountId) await ensureTransport().pinMessage({ accountId, chatId, messageId, pinned });
+    },
+
+    getMessageInfo: async (chatId, messageId) => {
+      const { activeAccountId: accountId } = get();
+      if (!accountId) return null;
+      return ensureTransport().getMessageInfo({ accountId, chatId, messageId });
+    },
+
+    replyPrivately: async (message) => {
+      const { activeAccountId: accountId, chatDetailsById } = get();
+      const person = chatDetailsById[message.chatId]?.participants.find((p) => p.id === message.senderId);
+      if (!accountId || !person) return;
+      const transport = ensureTransport();
+      const chat = await transport.startChat({ accountId, contactId: person.id }).catch(() => null);
+      if (!chat) {
+        get().showNotice(`Couldn’t open a chat with ${person.displayName}. Try again.`);
+        return;
+      }
+      if (get().activeAccountId !== accountId) return;
+      set((prev) => ({ chatDetailsById: { ...prev.chatDetailsById, [chat.id]: chat } }));
+      await get().selectChat(chat.id);
+      if (get().activeChatId === chat.id) {
+        get().setComposerMode('reply', { ...message, chatId: chat.id, quoted: message });
+      }
+    },
+
+    setSelected: (selected) => set({ selected }),
+    toggleSelected: (messageId) =>
+      set((prev) => {
+        const now = prev.selected ?? [];
+        return {
+          selected: now.includes(messageId) ? now.filter((id) => id !== messageId) : [...now, messageId],
+        };
+      }),
 
     markChatRead: async (chatId) => {
       const { activeAccountId } = get();
@@ -1597,6 +1806,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
     setLightboxMediaId: (lightboxMediaId) => set({ lightboxMediaId }),
 
     playVoiceNote: (messageId) => {
+      const { activeChatId, chats, voicePlayback } = get();
+      const own = chats.find((c) => c.id === activeChatId)?.voiceSpeed;
+      if (own && voicePlayback.activeMessageId !== messageId) get().setVoiceSpeed(own as VoiceSpeed);
       set((prev) => ({
         voicePlayback: {
           ...prev.voicePlayback,

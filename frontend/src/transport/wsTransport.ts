@@ -6,6 +6,8 @@ import {
   type BootstrapSnapshot,
   type ChatDetails,
   type ClipChoice,
+  type ChatChange,
+  type MessageInfo,
   type GifPage,
   type Contact,
   type ChatFilter,
@@ -661,7 +663,7 @@ export class WsTransport implements Transport {
   }
 
   setGifKey(input: { key: string | null }): Promise<void> {
-    return this.request<void>('POST', '/api/gifs/key', { body: input });
+    return this.request<void>('POST', '/api/gifs/key', { body: input, expectVoid: true });
   }
 
   listContacts(input: { accountId: AccountId }): Promise<Contact[]> {
@@ -674,6 +676,48 @@ export class WsTransport implements Transport {
     phoneNumber?: string;
   }): Promise<ChatDetails> {
     return this.request<ChatDetails>('POST', '/api/chats/start', { body: input });
+  }
+
+  updateChat(input: { accountId: AccountId; chatId: ChatId; change: ChatChange }): Promise<ChatSummary> {
+    return this.request<ChatSummary>('POST', '/api/chats/update', { body: input });
+  }
+
+  clearChat(input: { accountId: AccountId; chatId: ChatId }): Promise<void> {
+    return this.request<void>('POST', '/api/chats/clear', { body: input, expectVoid: true });
+  }
+
+  deleteChat(input: { accountId: AccountId; chatId: ChatId }): Promise<void> {
+    return this.request<void>('POST', '/api/chats/delete', { body: input, expectVoid: true });
+  }
+
+  leaveGroup(input: { accountId: AccountId; chatId: ChatId }): Promise<void> {
+    return this.request<void>('POST', '/api/chats/leave', { body: input, expectVoid: true });
+  }
+
+  setMember(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    memberId: string;
+    role: 'admin' | 'member' | null;
+  }): Promise<ChatDetails> {
+    return this.request<ChatDetails>('POST', '/api/chats/member', { body: input });
+  }
+
+  pinMessage(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+    pinned: boolean;
+  }): Promise<MessageRecord> {
+    return this.request<MessageRecord>('POST', '/api/messages/pin', { body: input });
+  }
+
+  getMessageInfo(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+  }): Promise<MessageInfo> {
+    return this.request<MessageInfo>('GET', '/api/messages/info', { query: input });
   }
 
   togglePin(input: {

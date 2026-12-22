@@ -1,4 +1,4 @@
-import { Ban, ChevronDown, Download, FileText, Forward, SmilePlus, Star } from 'lucide-react';
+import { Ban, Check, ChevronDown, Download, FileText, Forward, Pin, SmilePlus, Star } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageMenu } from '@/components/chat/MessageMenu';
@@ -14,7 +14,8 @@ import { formatBytes, formatMessageTime } from '@/lib/format';
 import { messagePreview } from '@/lib/preview';
 import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
 import { usePopPresence } from '@/motion/usePopPresence';
-import { useLannerStore } from '@/store/useLannerStore';
+import { Pop } from '@/motion/Pop';
+import { canWriteIn, useLannerStore } from '@/store/useLannerStore';
 import type { MessageRecord, Reaction } from '@/transport';
 
 export type ClusterPosition = 'single' | 'first' | 'middle' | 'last';
@@ -69,6 +70,9 @@ interface BubbleProps {
   animateEntrance?: boolean;
   onEntranceComplete?: (messageId: string) => void;
   onJumpToMessage?: (messageId: string) => void;
+  onOpenMessage?: (chatId: string, messageId: string) => void;
+  /** On its way out: deleted for me, or the chat was cleared. */
+  leaving?: boolean;
 }
 
 export const Bubble = memo(function Bubble({
@@ -80,16 +84,23 @@ export const Bubble = memo(function Bubble({
   animateEntrance = false,
   onEntranceComplete,
   onJumpToMessage,
+  onOpenMessage,
+  leaving = false,
 }: BubbleProps) {
+  const selecting = useLannerStore((s) => s.selected !== null);
+  const chosen = useLannerStore((s) => s.selected?.includes(message.id) ?? false);
+  const toggleSelected = useLannerStore((s) => s.toggleSelected);
+  const wasSelecting = useRef(false);
+  if (selecting) wasSelecting.current = true;
   const dark = useLannerStore((s) => s.theme === 'obsidian');
   const slowMo = useLannerStore((s) => s.slowMo);
   const setComposerMode = useLannerStore((s) => s.setComposerMode);
   const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
 
   const [near, setNear] = useState(false);
-  const [menu, setMenu] = useState<{ at: MenuPoint; reactOnly: boolean } | null>(null);
-  const lastMenu = useRef(false);
-  if (menu) lastMenu.current = menu.reactOnly;
+  const [menu, setMenu] = useState<{ at: MenuPoint; reactOnly: boolean; link?: string } | null>(null);
+  const lastMenu = useRef<{ reactOnly: boolean; link?: string }>({ reactOnly: false });
+  if (menu) lastMenu.current = menu;
   const closeMenu = useCallback(() => setMenu(null), []);
   // Most messages are never pointed at; those that were keep what lets their
   // buttons and menu leave as they came
@@ -140,6 +151,7 @@ export const Bubble = memo(function Bubble({
       dir="ltr"
       className="inline-flex shrink-0 items-center gap-1 text-[11px] leading-none whitespace-nowrap text-(--meta) tabular-nums"
     >
+      {message.isPinned && !deleted && <Pin size={11} strokeWidth={2} aria-label="Pinned" />}
       <StarMark on={message.isStarred && !deleted} live={touched.current} />
       {message.editedAt && !deleted && <span>edited</span>}
       <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
@@ -150,7 +162,9 @@ export const Bubble = memo(function Bubble({
   const openMenu = (e: React.MouseEvent) => {
     if (deleted) return;
     e.preventDefault();
-    setMenu({ at: { x: e.clientX, y: e.clientY }, reactOnly: false });
+    if (selecting) return;
+    const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('[data-text] a')?.href;
+    setMenu({ at: { x: e.clientX, y: e.clientY }, reactOnly: false, link });
   };
 
   return (
@@ -174,18 +188,24 @@ export const Bubble = memo(function Bubble({
       onDoubleClick={(e) => {
         // On the empty side as well as on the bubble; a double click on a word selects it
         if (deleted || (e.target as HTMLElement).closest('button, a, [role="slider"], [data-text]')) return;
-        setComposerMode('reply', message);
+        if (canWriteIn(message.chatId)) setComposerMode('reply', message);
       }}
-      className={cn('flex w-full', fromMe ? 'items-end justify-end' : 'justify-start')}
+      className={cn('relative flex w-full', leaving && 'message-leave', fromMe ? 'items-end justify-end' : 'justify-start')}
     >
       <div
         className={cn(
-          'relative flex max-w-[min(75%,620px)] flex-col max-[760px]:max-w-[86%]',
+          'travel relative flex max-w-[min(75%,620px)] flex-col max-[760px]:max-w-[86%]',
           fromMe ? 'items-end' : 'items-start',
           animateEntrance && 'message-arrive',
           fromMe ? 'origin-bottom-right' : 'origin-bottom-left',
         )}
-        style={{ '--slow': slowMo ? SLOW_MO_FACTOR : 1 } as React.CSSProperties}
+        style={
+          {
+            '--slow': slowMo ? SLOW_MO_FACTOR : 1,
+            // Makes room for the tick
+            transform: selecting && !fromMe ? 'translateX(34px)' : undefined,
+          } as React.CSSProperties
+        }
         onAnimationEnd={(e) => {
           if (e.target === e.currentTarget && e.animationName !== 'content-in') {
             onEntranceComplete?.(message.id);
@@ -232,7 +252,9 @@ export const Bubble = memo(function Bubble({
             {quote && (
               <button
                 type="button"
-                onClick={() => onJumpToMessage?.(quote.id)}
+                onClick={() =>
+                  message.quoted ? onOpenMessage?.(quote.chatId, quote.id) : onJumpToMessage?.(quote.id)
+                }
                 aria-label={`Go to the message this answers: ${quoteText}`}
                 className="focus-ring-in mb-1 flex w-full min-w-[160px] items-center gap-2 overflow-hidden rounded-lg bg-inset text-start"
               >
@@ -353,6 +375,7 @@ export const Bubble = memo(function Bubble({
                 meta={meta}
                 edited={Boolean(message.editedAt)}
                 starred={message.isStarred}
+                pinned={Boolean(message.isPinned)}
                 fromMe={fromMe}
               />
             ) : (
@@ -380,11 +403,38 @@ export const Bubble = memo(function Bubble({
           <MessageMenu
             message={message}
             at={menu?.at ?? null}
-            reactOnly={menu?.reactOnly ?? lastMenu.current}
+            reactOnly={lastMenu.current.reactOnly}
+            link={lastMenu.current.link}
             onClose={closeMenu}
           />
         )}
       </div>
+      {wasSelecting.current && (
+        <AnimatePresence>
+          {selecting && !deleted && (
+            <Pop key="tick" className="absolute -inset-x-2 -inset-y-0.5 z-20">
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={chosen}
+                aria-label={`Select: ${messagePreview(message)}`}
+                onClick={() => toggleSelected(message.id)}
+                className="focus-ring-in flex h-full w-full cursor-default items-center rounded-lg ps-2 hover:bg-ink/4"
+              >
+                <span aria-hidden="true" className="fade pointer-events-none absolute inset-0 rounded-lg bg-green/12" style={{ opacity: chosen ? 1 : 0 }} />
+                <span className={cn('flex h-5 w-5 items-center justify-center rounded-full border-2 bg-bg', chosen ? 'border-green' : 'border-ink3')}>
+                  <span
+                    className="travel flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-green text-green-ink"
+                    style={{ opacity: chosen ? 1 : 0, transform: chosen ? 'none' : 'scale(0.4)' }}
+                  >
+                    <Check size={13} strokeWidth={3} aria-hidden="true" />
+                  </span>
+                </span>
+              </button>
+            </Pop>
+          )}
+        </AnimatePresence>
+      )}
     </article>
   );
 });
@@ -402,6 +452,7 @@ function TextWithTime({
   meta,
   edited,
   starred,
+  pinned,
   fromMe,
 }: {
   text: string;
@@ -411,10 +462,11 @@ function TextWithTime({
   meta: React.ReactNode;
   edited: boolean;
   starred: boolean;
+  pinned: boolean;
   fromMe: boolean;
 }) {
   const rtl = dir.dir === 'rtl';
-  const width = 38 + (fromMe ? 21 : 0) + (edited ? 38 : 0) + (starred ? 16 : 0);
+  const width = 38 + (fromMe ? 21 : 0) + (edited ? 38 : 0) + (starred ? 16 : 0) + (pinned ? 15 : 0);
   return (
     <div
       className={cn(

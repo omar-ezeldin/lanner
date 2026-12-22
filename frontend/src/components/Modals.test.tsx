@@ -161,7 +161,7 @@ describe('Windows over the app', () => {
         lightboxMediaId: 'img-1',
       });
 
-      wrapMotion(<PhotoViewer />);
+      wrapMotion(<PhotoViewer onJumpToMessage={() => {}} />);
 
       expect(
         screen.getByRole('dialog', { name: 'Photo' }),

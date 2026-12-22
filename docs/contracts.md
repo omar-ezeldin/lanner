@@ -46,7 +46,7 @@ type MessageId = string;
 type Unsubscribe = () => void;
 
 type TextDirection = 'ltr' | 'rtl';
-type ChatFilter = 'all' | 'unread' | 'groups' | 'pinned' | 'archived';
+type ChatFilter = 'all' | 'unread' | 'groups' | 'pinned' | 'archived' | 'favorites' | `label:${string}`;
 type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
 type OutboundPresenceState = 'composing' | 'recording' | 'paused';
 type ConnectionState = 'connected' | 'connecting' | 'reconnecting' | 'qr_required' | 'disconnected';
@@ -96,6 +96,17 @@ interface ChatSummary {
   draftText?: string;
   presence?: 'online' | 'typing' | 'recording' | 'offline';
   lastSeenAt?: string;
+  /** Marked by hand to be read later; there is no count. */
+  markedUnread?: boolean;
+  isFavorite?: boolean;
+  /** Only people can be blocked. */
+  isBlocked?: boolean;
+  /** You are no longer in this group; what was written stays. */
+  hasLeft?: boolean;
+  /** Kept on this computer only, never sent to WhatsApp. A label is there as long as a chat has it. */
+  labels?: string[];
+  /** Voice messages in this chat start at this speed; none: the usual one. */
+  voiceSpeed?: number;
 }
 
 interface Contact {
@@ -174,6 +185,24 @@ interface MediaAttachment {
   gif?: boolean;
 }
 
+/** What can be set on a chat with `updateChat`. */
+interface ChatChange {
+  markedUnread?: boolean;
+  isFavorite?: boolean;
+  isBlocked?: boolean;
+  labels?: string[];
+  voiceSpeed?: number | null;
+}
+
+/** Who has got a message, and when. */
+interface MessageInfo {
+  sentAt: string;
+  deliveredAt?: string;
+  readAt?: string;
+  /** In a group: one line for each person. */
+  people?: Array<{ id: string; name: string; deliveredAt?: string; readAt?: string }>;
+}
+
 interface MessageRecord {
   id: MessageId;
   chatId: ChatId;
@@ -193,6 +222,10 @@ interface MessageRecord {
   poll?: PollData;
   isStarred: boolean;
   forwarded?: boolean;
+  /** For everyone in the chat. */
+  isPinned?: boolean;
+  /** The answered message, when it is from another chat (a private reply). */
+  quoted?: MessageRecord;
   editedAt?: string;
   deleted?: boolean;
   deletedScope?: 'me' | 'everyone';
@@ -230,6 +263,8 @@ interface SendMessageInput {
   kind?: 'text' | 'image' | 'video' | 'sticker' | 'document' | 'voice' | 'poll';
   body: string;
   replyToMessageId?: MessageId;
+  /** The chat that message is in, when it is another one. */
+  replyToChatId?: ChatId;
   media?: Omit<MediaAttachment, 'mediaId'> & { mediaId?: string };
   voiceNote?: Omit<VoiceNote, 'mediaId'> & { mediaId?: string };
   poll?: {
@@ -411,6 +446,31 @@ export interface Transport {
     contactId?: string;
     phoneNumber?: string;
   }): Promise<ChatDetails>;
+  updateChat(input: { accountId: AccountId; chatId: ChatId; change: ChatChange }): Promise<ChatSummary>;
+  /** Takes all messages away, for you only. The chat stays. */
+  clearChat(input: { accountId: AccountId; chatId: ChatId }): Promise<void>;
+  /** Takes the chat away, for you only. Emits `chat.removed`. */
+  deleteChat(input: { accountId: AccountId; chatId: ChatId }): Promise<void>;
+  leaveGroup(input: { accountId: AccountId; chatId: ChatId }): Promise<void>;
+  /** `role: null` takes the person out of the group. Only for admins. */
+  setMember(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    memberId: string;
+    role: 'admin' | 'member' | null;
+  }): Promise<ChatDetails>;
+  /** One pinned message a chat, for everyone in it; a new one takes its place. */
+  pinMessage(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+    pinned: boolean;
+  }): Promise<MessageRecord>;
+  getMessageInfo(input: {
+    accountId: AccountId;
+    chatId: ChatId;
+    messageId: MessageId;
+  }): Promise<MessageInfo>;
   togglePin(input: {
     accountId: AccountId;
     chatId: ChatId;
@@ -539,6 +599,13 @@ export type TransportEvent =
       emittedAt: string;
       type: 'account.updated';
       account: AccountSummary;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'chat.removed';
+      accountId: AccountId;
+      chatId: ChatId;
     }
   | {
       seq: number;

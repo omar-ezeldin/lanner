@@ -11,6 +11,8 @@ export interface MenuPoint {
   y: number;
   /** Opened with the keyboard: the first item takes the focus. */
   byKey?: boolean;
+  /** Hangs above the point, even with room under it. */
+  up?: boolean;
 }
 
 /** Where a menu opened from a button hangs: under it, from the side it is near. */
@@ -48,7 +50,7 @@ function MenuBody({ at, label, onClose, children }: MenuProps & { at: MenuPoint 
     const { offsetWidth: w, offsetHeight: h } = el;
     const fitsRight = at.x + w + 8 <= window.innerWidth;
     const x = Math.max(8, fitsRight ? at.x : at.x - w);
-    const fitsDown = at.y + h + 8 <= window.innerHeight;
+    const fitsDown = !at.up && at.y + h + 8 <= window.innerHeight;
     const y = Math.max(8, fitsDown ? at.y : Math.min(at.y - h, window.innerHeight - h - 8));
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
@@ -75,10 +77,37 @@ function MenuBody({ at, label, onClose, children }: MenuProps & { at: MenuPoint 
 
   useEffect(() => {
     if (!isPresent) return;
+    /** Another menu was opened from this one, and has the keys and the pointer. */
+    const covered = () =>
+      [...document.querySelectorAll('[role="menu"]')]
+        .filter((m) => !m.parentElement?.closest('[role="menu"]'))
+        .at(-1) !== ref.current;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (covered()) return;
+      const focused = document.activeElement as HTMLElement | null;
+      const sub = focused?.closest('[role="menu"]');
+      const inSub = sub && sub !== ref.current && ref.current?.contains(sub);
+      const level = inSub ? sub : ref.current;
+      // Back out of a menu beside this one, and into it
+      if (inSub && (e.key === 'Escape' || e.key === 'ArrowLeft')) {
+        const trigger = sub.previousElementSibling as HTMLElement | null;
+        e.preventDefault();
+        e.stopPropagation();
+        trigger?.focus();
+        trigger?.click();
+        return;
+      }
+      if (e.key === 'ArrowRight' && focused?.getAttribute('aria-haspopup') === 'menu') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (focused.getAttribute('aria-expanded') === 'true') {
+          focused.nextElementSibling?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
+        } else focused.click();
+        return;
+      }
       const items = [
-        ...(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []),
-      ].filter((item) => !item.closest('[inert]'));
+        ...(level?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []),
+      ].filter((item) => !item.closest('[inert]') && item.closest('[role="menu"]') === level);
       const i = items.indexOf(document.activeElement as HTMLElement);
       const field = e.target instanceof HTMLInputElement ? e.target : null;
       let next = -1;
@@ -102,7 +131,7 @@ function MenuBody({ at, label, onClose, children }: MenuProps & { at: MenuPoint 
       items[next]?.focus();
     };
     const onPointerDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
+      if (!covered() && !ref.current?.contains(e.target as Node)) onClose();
     };
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('pointerdown', onPointerDown, true);

@@ -27,6 +27,8 @@ const CLUSTER_WINDOW_MS = 5 * 60 * 1000;
 /** How long after a wheel, touch, key or press a scroll still counts as the user's */
 const USER_SCROLL_WINDOW_MS = 400;
 const INITIAL_VIEWPORT_HEIGHT = 640;
+const LEAVE_MS = 150;
+const isGone = (m: MessageRecord) => Boolean(m.deleted) && m.deletedScope === 'me';
 const DAY_CHIP =
   'rounded-lg bg-in px-3 py-1.5 text-[12px] leading-none font-semibold text-ink2 tabular-nums';
 
@@ -124,6 +126,8 @@ interface TimelineProps {
   /** `still`: started by a key, so the list doesn't glide there. */
   jumpTarget?: { messageId: string; still?: boolean } | null;
   onJumpHandled?: () => void;
+  /** A private reply answers a message in another chat. */
+  onOpenMessage?: (chatId: string, messageId: string) => void;
   topInset?: number;
   bottomInset?: number;
   /** Changes when the column changes width in one step (the drawer) */
@@ -137,10 +141,11 @@ interface TimelineProps {
 export const Timeline = memo(function Timeline({
   chatId,
   isGroup,
-  messages,
+  messages: all,
   loading = false,
   jumpTarget,
   onJumpHandled,
+  onOpenMessage,
   topInset = 68,
   bottomInset = 92,
   widthKey = '',
@@ -161,6 +166,8 @@ export const Timeline = memo(function Timeline({
   const glideArmedRef = useRef(false);
   const settledRef = useRef(false);
   const prevRowCountRef = useRef(0);
+  const prevLastKeyRef = useRef<string | undefined>(undefined);
+  const prevTopInsetRef = useRef(topInset);
   const prevBottomInsetRef = useRef(bottomInset);
   const lastUserScrollAtRef = useRef(Number.NEGATIVE_INFINITY);
   /** null until the chat's first messages are in: those were already there */
@@ -208,6 +215,33 @@ export const Timeline = memo(function Timeline({
     el.addEventListener('scrollend', onScrollEnd);
     return () => el.removeEventListener('scrollend', onScrollEnd);
   }, [clearProgrammaticFlag]);
+
+  // Deleted for me, or the whole chat cleared: they fade where they stand, then
+  // the others close the gap
+  const [seen, setSeen] = useState(all);
+  const [leaving, setLeaving] = useState<Map<string, MessageRecord>>(() => new Map());
+  if (seen !== all) {
+    setSeen(all);
+    const now = new Map(all.map((m) => [m.id, m]));
+    const out = seen.filter((m) => {
+      const after = now.get(m.id);
+      return !isGone(m) && (after ? isGone(after) : all.length === 0);
+    });
+    if (out.length > 0) setLeaving(new Map([...leaving, ...out.map((m) => [m.id, m] as const)]));
+  }
+  useEffect(() => {
+    if (leaving.size === 0) return;
+    const ms = LEAVE_MS * (useLannerStore.getState().slowMo ? SLOW_MO_FACTOR : 1);
+    const id = window.setTimeout(() => setLeaving(new Map()), ms);
+    return () => window.clearTimeout(id);
+  }, [leaving]);
+  const messages = useMemo(
+    () =>
+      all.length === 0
+        ? [...leaving.values()]
+        : all.flatMap((m) => (isGone(m) ? (leaving.get(m.id) ?? []) : [m])),
+    [all, leaving],
+  );
 
   const rows = useMemo(() => buildTimelineRows(messages), [messages]);
 
@@ -425,6 +459,11 @@ export const Timeline = memo(function Timeline({
       return;
     }
 
+    // Gone, and maybe back later: then it comes in like a new one
+    if (known.size > messages.length) {
+      const here = new Set(messages.map((m) => m.id));
+      for (const id of known) if (!here.has(id)) known.delete(id);
+    }
     const newlyAdded: string[] = [];
     for (const msg of messages) {
       if (!known.has(msg.id)) {
@@ -434,7 +473,8 @@ export const Timeline = memo(function Timeline({
     }
     if (newlyAdded.length === 0) return;
 
-    if (messages[messages.length - 1]?.fromMe) {
+    const newest = messages[messages.length - 1];
+    if (newest?.fromMe && newlyAdded.includes(newest.id)) {
       stickToBottomRef.current = true;
     }
     setFreshIds((prev) => new Set([...prev, ...newlyAdded]));
@@ -446,11 +486,28 @@ export const Timeline = memo(function Timeline({
     }
   }, [handleEntranceComplete, loading, messages]);
 
+  // The bar with the pinned message lies over the list; the text under it stays
+  useLayoutEffect(() => {
+    const by = topInset - prevTopInsetRef.current;
+    prevTopInsetRef.current = topInset;
+    const el = scrollRef.current;
+    if (by === 0 || !el) return;
+    const before = el.scrollTop;
+    if (stickToBottomRef.current) el.scrollTop = el.scrollHeight;
+    else el.scrollTop = before + by;
+    prevScrollTopRef.current = el.scrollTop;
+    // A short chat has nowhere to scroll to and moves down a little
+    if (settledRef.current) glideBy(el.scrollTop - before - by);
+  }, [glideBy, topInset]);
+
   // Then: keep the end in view when rows arrive, are measured, or the composer
   // changes height, and glide when it was an arrival or the composer.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    const grew = rows.length > prevRowCountRef.current;
+    // Only at the end: one that came back in the middle moves its neighbours itself
+    const lastKey = rows[rows.length - 1]?.key;
+    const grew = rows.length > prevRowCountRef.current && lastKey !== prevLastKeyRef.current;
+    prevLastKeyRef.current = lastKey;
     const insetChanged = bottomInset !== prevBottomInsetRef.current;
     prevRowCountRef.current = rows.length;
     prevBottomInsetRef.current = bottomInset;
@@ -470,7 +527,7 @@ export const Timeline = memo(function Timeline({
     if (glideArmedRef.current && Math.abs(shift) >= 1) {
       glideBy(shift);
     }
-  }, [bottomInset, glideBy, pinScrollToBottom, rows.length, totalSize]);
+  }, [bottomInset, glideBy, pinScrollToBottom, rows, totalSize]);
 
   // Opening a chat is still: motion only starts once it has been shown
   useEffect(() => {
@@ -490,7 +547,8 @@ export const Timeline = memo(function Timeline({
         .join('|'),
     [messages],
   );
-  const placesRef = useRef<{ shape: string; count: number; tops: Map<string, number> }>({
+  const lastId = messages[messages.length - 1]?.id;
+  const placesRef = useRef<{ shape: string; count: number; lastId?: string; tops: Map<string, number> }>({
     shape,
     count: messages.length,
     tops: new Map(),
@@ -501,7 +559,7 @@ export const Timeline = memo(function Timeline({
     const content = contentRef.current;
     if (!el || !content) return;
     const last = placesRef.current;
-    if (last.shape !== shape && last.count === messages.length) {
+    if (last.shape !== shape && (messages.length <= last.count || lastId === last.lastId)) {
       shapeMovesUntil.current = performance.now() + 120;
       content
         .querySelectorAll<HTMLElement>('[data-index]')
@@ -527,7 +585,7 @@ export const Timeline = memo(function Timeline({
         );
       }
     }
-    placesRef.current = { shape, count: messages.length, tops };
+    placesRef.current = { shape, count: messages.length, lastId, tops };
   });
 
   const jumpToMessage = useCallback(
@@ -665,7 +723,7 @@ export const Timeline = memo(function Timeline({
       >
         {rows.length === 0 && loading ? null : rows.length === 0 ? (
           <div className="flex h-full items-center justify-center">
-            <p className="rounded-xl bg-in px-4 py-2.5 text-[14px] text-ink2">
+            <p className="content-in rounded-xl bg-in px-4 py-2.5 text-[14px] text-ink2">
               No messages yet. Write the first one below.
             </p>
           </div>
@@ -701,8 +759,9 @@ export const Timeline = memo(function Timeline({
                         message={row.message}
                         isGroup={isGroup}
                         clusterPosition={row.clusterPosition}
+                        leaving={leaving.get(row.message.id) === row.message}
                         quotedMessage={
-                          row.message.replyToMessageId
+                          row.message.quoted ? row.message.quoted : row.message.replyToMessageId
                             ? messagesById.get(row.message.replyToMessageId) ??
                               null
                             : null
@@ -711,6 +770,7 @@ export const Timeline = memo(function Timeline({
                         animateEntrance={freshIds.has(row.message.id)}
                         onEntranceComplete={handleEntranceComplete}
                         onJumpToMessage={jumpToMessage}
+                        onOpenMessage={onOpenMessage}
                       />
                     </div>
                   )}

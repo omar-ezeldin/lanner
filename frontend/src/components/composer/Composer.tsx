@@ -1,7 +1,8 @@
-import { Check, FileText, Image as ImageIcon, Mic, Pencil, Plus, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
+import { ChartBar, Check, FileText, Image as ImageIcon, Mic, Pencil, Plus, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Picker, type ClipKind } from '@/components/composer/Picker';
+import { NewPoll } from '@/components/composer/NewPoll';
 import { PhotoEditor } from '@/components/modals/PhotoEditor';
 import { Caret } from '@/components/ui/Caret';
 import { IconButton } from '@/components/ui/IconButton';
@@ -16,7 +17,7 @@ import { drawOnto, marksOf, type Drawing } from '@/lib/marks';
 import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
-import { useLannerStore } from '@/store/useLannerStore';
+import { canWriteIn, useLannerStore } from '@/store/useLannerStore';
 import type { ClipChoice } from '@/transport';
 
 const PRESENCE_THROTTLE_MS = 3000;
@@ -46,9 +47,10 @@ const release = ({ url, original }: Attached) => {
   if (original) URL.revokeObjectURL(original.url);
 };
 
-async function readAttached(file: File): Promise<Attached> {
+async function readAttached(file: File, asFile: boolean): Promise<Attached> {
   const url = URL.createObjectURL(file);
   const plain: Attached = { id: ++lastId, file, url, kind: 'document', width: 0, height: 0 };
+  if (asFile) return plain;
   if (file.type.startsWith('video/')) return readVideo(plain);
   if (!file.type.startsWith('image/')) return plain;
   return new Promise((resolve) => {
@@ -122,6 +124,8 @@ function Strip({ children }: { children: ReactNode }) {
 
 interface ComposerProps {
   chatId: string;
+  /** Another bar has its place: messages are chosen, or nothing can be written here. */
+  away?: boolean;
   onHeightChange: (height: number) => void;
   /** Brings a message into view and marks it. */
   onShowMessage: (messageId: string) => void;
@@ -130,7 +134,8 @@ interface ComposerProps {
   onDroppedTaken?: () => void;
 }
 
-export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDroppedTaken }: ComposerProps) {
+export function Composer({ chatId, away = false, onHeightChange, onShowMessage, dropped, onDroppedTaken }: ComposerProps) {
+  const [pollOpen, setPollOpen] = useState(false);
   const composer = useLannerStore((s) => s.composer);
   const setDraft = useLannerStore((s) => s.setDraft);
   const sendMessage = useLannerStore((s) => s.sendMessage);
@@ -305,15 +310,19 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
   };
 
   const addFiles = useCallback(
-    async (list: Iterable<File> | null | undefined) => {
+    async (list: Iterable<File> | null | undefined, asFile = false) => {
       const files = [...(list ?? [])];
       if (files.length === 0) return;
+      if (!canWriteIn(chatId)) {
+        showNotice('Nothing can be sent in this chat');
+        return;
+      }
       const small = files.filter((f) => f.size <= MAX_FILE_BYTES);
       if (small.length < files.length) {
         showNotice(`Too large to send: the limit is ${formatBytes(MAX_FILE_BYTES)}`);
       }
       if (useLannerStore.getState().composer.mode === 'edit') clearComposerTarget();
-      const read = await Promise.all(small.map(readAttached));
+      const read = await Promise.all(small.map((f) => readAttached(f, asFile)));
       // Another chat was opened while they were read
       if (useLannerStore.getState().activeChatId !== chatId) return;
       setAttached((now) => [...now, ...read].slice(0, 10));
@@ -476,7 +485,12 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
       }}
       className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pt-2 pb-3"
     >
-      <div data-flip="box" className="pointer-events-auto relative w-full max-w-[1000px]">
+      <div
+        data-flip="box"
+        inert={away}
+        className="travel pointer-events-auto relative w-full max-w-[1000px]"
+        style={{ transform: away ? 'translateY(40px)' : undefined, opacity: away ? 0 : 1 }}
+      >
         <AnimatePresence initial={false}>
           {attached.length > 0 && (
             <Strip key="files">
@@ -699,7 +713,7 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
         multiple
         hidden
         onChange={(e) => {
-          void addFiles(e.target.files);
+          void addFiles(e.target.files, true);
           e.target.value = '';
         }}
       />
@@ -742,8 +756,26 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
         >
           File
         </MenuItem>
+        <MenuItem
+          icon={ChartBar}
+          onSelect={() => {
+            closePlus();
+            setPollOpen(true);
+          }}
+        >
+          Poll
+        </MenuItem>
         <p className="px-2.5 pt-1 pb-1.5 text-[12px] text-ink2">Or drop or paste them into the chat</p>
       </Menu>
+      <NewPoll
+        open={pollOpen}
+        onClose={() => setPollOpen(false)}
+        onSend={async (poll) => {
+          await sendMessage(poll.question, { kind: 'poll', poll, keepDraft: true });
+          setPollOpen(false);
+          focusMessageBox();
+        }}
+      />
       <Menu at={emojiAt} label="Emoji, stickers and GIFs" onClose={closeEmoji}>
         <Picker onEmoji={insert} onClip={(kind, clip) => void sendClip(kind, clip)} />
       </Menu>

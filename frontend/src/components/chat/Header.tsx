@@ -1,25 +1,32 @@
-import { ArrowLeft, ChevronDown, ChevronUp, Info, Search, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, EllipsisVertical, Info, Search, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { PinnedBar } from '@/components/chat/Bars';
+import { ChatMenu } from '@/components/chat/ChatMenu';
 import { Caret } from '@/components/ui/Caret';
 import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/IconButton';
+import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { focusMessageBox } from '@/lib/focus';
 import { formatCount, formatLastSeen } from '@/lib/format';
 import { useSlidePresence } from '@/motion/useSlidePresence';
 import { useLannerStore } from '@/store/useLannerStore';
-import type { ChatDetails, ChatSummary, SearchHit } from '@/transport';
+import type { ChatDetails, ChatSummary, MessageRecord, SearchHit } from '@/transport';
 
 export const HEADER_HEIGHT = 60;
 
 interface HeaderProps {
   chat: ChatSummary;
   details?: ChatDetails;
+  pinned?: MessageRecord;
   onBack: () => void;
   onJumpToMessage: (messageId: string) => void;
 }
 
-export function Header({ chat, details, onBack, onJumpToMessage }: HeaderProps) {
+export function Header({ chat, details, pinned, onBack, onJumpToMessage }: HeaderProps) {
+  const pinMessage = useLannerStore((s) => s.pinMessage);
+  const [menuAt, setMenuAt] = useState<MenuPoint | null>(null);
+  const closeMenu = useCallback(() => setMenuAt(null), []);
   const typing = useLannerStore((s) => s.typingByChat[chat.id]);
   const infoOpen = useLannerStore((s) => s.rightDrawer !== null);
   const setRightDrawer = useLannerStore((s) => s.setRightDrawer);
@@ -106,6 +113,26 @@ export function Header({ chat, details, onBack, onJumpToMessage }: HeaderProps) 
         >
           <Info size={20} strokeWidth={1.75} aria-hidden="true" />
         </IconButton>
+        <IconButton
+          label="More for this chat"
+          aria-haspopup="menu"
+          aria-expanded={menuAt !== null}
+          on={menuAt !== null}
+          onClick={(e) => setMenuAt(menuAt ? null : pointBelow(e.currentTarget, e.detail === 0))}
+        >
+          <EllipsisVertical size={20} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
+        <ChatMenu chat={chat} at={menuAt} onClose={closeMenu} inChat />
+        <AnimatePresence initial={false}>
+          {pinned && (
+            <PinnedBar
+              key={chat.id}
+              message={pinned}
+              onJump={() => onJumpToMessage(pinned.id)}
+              onUnpin={() => void pinMessage(chat.id, pinned.id, false)}
+            />
+          )}
+        </AnimatePresence>
       </div>
       <AnimatePresence>
         {searchOpen && (
@@ -176,7 +203,7 @@ function SearchBar({
   };
 
   return (
-    <div className="overflow-hidden">
+    <div className="relative z-20 overflow-hidden">
       <div ref={ref} className="relative flex h-12 items-center gap-1 border-b border-line bg-panel ps-4 pe-3">
         <Search size={18} strokeWidth={1.75} aria-hidden="true" className="text-ink3" />
         <input

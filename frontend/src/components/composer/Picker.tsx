@@ -1,6 +1,9 @@
+import { Heart, HeartOff, History } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
 import { GifSearch } from '@/components/composer/GifSearch';
+import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
+import { favoriteStickers, setFavoriteSticker } from '@/lib/stickers';
 import { cn } from '@/lib/cn';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ClipChoice } from '@/transport';
@@ -39,7 +42,9 @@ export function Picker({
   const listStickers = useLannerStore((s) => s.listStickers);
   const [tab, setTab] = useState<Tab>(lastTab);
   const [stickers, setStickers] = useState<ClipChoice[] | null>(null);
-  const [recent] = useState(() => recentIds(accountId));
+  const [favorites, setFavorites] = useState(() => favoriteStickers(accountId));
+  const [menu, setMenu] = useState<{ at: MenuPoint; clip: ClipChoice } | null>(null);
+  const [recent, setRecent] = useState(() => recentIds(accountId));
   const at = TABS.findIndex(([id]) => id === tab);
 
   useEffect(() => {
@@ -63,9 +68,13 @@ export function Picker({
     }
     onClip(kind, clip);
   };
-  // The ones used lately come first
+  const liked = (clip: ClipChoice) => favorites.some((f) => f.url === clip.url);
+  // Favorites first, then the ones used lately
   const rank = (id: string) => (recent.includes(id) ? recent.indexOf(id) : recent.length);
-  const sorted = stickers && [...stickers].sort((a, b) => rank(a.id) - rank(b.id));
+  const sorted = stickers && [
+    ...favorites,
+    ...stickers.filter((c) => !liked(c)).sort((a, b) => rank(a.id) - rank(b.id)),
+  ];
 
   return (
     <div className="w-[304px]">
@@ -109,9 +118,16 @@ export function Picker({
                   aria-label={`Send sticker: ${clip.label}`}
                   title={clip.label}
                   onClick={() => pick('sticker', clip)}
-                  className="press aspect-square rounded-xl p-2 outline-none hover:bg-hover focus-visible:bg-hover"
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenu({ at: { x: e.clientX, y: e.clientY }, clip });
+                  }}
+                  className="press relative aspect-square rounded-xl p-2 outline-none hover:bg-hover focus-visible:bg-hover"
                 >
                   <img src={clip.url} alt="" draggable={false} className="h-full w-full object-contain" />
+                  {liked(clip) && (
+                    <Heart size={13} fill="currentColor" aria-label="Favorite" className="content-in absolute top-1.5 right-1.5 text-danger" />
+                  )}
                 </button>
               )}
             </Clips>
@@ -121,6 +137,34 @@ export function Picker({
           </Panel>
         </div>
       </div>
+      <Menu at={menu?.at ?? null} label="Sticker options" onClose={() => setMenu(null)}>
+        {menu && (
+          <>
+            <MenuItem
+              icon={liked(menu.clip) ? HeartOff : Heart}
+              onSelect={() => {
+                setFavorites(setFavoriteSticker(accountId, menu.clip, !liked(menu.clip)));
+                setMenu(null);
+              }}
+            >
+              {liked(menu.clip) ? 'Remove from favorites' : 'Add to favorites'}
+            </MenuItem>
+            {recent.includes(menu.clip.id) && (
+              <MenuItem
+                icon={History}
+                onSelect={() => {
+                  const next = recent.filter((id) => id !== menu.clip.id);
+                  localStorage.setItem(recentKey(accountId), JSON.stringify(next));
+                  setRecent(next);
+                  setMenu(null);
+                }}
+              >
+                Remove from recent
+              </MenuItem>
+            )}
+          </>
+        )}
+      </Menu>
     </div>
   );
 }

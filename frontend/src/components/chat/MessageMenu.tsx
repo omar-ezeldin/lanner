@@ -1,10 +1,33 @@
-import { Brush, Copy, Download, Forward, Pencil, Plus, Reply, Star, StarOff, Trash2 } from 'lucide-react';
+import {
+  Brush,
+  Copy,
+  Download,
+  Forward,
+  Heart,
+  HeartOff,
+  ImageIcon,
+  Info,
+  Link2,
+  ListChecks,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  Reply,
+  ReplyAll,
+  Star,
+  StarOff,
+  Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { cn } from '@/lib/cn';
 import { focusMessageBox } from '@/lib/focus';
-import { useLannerStore } from '@/store/useLannerStore';
+import { MenuLine } from '@/components/ui/SubMenu';
+import { copyPhoto, copyText, saveFile } from '@/lib/copy';
+import { isFavoriteSticker, setFavoriteSticker, stickerFrom } from '@/lib/stickers';
+import { canWriteIn, useLannerStore } from '@/store/useLannerStore';
 import type { MessageRecord } from '@/transport';
 
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
@@ -14,134 +37,155 @@ interface MessageMenuProps {
   at: MenuPoint | null;
   /** Only the reactions: opened from the smile. */
   reactOnly: boolean;
+  /** The link under the pointer. */
+  link?: string;
   onClose: () => void;
 }
 
-export function MessageMenu({ message, at, reactOnly, onClose }: MessageMenuProps) {
+export function MessageMenu({ message, at, reactOnly, link, onClose }: MessageMenuProps) {
   const toggleReaction = useLannerStore((s) => s.toggleReaction);
-  const starMessage = useLannerStore((s) => s.starMessage);
-  const deleteMessage = useLannerStore((s) => s.deleteMessage);
-  const setComposerMode = useLannerStore((s) => s.setComposerMode);
-  const showNotice = useLannerStore((s) => s.showNotice);
-
-  const text = message.body || message.media?.caption || '';
-  const file = message.media?.fullUrl;
-  const photo = message.media?.kind === 'image' ? message.media : undefined;
-  const setForwarding = useLannerStore((s) => s.setForwarding);
-  const setEditingPhoto = useLannerStore((s) => s.setEditingPhoto);
   const mine = message.reactions.find((r) => r.fromMe)?.emoji;
-  const react = (emoji: string) => {
-    onClose();
-    void toggleReaction(message.chatId, message.id, emoji);
-  };
-
   return (
     <Menu at={at} label={reactOnly ? 'React' : 'Message options'} onClose={onClose}>
-      <Reactions mine={mine} startOpen={false} onReact={react} />
-      {!reactOnly && (
-        <div className="mt-1 border-t border-line pt-1">
-          <MenuItem
-            icon={Reply}
-            hint="double click"
-            onSelect={() => {
-              onClose();
-              setComposerMode('reply', message);
-            }}
-          >
-            Reply
-          </MenuItem>
-          {text && (
-            <MenuItem
-              icon={Copy}
-              onSelect={() => {
-                onClose();
-                navigator.clipboard
-                  ?.writeText(text)
-                  .then(() => showNotice('Copied'))
-                  .catch(() => showNotice('The browser didn’t allow copying'));
-                focusMessageBox();
-              }}
-            >
-              Copy
-            </MenuItem>
-          )}
-          <MenuItem
-            icon={Forward}
-            onSelect={() => {
-              onClose();
-              setForwarding([message]);
-            }}
-          >
-            Forward
-          </MenuItem>
-          {photo && (
-            <MenuItem
-              icon={Brush}
-              onSelect={() => {
-                onClose();
-                setEditingPhoto({
-                  mediaId: photo.mediaId,
-                  chatId: message.chatId,
-                  url: photo.fullUrl ?? photo.thumbUrl ?? '',
-                  mimeType: photo.mimeType,
-                  fileName: photo.fileName ?? 'photo.jpg',
-                  sizeBytes: photo.sizeBytes,
-                });
-              }}
-            >
-              Draw on it and send
-            </MenuItem>
-          )}
-          {file && (
-            <MenuItem
-              icon={Download}
-              onSelect={() => {
-                onClose();
-                const link = document.createElement('a');
-                link.href = file;
-                link.download = message.media?.fileName ?? 'photo';
-                link.click();
-              }}
-            >
-              Save to this computer
-            </MenuItem>
-          )}
-          {message.fromMe && message.kind === 'text' && (
-            <MenuItem
-              icon={Pencil}
-              onSelect={() => {
-                onClose();
-                setComposerMode('edit', message);
-              }}
-            >
-              Edit
-            </MenuItem>
-          )}
-          <MenuItem
-            icon={message.isStarred ? StarOff : Star}
-            onSelect={() => {
-              onClose();
-              void starMessage(message.chatId, message.id, !message.isStarred);
-            }}
-          >
-            {message.isStarred ? 'Remove star' : 'Star'}
-          </MenuItem>
-          {message.fromMe && (
-            <MenuItem
-              icon={Trash2}
-              danger
-              onSelect={() => {
-                onClose();
-                void deleteMessage(message.chatId, message.id, 'everyone');
-                focusMessageBox();
-              }}
-            >
-              Delete for everyone
-            </MenuItem>
-          )}
-        </div>
-      )}
+      <Reactions
+        mine={mine}
+        startOpen={false}
+        onReact={(emoji) => {
+          onClose();
+          void toggleReaction(message.chatId, message.id, emoji);
+        }}
+      />
+      {!reactOnly && <Items message={message} link={link} onClose={onClose} />}
     </Menu>
+  );
+}
+
+const LINK = /https?:\/\/[^\s<>)"']+/gi;
+
+function Items({ message, link, onClose }: { message: MessageRecord; link?: string; onClose: () => void }) {
+  const s = useLannerStore.getState();
+  const isGroup = useLannerStore((state) => state.chatDetailsById[message.chatId]?.isGroup ?? false);
+  const { chatId, id, fromMe, media } = message;
+  const text = message.body || media?.caption || '';
+  const links = text.match(LINK) ?? [];
+  // The one under the pointer, or the only one there is
+  const url = link ?? (links.length === 1 ? links[0] : undefined);
+  const photo = media?.kind === 'image' ? media : undefined;
+  const sticker = media?.kind === 'sticker' ? stickerFrom(media) : undefined;
+  const favorite = sticker && isFavoriteSticker(s.activeAccountId, sticker.url);
+  const file = media?.fullUrl;
+  const canWrite = canWriteIn(chatId);
+  const act = (action: () => unknown) => () => {
+    onClose();
+    void action();
+  };
+  return (
+    <div className="mt-1 border-t border-line pt-1">
+      {canWrite && (
+        <MenuItem icon={Reply} hint="double click" onSelect={act(() => s.setComposerMode('reply', message))}>
+          Reply
+        </MenuItem>
+      )}
+      {isGroup && !fromMe && (
+        <MenuItem icon={ReplyAll} onSelect={act(() => s.replyPrivately(message))}>
+          Reply privately
+        </MenuItem>
+      )}
+      <MenuItem icon={Forward} onSelect={act(() => s.setForwarding([message]))}>
+        Forward
+      </MenuItem>
+      {fromMe && message.kind === 'text' && canWrite && (
+        <MenuItem icon={Pencil} onSelect={act(() => s.setComposerMode('edit', message))}>
+          Edit
+        </MenuItem>
+      )}
+      {text && !sticker && (
+        <MenuItem icon={Copy} onSelect={act(() => copyText(text))}>
+          Copy
+        </MenuItem>
+      )}
+      {url && (
+        <MenuItem icon={Link2} onSelect={act(() => copyText(url, 'Link copied'))}>
+          Copy link
+        </MenuItem>
+      )}
+      {photo && file && (
+        <>
+          <MenuItem icon={ImageIcon} onSelect={act(() => copyPhoto(file))}>
+            Copy photo
+          </MenuItem>
+          <MenuItem
+            icon={Brush}
+            onSelect={act(() =>
+              s.setEditingPhoto({
+                mediaId: photo.mediaId,
+                chatId,
+                url: file,
+                mimeType: photo.mimeType,
+                fileName: photo.fileName ?? 'photo.jpg',
+                sizeBytes: photo.sizeBytes,
+              }),
+            )}
+          >
+            Draw on it and send
+          </MenuItem>
+        </>
+      )}
+      {sticker && (
+        <MenuItem
+          icon={favorite ? HeartOff : Heart}
+          onSelect={act(() => {
+            setFavoriteSticker(s.activeAccountId, sticker, !favorite);
+            s.showNotice(favorite ? 'Removed from your favorite stickers' : 'Added to your favorite stickers');
+          })}
+        >
+          {favorite ? 'Remove from favorites' : 'Add to favorites'}
+        </MenuItem>
+      )}
+      {file && (
+        <MenuItem icon={Download} onSelect={act(() => saveFile(file, media?.fileName ?? 'photo'))}>
+          Save to this computer
+        </MenuItem>
+      )}
+      <MenuLine />
+      <MenuItem icon={message.isStarred ? StarOff : Star} onSelect={act(() => s.starMessage(chatId, id, !message.isStarred))}>
+        {message.isStarred ? 'Remove star' : 'Star'}
+      </MenuItem>
+      <MenuItem icon={message.isPinned ? PinOff : Pin} onSelect={act(() => s.pinMessage(chatId, id, !message.isPinned))}>
+        {message.isPinned ? 'Unpin' : 'Pin'}
+      </MenuItem>
+      <MenuItem icon={ListChecks} onSelect={act(() => s.setSelected([id]))}>
+        Select
+      </MenuItem>
+      {fromMe && (
+        <MenuItem icon={Info} onSelect={act(() => s.setInfoFor(message))}>
+          Info
+        </MenuItem>
+      )}
+      <MenuLine />
+      <MenuItem
+        icon={Trash2}
+        danger
+        onSelect={act(() => {
+          focusMessageBox();
+          return s.deleteMessage(chatId, id, 'me');
+        })}
+      >
+        Delete for me
+      </MenuItem>
+      {fromMe && (
+        <MenuItem
+          icon={Trash2}
+          danger
+          onSelect={act(() => {
+            focusMessageBox();
+            return s.deleteMessage(chatId, id, 'everyone');
+          })}
+        >
+          Delete for everyone
+        </MenuItem>
+      )}
+    </div>
   );
 }
 
