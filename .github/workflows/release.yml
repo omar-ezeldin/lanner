@@ -58,6 +58,8 @@ jobs:
       - run: pnpm test
       - run: go test ./updater
         working-directory: desktop
+      - run: go vet ./... && go test ./...
+        working-directory: backend
 
       - name: Build
         run: desktop/build.sh "$VERSION"
