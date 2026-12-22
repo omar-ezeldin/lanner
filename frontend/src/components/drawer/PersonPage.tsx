@@ -1,6 +1,6 @@
 import { ArrowLeft, Copy, MessageCircle, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Avatar } from '@/components/ui/Avatar';
+import { Avatar, BigAvatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { focusMessageBox } from '@/lib/focus';
@@ -84,7 +84,7 @@ function Body({ id, name, onOpenChat }: { id: string; name: string; onOpenChat: 
   return (
     <div className="px-5 pt-2 pb-4">
       <div className="flex flex-col items-center text-center">
-        <Avatar name={title} seed={id} url={person?.avatarUrl} size={112} />
+        <BigAvatar name={title} seed={id} url={person?.avatarUrl} size={112} />
         <h3 className="mt-3 max-w-full truncate text-[20px] leading-7 font-semibold text-ink">
           <bdi>{title}</bdi>
         </h3>

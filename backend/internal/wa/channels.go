@@ -49,7 +49,16 @@ func (a *WhatsmeowAdapter) channel(n *types.NewsletterMetadata) domain.Channel {
 }
 
 // channelPicture loads a channel's small picture. It isn't kept where people's are.
-func (a *WhatsmeowAdapter) channelPicture(ctx context.Context, jid types.JID) ([]byte, error) {
+func (a *WhatsmeowAdapter) channelPicture(ctx context.Context, jid types.JID, whole bool) ([]byte, error) {
+	if whole {
+		n, err := a.cli.GetNewsletterInfo(ctx, jid)
+		if err != nil {
+			return nil, err
+		}
+		if n != nil && n.ThreadMeta.Picture != nil && strings.HasPrefix(n.ThreadMeta.Picture.DirectPath, "/") {
+			return loadPicture(ctx, "https://pps.whatsapp.net"+n.ThreadMeta.Picture.DirectPath)
+		}
+	}
 	path, ok := a.channelPictures.Load(jid.String())
 	if !ok {
 		n, err := a.cli.GetNewsletterInfo(ctx, jid)
@@ -119,6 +128,25 @@ func (a *WhatsmeowAdapter) Channels(ctx context.Context) ([]domain.Channel, erro
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// Channel asks for everything about one.
+func (a *WhatsmeowAdapter) Channel(ctx context.Context, id string) (domain.Channel, error) {
+	jid, err := channelJID(id)
+	if err != nil {
+		return domain.Channel{}, err
+	}
+	if !a.IsConnected() {
+		return domain.Channel{}, errOffline
+	}
+	n, err := a.cli.GetNewsletterInfo(ctx, jid)
+	if err != nil {
+		return domain.Channel{}, told(err)
+	}
+	if n == nil {
+		return domain.Channel{}, refuse("This channel is gone.")
+	}
+	return a.channel(n), nil
 }
 
 // ChannelPosts asks for posts before one (0: the newest).
@@ -290,23 +318,31 @@ func (m *Manager) Channels(ctx context.Context, accountID string) ([]domain.Chan
 	return out, nil
 }
 
-// fillChannels gets the last posts of channels that have none here yet, at an easy pace.
+// fillChannels gets what the list of channels left out: how many follow one, and its last posts. At an easy pace.
 func (m *Manager) fillChannels(acc *managedAccount, phone Phone) {
 	all, _ := acc.store.Channels()
 	asked := 0
 	for _, c := range all {
-		if c.Last != nil {
+		if c.Last != nil && c.Followers > 0 {
 			continue
 		}
 		if asked++; asked > firstLook || !phone.IsConnected() {
 			break
 		}
 		ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
-		posts, err := phone.ChannelPosts(ctx, c.ID, 0, 5)
-		stop()
-		if err == nil {
-			_ = acc.store.PutPosts(c.ID, posts)
+		if c.Followers == 0 {
+			if full, err := phone.Channel(ctx, c.ID); err == nil && full.Followers > 0 {
+				full.Following = true
+				_ = acc.store.PutChannel(full)
+			}
 		}
+		if c.Last == nil {
+			// Some of them may be of a kind that Lanner can't show
+			if posts, err := phone.ChannelPosts(ctx, c.ID, 0, 20); err == nil {
+				_ = acc.store.PutPosts(c.ID, posts)
+			}
+		}
+		stop()
 		if asked%5 == 0 {
 			m.channelsChanged(acc)
 		}

@@ -36,7 +36,10 @@ type Phone interface {
 	Contacts(ctx context.Context) ([]domain.Contact, error)
 	Find(ctx context.Context, phone string) (string, error)
 	Person(ctx context.Context, id string) (domain.Person, error)
-	Avatar(ctx context.Context, id string) ([]byte, error)
+	// Avatar is the small picture, or the whole one
+	Avatar(ctx context.Context, id string, whole bool) ([]byte, error)
+	// Channel asks for everything about one channel; the list of all leaves things out
+	Channel(ctx context.Context, id string) (domain.Channel, error)
 	Watch(ctx context.Context, id string)
 	Place(ctx context.Context, id string) (pinned, archived, muted bool, until *string, found bool)
 	Group(ctx context.Context, id string) (domain.ChatDetails, error)

@@ -133,13 +133,16 @@ func (a *managedAccount) avatarFile(id string) string {
 
 // Avatar gives the file of somebody's picture. They are asked for one after the other and
 // with a pause, only for who is on the screen: a list of names must not be a burst of questions.
-func (m *Manager) Avatar(ctx context.Context, accountID, id string) (string, error) {
+func (m *Manager) Avatar(ctx context.Context, accountID, id string, whole bool) (string, error) {
 	none := domain.NewTransportError(domain.ErrCodeNotFound, "no picture", false)
 	acc, err := m.getAccount(accountID)
 	if err != nil {
 		return "", err
 	}
 	path := acc.avatarFile(id)
+	if whole {
+		path = acc.avatarFile(id + " whole")
+	}
 	have := func() (ok, fresh bool) {
 		st, err := os.Stat(path)
 		return err == nil && st.Size() > 0, err == nil && time.Since(st.ModTime()) < avatarAge
@@ -150,7 +153,7 @@ func (m *Manager) Avatar(ctx context.Context, accountID, id string) (string, err
 		if phone != nil && phone.IsConnected() {
 			m.avatars.Lock()
 			if ok, fresh = have(); !fresh && ctx.Err() == nil {
-				if data, err := phone.Avatar(ctx, id); err == nil {
+				if data, err := phone.Avatar(ctx, id, whole); err == nil {
 					_ = os.MkdirAll(filepath.Dir(path), 0o700)
 					_ = os.WriteFile(path, data, 0o600)
 					ok = len(data) > 0
@@ -197,7 +200,7 @@ func (m *Manager) ownPicture(acc *managedAccount) {
 	ctx, stop := context.WithTimeout(context.Background(), time.Minute)
 	defer stop()
 	m.avatars.Lock()
-	data, err := phone.Avatar(ctx, id)
+	data, err := phone.Avatar(ctx, id, false)
 	if err == nil {
 		_ = os.MkdirAll(filepath.Dir(path), 0o700)
 		err = os.WriteFile(path, data, 0o600)

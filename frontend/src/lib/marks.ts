@@ -1,8 +1,16 @@
 import { getBidiProps } from '@/lib/bidi';
 
+export type Ends = [x1: number, y1: number, x2: number, y2: number];
+export const LIGHT = 0.4;
+
 /** What was drawn or written on a photo, in the photo's own pixels. */
 export type Mark =
-  | { id: number; kind: 'line'; color: string; width: number; points: number[] }
+  /** `light`: a highlighter, what is under it can still be read. */
+  | { id: number; kind: 'line'; color: string; width: number; points: number[]; light?: boolean }
+  /** From where the pointer went down to where it was let go. */
+  | { id: number; kind: 'arrow' | 'box'; color: string; width: number; ends: Ends }
+  /** Large squares in place of what was there. */
+  | { id: number; kind: 'hide'; ends: Ends }
   | { id: number; kind: 'text'; color: string; size: number; x: number; y: number; text: string };
 
 /** Every state of a drawing so far, and which one is shown: undo and redo walk through it. */
@@ -38,6 +46,42 @@ export function linePath(points: number[]): string {
   return `${d}L${points[points.length - 2]} ${points[points.length - 1]}`;
 }
 
+export const boxOf = ([x1, y1, x2, y2]: Ends) => ({ x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) });
+
+export function shapePath(kind: 'arrow' | 'box' | 'hide', ends: Ends, width: number): string {
+  if (kind !== 'arrow') {
+    const b = boxOf(ends);
+    return `M${b.x} ${b.y}h${b.width}v${b.height}h${-b.width}Z`;
+  }
+  const [x1, y1, x2, y2] = ends;
+  const long = Math.hypot(x2 - x1, y2 - y1);
+  const head = Math.min(long * 0.6, width * 4.5);
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  const side = (by: number) => `${x2 - head * Math.cos(angle + by)} ${y2 - head * Math.sin(angle + by)}`;
+  return `M${x1} ${y1}L${x2} ${y2}M${side(0.5)}L${x2} ${y2}L${side(-0.5)}`;
+}
+
+/** The photo in about forty squares: too few for a word or a face. Each is the mean of what it covers. */
+export function inSquares(img: HTMLImageElement): HTMLCanvasElement {
+  const { naturalWidth: w, naturalHeight: h } = img;
+  const by = 40 / Math.max(w, h);
+  const small = document.createElement('canvas');
+  small.width = Math.max(1, Math.round(w * by));
+  small.height = Math.max(1, Math.round(h * by));
+  // In halves: in one step a browser only looks at a few of the pixels
+  let from: CanvasImageSource = img;
+  let [fw, fh] = [w, h];
+  while (fw / 2 > small.width && fh / 2 > small.height) {
+    const half = document.createElement('canvas');
+    half.width = Math.ceil(fw / 2);
+    half.height = Math.ceil(fh / 2);
+    half.getContext('2d')!.drawImage(from, 0, 0, half.width, half.height);
+    [from, fw, fh] = [half, half.width, half.height];
+  }
+  small.getContext('2d')!.drawImage(from, 0, 0, small.width, small.height);
+  return small;
+}
+
 /** The photo with its marks, as a new file in the photo's full size. */
 export async function drawOnto(photo: { type: string; name: string }, url: string, marks: Mark[]): Promise<File> {
   const img = new Image();
@@ -51,11 +95,24 @@ export async function drawOnto(photo: { type: string; name: string }, url: strin
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  const squares = marks.some((m) => m.kind === 'hide') ? inSquares(img) : null;
   for (const mark of marks) {
     if (mark.kind === 'line') {
       ctx.strokeStyle = mark.color;
       ctx.lineWidth = mark.width;
+      ctx.globalAlpha = mark.light ? LIGHT : 1;
       ctx.stroke(new Path2D(linePath(mark.points)));
+      ctx.globalAlpha = 1;
+    } else if (mark.kind === 'hide') {
+      ctx.save();
+      ctx.clip(new Path2D(shapePath('hide', mark.ends, 0)));
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(squares!, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    } else if (mark.kind !== 'text') {
+      ctx.strokeStyle = mark.color;
+      ctx.lineWidth = mark.width;
+      ctx.stroke(new Path2D(shapePath(mark.kind, mark.ends, mark.width)));
     } else {
       const dir = textDirection(mark.text);
       ctx.font = `600 ${mark.size}px ${FONTS[dir]}`;

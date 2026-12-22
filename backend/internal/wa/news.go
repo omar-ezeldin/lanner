@@ -133,6 +133,6 @@ func (m *Manager) ShowChat(accountID, chatID string) {
 
 // Picture is the file of a chat's picture, or empty.
 func (m *Manager) Picture(ctx context.Context, accountID, chatID string) string {
-	path, _ := m.Avatar(ctx, accountID, chatID)
+	path, _ := m.Avatar(ctx, accountID, chatID, false)
 	return path
 }

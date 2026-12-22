@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { hostOf, LinkPicture } from '@/components/chat/LinkCard';
+import { nextItem, withoutEmptyItem } from '@/lib/lists';
 import { firstLink } from '@/lib/markup';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -478,7 +479,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const submit = async () => {
     // Asked again: a second press can come before this was drawn anew
     const inBox = () => useLannerStore.getState().composer.draftByChat[chatId] ?? '';
-    const text = inBox().trim();
+    const text = withoutEmptyItem(inBox()).trim();
     if (!text && attached.length === 0) return;
     if (!canSend || (isEditing && !text) || sendingFiles.current) return;
     emitPaused(chatId);
@@ -491,7 +492,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         const sent = sendMessage(text, { mentions: mentioned(text), ...linked });
         setPlainLink(null);
         // A change to an old message stays in the box until it is made: once is enough
-        sendingFiles.current = inBox().trim() === text;
+        sendingFiles.current = withoutEmptyItem(inBox()).trim() === text;
         await sent;
         return;
       }
@@ -682,6 +683,19 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     if (document.execCommand?.('insertText', false, text)) return;
     setDraft(chatId, draft.slice(0, typed.start) + text + draft.slice(end));
     setCursor(typed.start + text.length);
+  };
+
+  /** Shift+Enter in a list. Put in as if it was typed: Ctrl Z takes it back in one go. */
+  const continueList = (input: HTMLTextAreaElement): boolean => {
+    const next = nextItem(draft, input.selectionStart, input.selectionEnd);
+    if (!next) return false;
+    input.setSelectionRange(next.from, next.to);
+    const typed = next.text ? document.execCommand?.('insertText', false, next.text) : next.from === next.to || document.execCommand?.('delete');
+    if (!typed) setDraft(chatId, draft.slice(0, next.from) + next.text + draft.slice(next.to));
+    requestAnimationFrame(() => input.setSelectionRange(next.cursor, next.cursor));
+    if (typed) input.setSelectionRange(next.cursor, next.cursor);
+    setCursor(next.cursor);
+    return true;
   };
 
   /** One layer per press. True when there was one. */
@@ -905,6 +919,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                     !e.metaKey &&
                     (e.shiftKey || composer.mode === 'reply' ? stepThroughReplies : stepThroughOwnMessages)(e.key === 'ArrowUp' ? -1 : 1)
                   ) {
+                    e.preventDefault();
+                  } else if (e.key === 'Enter' && e.shiftKey && continueList(e.currentTarget)) {
                     e.preventDefault();
                   } else if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();

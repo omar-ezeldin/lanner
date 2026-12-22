@@ -1,11 +1,11 @@
-import { Pencil, Redo2, Type, Undo2, X } from 'lucide-react';
+import { EyeOff, Highlighter, Minus, MoveUpRight, Pencil, Plus, Redo2, Square, Type, Undo2, X } from 'lucide-react';
 import { AnimatePresence, motion, usePresence } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Caret } from '@/components/ui/Caret';
 import { cn } from '@/lib/cn';
 import { focusMessageBox } from '@/lib/focus';
-import { edgeOf, FONTS, linePath, textDirection, marksOf, NO_DRAWING, type Drawing, type Mark } from '@/lib/marks';
+import { boxOf, edgeOf, FONTS, inSquares, LIGHT, linePath, marksOf, NO_DRAWING, shapePath, textDirection, type Drawing, type Ends, type Mark } from '@/lib/marks';
 import { EXIT, playGlide, prefersReducedMotion, scaleTransitionForSlowMo } from '@/motion/springs';
 import { useLannerStore } from '@/store/useLannerStore';
 
@@ -25,6 +25,25 @@ const SIZES: Array<[number, string, number]> = [
   [0.024, 'Thick', 15],
 ];
 const TEXT_SIZES = [0.035, 0.055, 0.09];
+
+type Tool = 'pen' | 'light' | 'arrow' | 'box' | 'hide' | 'text';
+const TOOLS = [
+  ['pen', 'Draw', Pencil],
+  ['light', 'Highlight', Highlighter],
+  ['arrow', 'Arrow', MoveUpRight],
+  ['box', 'Box', Square],
+  ['hide', 'Hide', EyeOff],
+  ['text', 'Write', Type],
+] as const;
+
+/** How the photo is looked at: how much larger, and how far from the middle. */
+interface View {
+  by: number;
+  x: number;
+  y: number;
+}
+const WHOLE: View = { by: 1, x: 0, y: 0 };
+const CLOSEST = 8;
 
 interface PhotoEditorProps {
   url: string;
@@ -65,13 +84,93 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
   const inputRef = useRef<HTMLInputElement>(null);
   const running = useRef<Animation[]>([]);
 
-  const [tool, setTool] = useState<'pen' | 'text'>('pen');
+  const [tool, setTool] = useState<Tool>('pen');
   const [color, setColor] = useState(COLOURS[0]![0]);
   const [size, setSize] = useState(1);
   const [steps, setSteps] = useState(before);
   const [writing, setWriting] = useState<Writing | null>(null);
   const [fit, setFit] = useState({ width: 0, height: 0 });
   const marks = marksOf(steps);
+  const [view, setView] = useState(WHOLE);
+  /** Asked for with a button: it glides there. The wheel is followed at once. */
+  const [glide, setGlide] = useState(false);
+  const [space, setSpace] = useState(false);
+  const zoomRef = useRef<HTMLDivElement>(null);
+  const hidingId = useId();
+  const [squares, setSquares] = useState<string | null>(null);
+  const hides = tool === 'hide' || marks.some((m) => m.kind === 'hide');
+  useEffect(() => {
+    if (!hides || squares) return;
+    const img = new Image();
+    img.src = url;
+    let gone = false;
+    img.decode().then(
+      () => !gone && setSquares(inSquares(img).toDataURL()),
+      () => {},
+    );
+    return () => {
+      gone = true;
+    };
+  }, [hides, squares, url]);
+
+  /** The photo never leaves the room it has. */
+  const within = useCallback(
+    ({ by, x, y }: View): View => {
+      const room = roomRef.current;
+      const far = (size: number, space: number) => Math.max(0, (size * by - space) / 2);
+      const [fx, fy] = [far(fit.width, room?.clientWidth ?? 0), far(fit.height, room?.clientHeight ?? 0)];
+      return { by, x: Math.min(fx, Math.max(-fx, x)), y: Math.min(fy, Math.max(-fy, y)) };
+    },
+    [fit],
+  );
+  /** Closer or further, and what is under the pointer stays there. */
+  const zoom = useCallback(
+    (times: number, at?: { clientX: number; clientY: number }) => {
+      const box = roomRef.current?.getBoundingClientRect();
+      setGlide(!at);
+      setView((v) => {
+        const by = Math.min(CLOSEST, Math.max(1, v.by * times));
+        const px = at && box ? at.clientX - box.left - box.width / 2 : 0;
+        const py = at && box ? at.clientY - box.top - box.height / 2 : 0;
+        return within({ by, x: px - ((px - v.x) * by) / v.by, y: py - ((py - v.y) * by) / v.by });
+      });
+    },
+    [within],
+  );
+  useEffect(() => {
+    const back = backRef.current;
+    if (!back || !isPresent) return;
+    const wheel = (e: WheelEvent) => {
+      // Not passive: Ctrl and the wheel would make all of Lanner larger
+      e.preventDefault();
+      const px = e.deltaMode === 1 ? 33 : 1;
+      if (e.ctrlKey || e.metaKey) return zoom(Math.exp(-Math.max(-50, Math.min(50, e.deltaY * px)) * 0.005), e);
+      setGlide(false);
+      setView((v) => within({ ...v, x: v.x - e.deltaX * px, y: v.y - e.deltaY * px }));
+    };
+    back.addEventListener('wheel', wheel, { passive: false });
+    return () => back.removeEventListener('wheel', wheel);
+  }, [isPresent, within, zoom]);
+  useEffect(() => setView((v) => within(v)), [within]);
+  const drag = (e: React.PointerEvent<Element>) => {
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    setGlide(false);
+    let [x, y] = [e.clientX, e.clientY];
+    const move = (ev: PointerEvent) => {
+      const [dx, dy] = [ev.clientX - x, ev.clientY - y];
+      [x, y] = [ev.clientX, ev.clientY];
+      setView((v) => within({ ...v, x: v.x + dx, y: v.y + dy }));
+    };
+    const end = () => {
+      el.removeEventListener('pointermove', move as EventListener);
+      el.removeEventListener('pointerup', end);
+      el.removeEventListener('pointercancel', end);
+    };
+    el.addEventListener('pointermove', move as EventListener);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  };
   const nextId = useRef(Math.max(0, ...before.list.flat().map((m) => m.id)) + 1);
   /** Drawn by hand just now: it is there already and must not fade in. */
   const fresh = useRef(0);
@@ -113,6 +212,12 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
     const midway = running.current.some((a) => a.playState === 'running');
     const now = { transform: getComputedStyle(stage).transform, opacity: getComputedStyle(back).opacity };
     for (const a of running.current) a.cancel();
+    // Looked at closely: it leaves from there
+    const seen = !isPresent && view.by > 1 ? `translate(${view.x}px, ${view.y}px) scale(${view.by})` : 'none';
+    if (!isPresent && zoomRef.current) {
+      zoomRef.current.style.transition = 'none';
+      zoomRef.current.style.transform = 'none';
+    }
     const small = prefersReducedMotion() ? null : from()?.getBoundingClientRect();
     const box = stage.getBoundingClientRect();
     const away = small?.width
@@ -124,7 +229,7 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
     running.current = [
       playGlide(
         stage,
-        [{ transform: midway ? now.transform : isPresent ? away : 'none' }, { transform: isPresent ? 'none' : away }],
+        [{ transform: midway ? now.transform : isPresent ? away : seen }, { transform: isPresent ? 'none' : away }],
         slow,
       ),
       playGlide(back, [{ opacity: midway ? now.opacity : isPresent ? 0 : 1 }, { opacity: isPresent ? 1 : 0 }], slow),
@@ -200,13 +305,30 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
       } else if (writing && e.key === 'Enter') {
         e.preventDefault();
         endWriting();
+      } else if (command && ['+', '=', '-', '0'].includes(e.key)) {
+        e.preventDefault();
+        if (e.key === '0') {
+          setGlide(true);
+          setView(WHOLE);
+        } else zoom(e.key === '-' ? 1 / 1.5 : 1.5);
+      } else if (!writing && e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        setSpace(true);
       } else if (!writing && command && (e.code === 'KeyZ' || e.code === 'KeyY')) {
         e.preventDefault();
         walk(e.code === 'KeyY' || e.shiftKey ? 1 : -1);
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => e.code === 'Space' && setSpace(false);
+    const onBlur = () => setSpace(false);
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onBlur);
+    };
   });
 
   useEffect(() => {
@@ -228,8 +350,10 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
     svg.setPointerCapture(e.pointerId);
     const points = pointOf(e) as number[];
     const line = liveRef.current!;
-    const lineWidth = SIZES[size]![0] * long;
+    // As thick on the screen as its button says, also close up: that is what one goes close for
+    const lineWidth = (SIZES[size]![0] * long * (tool === 'light' ? 3 : 1)) / view.by;
     line.setAttribute('stroke', color);
+    line.setAttribute('stroke-opacity', String(tool === 'light' ? LIGHT : 1));
     line.setAttribute('stroke-width', String(lineWidth));
     line.setAttribute('d', linePath(points));
     // Straight into the picture: nothing is rendered while the pen moves
@@ -244,7 +368,42 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
       svg.removeEventListener('pointercancel', end);
       const id = nextId.current++;
       fresh.current = id;
-      put([...marks, { id, kind: 'line', color, width: lineWidth, points }]);
+      put([...marks, { id, kind: 'line', color, width: lineWidth, points, ...(tool === 'light' && { light: true }) }]);
+    };
+    svg.addEventListener('pointermove', move);
+    svg.addEventListener('pointerup', end);
+    svg.addEventListener('pointercancel', end);
+  };
+
+  /** An arrow, a box or a hidden part: pulled from one corner to the other. */
+  const pull = (e: React.PointerEvent<SVGSVGElement>, kind: 'arrow' | 'box' | 'hide') => {
+    const svg = e.currentTarget;
+    svg.setPointerCapture(e.pointerId);
+    const line = liveRef.current!;
+    const lineWidth = (SIZES[size]![0] * long) / view.by;
+    const [x, y] = pointOf(e);
+    let ends: Ends = [x, y, x, y];
+    line.setAttribute('stroke', kind === 'hide' ? '#ffffff' : color);
+    line.setAttribute('stroke-opacity', '1');
+    line.setAttribute('stroke-width', String(kind === 'hide' ? 2 / (scale * view.by) : lineWidth));
+    const move = (ev: PointerEvent) => {
+      const [x2, y2] = pointOf(ev);
+      ends = [x, y, x2, y2];
+      line.setAttribute('d', shapePath(kind, ends, lineWidth));
+    };
+    const end = () => {
+      svg.removeEventListener('pointermove', move);
+      svg.removeEventListener('pointerup', end);
+      svg.removeEventListener('pointercancel', end);
+      // Only pressed: nothing was meant yet
+      if (Math.hypot(ends[2] - x, ends[3] - y) * scale * view.by < 6) return line.setAttribute('d', '');
+      const id = nextId.current++;
+      fresh.current = id;
+      if (kind === 'hide') {
+        // Never past the photo
+        const cut = (n: number, most: number) => Math.min(most, Math.max(0, n));
+        put([...marks, { id, kind, ends: [cut(ends[0], width), cut(ends[1], height), cut(ends[2], width), cut(ends[3], height)] }]);
+      } else put([...marks, { id, kind, color, width: lineWidth, ends }]);
     };
     svg.addEventListener('pointermove', move);
     svg.addEventListener('pointerup', end);
@@ -266,7 +425,7 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
       const [x, y] = pointOf(ev);
       dx = x - x0;
       dy = y - y0;
-      moved ||= Math.hypot(dx, dy) * scale > 4;
+      moved ||= Math.hypot(dx, dy) * scale * view.by > 4;
       if (moved) el.setAttribute('transform', `translate(${dx} ${dy})`);
     };
     const end = () => {
@@ -291,14 +450,20 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
   };
 
   const press = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (e.button !== 0 || !isPresent) return;
+    if (!isPresent) return;
+    if (e.button === 1 || (e.button === 0 && space)) {
+      e.preventDefault();
+      return drag(e);
+    }
+    if (e.button !== 0) return;
     // The input keeps the focus until it is decided what this press means
     e.preventDefault();
     if (writing) {
       endWriting();
       return;
     }
-    if (tool === 'pen') draw(e);
+    if (tool === 'pen' || tool === 'light') draw(e);
+    else if (tool !== 'text') pull(e, tool);
     else {
       const [x, y] = pointOf(e);
       setWriting({ id: nextId.current++, x, y, text: '' });
@@ -319,36 +484,33 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
       className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#080b0a] text-white outline-none select-none"
       style={{ pointerEvents: isPresent ? undefined : 'none', '--c-green-text': '#ffffff' } as React.CSSProperties}
     >
-      <header className="grid h-[60px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3">
+      <header className={cn('relative z-10 grid h-[60px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3', view.by > 1 && 'bg-[#080b0a]')}>
         <button type="button" aria-label="Close without the changes" title="Close (Esc)" onClick={leave} className={button}>
           <X size={20} strokeWidth={1.75} aria-hidden="true" />
         </button>
         <div className="flex items-center gap-1">
-          <div role="radiogroup" aria-label="Tool" className="relative grid grid-cols-2 rounded-full bg-white/10 p-0.5">
+          <div role="radiogroup" aria-label="Tool" className="relative grid grid-cols-6 rounded-full bg-white/10 p-0.5">
             <span
               aria-hidden="true"
-              className="travel absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-white/20"
-              style={{ transform: `translateX(${tool === 'pen' ? 0 : 100}%)` }}
+              className="travel absolute inset-y-0.5 left-0.5 w-[calc((100%-4px)/6)] rounded-full bg-white/20"
+              style={{ transform: `translateX(${TOOLS.findIndex(([id]) => id === tool) * 100}%)` }}
             />
-            {(
-              [
-                ['pen', 'Draw', Pencil],
-                ['text', 'Write', Type],
-              ] as const
-            ).map(([id, name, Icon]) => (
+            {TOOLS.map(([id, name, Icon]) => (
               <button
                 key={id}
                 type="button"
                 role="radio"
                 aria-checked={tool === id}
+                aria-label={name}
+                title={name}
                 onClick={() => {
                   endWriting();
                   setTool(id);
                 }}
-                className="press relative flex h-9 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold outline-none focus-visible:outline-2 focus-visible:outline-white"
+                className="press relative flex h-9 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold outline-none focus-visible:outline-2 focus-visible:outline-white"
               >
                 <Icon size={16} strokeWidth={2} aria-hidden="true" />
-                {name}
+                <span className="max-[960px]:hidden">{name}</span>
               </button>
             ))}
           </div>
@@ -377,12 +539,13 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
 
       <div className="min-h-0 flex-1 px-6 py-2">
         <div ref={roomRef} className="flex h-full items-center justify-center">
+          <div ref={zoomRef} className={cn('shrink-0', glide && 'travel')} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.by})` }}>
           <div ref={stageRef} className="relative shrink-0 overflow-hidden rounded-lg" style={fit}>
             <img src={url} alt="" draggable={false} className="h-full w-full" />
             <svg
               viewBox={`0 0 ${width} ${height}`}
               onPointerDown={press}
-              className={cn('absolute inset-0 h-full w-full touch-none', tool === 'pen' ? 'cursor-crosshair' : 'cursor-text')}
+              className={cn('absolute inset-0 h-full w-full touch-none', space ? 'cursor-grab active:cursor-grabbing' : tool === 'text' ? 'cursor-text' : 'cursor-crosshair')}
               fill="none"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -398,7 +561,27 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
                   if (mark.kind === 'line') {
                     return (
                       <motion.g key={mark.id} {...fade}>
-                        <path d={linePath(mark.points)} stroke={mark.color} strokeWidth={mark.width} />
+                        <path d={linePath(mark.points)} stroke={mark.color} strokeWidth={mark.width} strokeOpacity={mark.light ? LIGHT : 1} />
+                      </motion.g>
+                    );
+                  }
+                  if (mark.kind === 'hide') {
+                    const clip = `${hidingId}-${mark.id}`;
+                    return (
+                      <motion.g key={mark.id} {...fade}>
+                        <clipPath id={clip}>
+                          <rect {...boxOf(mark.ends)} />
+                        </clipPath>
+                        {/* Never seen through, also before the squares are there */}
+                        <rect {...boxOf(mark.ends)} fill="#444" />
+                        {squares && <image href={squares} width={width} height={height} preserveAspectRatio="none" clipPath={`url(#${clip})`} style={{ imageRendering: 'pixelated' }} />}
+                      </motion.g>
+                    );
+                  }
+                  if (mark.kind !== 'text') {
+                    return (
+                      <motion.g key={mark.id} {...fade}>
+                        <path d={shapePath(mark.kind, mark.ends, mark.width)} stroke={mark.color} strokeWidth={mark.width} />
                       </motion.g>
                     );
                   }
@@ -458,10 +641,11 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
               </div>
             )}
           </div>
+          </div>
         </div>
       </div>
 
-      <footer className="flex h-[72px] shrink-0 items-center justify-center gap-6 px-3">
+      <footer className={cn('relative z-10 flex h-[72px] shrink-0 items-center justify-center gap-6 px-3', view.by > 1 && 'bg-[#080b0a]')}>
         <div role="radiogroup" aria-label="Colour" className="flex">
           {COLOURS.map(([value, name]) => (
             <button
@@ -504,6 +688,26 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
               <span aria-hidden="true" className="relative rounded-full bg-white" style={{ width: dot, height: dot }} />
             </button>
           ))}
+        </div>
+        <div role="group" aria-label="Zoom" className="flex items-center rounded-full bg-white/10 p-0.5">
+          <button type="button" aria-label="Zoom out" title="Zoom out (Ctrl and the wheel)" disabled={view.by <= 1} onClick={() => zoom(1 / 1.5)} className={cn(button, 'h-9 w-9')}>
+            <Minus size={18} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={`${Math.round(view.by * 100)}%, show all of it`}
+            title="Show all of it (Ctrl+0)"
+            onClick={() => {
+              setGlide(true);
+              setView(WHOLE);
+            }}
+            className="press h-9 w-14 rounded-full text-[13px] font-semibold tabular-nums outline-none hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"
+          >
+            {Math.round(view.by * 100)}%
+          </button>
+          <button type="button" aria-label="Zoom in" title="Zoom in (Ctrl and the wheel). Hold Space and drag to move" disabled={view.by >= CLOSEST} onClick={() => zoom(1.5)} className={cn(button, 'h-9 w-9')}>
+            <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
+          </button>
         </div>
       </footer>
     </div>,

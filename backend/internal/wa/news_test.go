@@ -108,7 +108,10 @@ type pictured struct {
 	played chan string
 }
 
-func (p *pictured) Avatar(context.Context, string) ([]byte, error) { p.asks++; return p.data, p.err }
+func (p *pictured) Avatar(context.Context, string, bool) ([]byte, error) {
+	p.asks++
+	return p.data, p.err
+}
 
 // The own picture is fetched once there is a connection, and its address changes with it.
 func TestOwnPicture(t *testing.T) {
@@ -127,7 +130,7 @@ func TestOwnPicture(t *testing.T) {
 	if one == was || acc.ownID() != "15550000001@s.whatsapp.net" {
 		t.Fatal(one)
 	}
-	if path, err := m.Avatar(context.Background(), "acc", acc.ownID()); err != nil || path != acc.avatarFile(acc.ownID()) {
+	if path, err := m.Avatar(context.Background(), "acc", acc.ownID(), false); err != nil || path != acc.avatarFile(acc.ownID()) {
 		t.Fatal(path, err)
 	}
 	m.ownPicture(acc)

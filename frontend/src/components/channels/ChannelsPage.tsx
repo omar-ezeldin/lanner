@@ -89,7 +89,7 @@ export function ChannelsPage() {
 
 function Row({ channel, open, onOpen }: { channel: Channel; open: boolean; onOpen: () => void }) {
   const { last, unread = 0 } = channel;
-  const text = last ? messagePreview(last) : `${formatCount(channel.followers)} followers`;
+  const text = last ? messagePreview(last) : channel.followers > 0 ? `${formatCount(channel.followers)} followers` : 'No posts yet';
   return (
     <button
       type="button"

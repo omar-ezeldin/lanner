@@ -352,7 +352,7 @@ func (s *Server) handleSticker(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAvatar(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	path, err := s.mgr.Avatar(r.Context(), q.Get("accountId"), q.Get("id"))
+	path, err := s.mgr.Avatar(r.Context(), q.Get("accountId"), q.Get("id"), q.Has("whole"))
 	if err != nil {
 		writeTransportError(w, err)
 		return

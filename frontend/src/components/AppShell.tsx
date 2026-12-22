@@ -1,4 +1,6 @@
 import { Gauge } from 'lucide-react';
+import { FaceCard } from '@/components/modals/FaceCard';
+import { StartWords } from '@/components/ui/StartBar';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { QuickSearch } from '@/components/command/QuickSearch';
@@ -47,6 +49,7 @@ const narrow = () => window.innerWidth <= 760;
 
 export function AppShell() {
   const initialized = useLannerStore((s) => s.initialized);
+  const opening = useLannerStore((s) => s.starting !== null);
   const startError = useLannerStore((s) => s.startError);
   const accountCount = useLannerStore((s) => s.accounts.length);
   // Stays until "Linked" could be read
@@ -311,8 +314,8 @@ export function AppShell() {
         ) : (
           <div className="relative flex h-full flex-col items-center justify-center gap-4 px-8 text-center">
             <LannerMark size={72} className="text-ink" />
-            <p className="max-w-[420px] text-[15px] text-ink2">
-              {startError ? `Lanner couldn’t start: ${startError}` : initialized ? `Choose a chat, or press ${QUICK_SEARCH_KEYS} to find one` : 'Opening your chats…'}
+            <p className="max-w-[420px] text-[15px] text-ink2 tabular-nums">
+              {startError ? `Lanner couldn’t start: ${startError}` : initialized && !opening ? `Choose a chat, or press ${QUICK_SEARCH_KEYS} to find one` : <StartWords />}
             </p>
           </div>
         )}
@@ -394,6 +397,7 @@ export function AppShell() {
       <SendAgain />
       <MessageInfo />
       <StickerCard />
+      <FaceCard />
       <Reacted />
       <Ask />
       <QuickSearch onNewChat={newChat} onOpenChat={openChat} onOpenMessage={openMessage} />

@@ -1,4 +1,5 @@
 import { ArrowLeft, Search, SquarePen, X } from 'lucide-react';
+import { StartBar } from '@/components/ui/StartBar';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ListPage } from '@/components/rail/Rail';
@@ -51,6 +52,7 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
   const chats = useLannerStore((s) => s.chats);
   const waiting = useLannerStore((s) => !s.chatsKnown && !s.startError && !(s.initialized && s.accounts.length === 0));
   // The phone still hands them over: how far it is stands above
+  const starting = useLannerStore((s) => s.starting !== null);
   const syncing = useLannerStore((s) => s.accounts.find((a) => a.id === s.activeAccountId)?.syncProgress !== undefined);
   const filter = useLannerStore((s) => s.chatFilter);
   const setChatFilter = useLannerStore((s) => s.setChatFilter);
@@ -194,7 +196,7 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
         {shown.length > 0 ? (
           <ChatList chats={shown} label="Chat list" grouped={groupsCommunities(shownFilter.id)} onOpen={open} />
         ) : waiting || (syncing && shownFilter.id === 'all') ? (
-          <Waiting bar={waiting} />
+          <Waiting bar={starting && waiting} />
         ) : (
           <p className="px-6 pt-14 text-center text-[14px] text-ink2">{shownFilter.empty}</p>
         )}
@@ -276,9 +278,8 @@ function Waiting({ bar }: { bar: boolean }) {
   return (
     <div role="status" className="shapes-in min-h-0 flex-1 overflow-hidden px-4">
       <span className="sr-only">Loading chats</span>
-      {/* How long it takes isn't known, so it only says that something happens */}
       <div className={cn('mb-1 h-[3px] overflow-hidden rounded-full', bar && 'bg-raised')}>
-        {bar && <div data-loading className="loading-bar h-full w-2/5 rounded-full bg-green-text" />}
+        {bar && <StartBar />}
       </div>
       {[62, 44, 70, 52, 38, 66, 48, 58, 42].map((width) => (
         <div key={width} className="flex items-center gap-3" style={{ height: ROW_STEP }}>

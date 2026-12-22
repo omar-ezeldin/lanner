@@ -3,6 +3,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { containsArabic } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { getInitials, isNumber } from '@/lib/format';
+import { useLannerStore } from '@/store/useLannerStore';
 import { asked, onPictureRound, pictureRound } from '@/lib/pictures';
 
 /** White letters on each are 5:1 or more. */
@@ -29,6 +30,24 @@ interface AvatarProps {
   isGroup?: boolean;
   isSelfChat?: boolean;
   className?: string;
+}
+
+/** A picture that opens when it is pressed. Without one there is nothing to open. */
+export function BigAvatar(props: AvatarProps) {
+  const [, again] = useState(0);
+  const there = props.url && asked.get(props.url) !== false;
+  if (!there) return <Avatar {...props} />;
+  return (
+    <button
+      type="button"
+      aria-label={`Open the picture of ${props.name}`}
+      title="Open the picture"
+      onClick={() => (asked.get(props.url!) === false ? again((n) => n + 1) : useLannerStore.getState().setFace({ name: props.name, url: props.url! }))}
+      className="press focus-ring shrink-0 rounded-full"
+    >
+      <Avatar {...props} />
+    </button>
+  );
 }
 
 /** A person's or a group's picture; initials when there is none. */

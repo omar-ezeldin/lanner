@@ -6,6 +6,7 @@ import {
   type VoiceSpeed,
   type VoiceSpeeds,
 } from '@/lib/voiceSpeed';
+import type { StartStep } from '@/lib/starting';
 import type { Drawing } from '@/lib/marks';
 import { withReaction } from '@/lib/channels';
 import { askAgain } from '@/lib/pictures';
@@ -349,6 +350,11 @@ export interface LannerState {
   personCard: { id: string; name: string } | null;
   setPersonCard: (person: { id: string; name: string } | null) => void;
   getPerson: (id: string) => Promise<Person>;
+  /** Whose picture is looked at. */
+  face: { name: string; url: string } | null;
+  setFace: (face: { name: string; url: string } | null) => void;
+  /** What the start waits for; null once the chats were there. */
+  starting: StartStep | null;
   stickerCard: StickerShown | null;
   setStickerCard: (sticker: StickerShown | null) => void;
   searchGifs: (query?: string, cursor?: string) => Promise<GifPage>;
@@ -511,6 +517,8 @@ function createInitialDataState() {
     selected: null as MessageId[] | null,
     question: null as Question | null,
     infoFor: null as MessageRecord | null,
+    face: null as { name: string; url: string } | null,
+    starting: 'app' as StartStep | null,
     stickerCard: null as StickerShown | null,
     personCard: null as { id: string; name: string } | null,
     joining: null as string | null,
@@ -1438,11 +1446,13 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
         applyThemeToDocument(get().theme);
 
+        set({ starting: 'connect' });
         await transport.connect();
         if (myInitSeq !== initSeq) {
           return;
         }
 
+        set({ starting: 'accounts' });
         const [snapshot, updateState] = await Promise.all([
           transport.getBootstrapSnapshot(),
           transport.getUpdateState(),
@@ -1465,6 +1475,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         });
         tellLooking();
 
+        set({ starting: firstAccountId ? 'chats' : null });
         if (firstAccountId) {
           await get().switchAccount(firstAccountId);
         }
@@ -1533,6 +1544,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         selected: null,
         question: null,
         infoFor: null,
+        face: null,
         stickerCard: null,
         personCard: null,
         statuses: [],
@@ -1555,10 +1567,12 @@ export const useLannerStore = create<LannerState>((set, get) => {
         },
       });
 
-      const [chatsRes, backups] = await Promise.all([
-        transport.listChats({ accountId, filter: 'all' }),
-        transport.listBackups({ accountId }),
-      ]);
+      // Nobody waits for the backups to see their chats
+      void transport.listBackups({ accountId }).then(
+        (backups) => reqAccountSeq === accountSwitchSeq && get().activeAccountId === accountId && set({ backups }),
+        () => {},
+      );
+      const chatsRes = await transport.listChats({ accountId, filter: 'all' });
 
       if (
         reqAccountSeq !== accountSwitchSeq ||
@@ -1573,7 +1587,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       set({
         chats: chatsRes.items,
         chatsKnown: true,
-        backups,
+        starting: null,
         activeChatId: firstChat?.id ?? null,
       });
 
@@ -2141,6 +2155,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       if (accountId) await ensureTransport().setStickerFavorite({ accountId, id, on });
     },
 
+    setFace: (face) => set({ face }),
     setStickerCard: (stickerCard) => set({ stickerCard }),
 
     // In the panel on the right: over the chat's details, or alone. Alone it goes with the whole

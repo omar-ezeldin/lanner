@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Voice } from '@/components/chat/Bubble';
 import { renderText } from '@/components/chat/text';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
-import { Avatar } from '@/components/ui/Avatar';
+import { BigAvatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu';
@@ -121,13 +121,13 @@ function Body({ channel, onBack }: { channel: Channel; onBack: () => void }) {
         <IconButton label="Back" onClick={onBack} className="min-[760px]:hidden">
           <ArrowLeft size={20} strokeWidth={1.75} aria-hidden="true" />
         </IconButton>
-        <Avatar name={channel.name} seed={channel.id} url={channel.avatarUrl} size={40} />
+        <BigAvatar name={channel.name} seed={channel.id} url={channel.avatarUrl} size={40} />
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-1.5 text-[15px] leading-5 font-semibold text-ink">
             <bdi className="truncate">{channel.name}</bdi>
             {channel.verified && <BadgeCheck size={16} strokeWidth={2} aria-label="Verified" className="shrink-0 text-green-text" />}
           </h2>
-          <p className="truncate text-[12px] text-ink2 tabular-nums">{formatCount(channel.followers)} followers</p>
+          <p className="truncate text-[12px] text-ink2 tabular-nums">{channel.followers > 0 ? `${formatCount(channel.followers)} followers` : 'Channel'}</p>
         </div>
         {!channel.following && (
           <Button main disabled={busy} onClick={() => void follow(true)} className="content-in h-9">

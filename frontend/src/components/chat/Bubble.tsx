@@ -405,7 +405,8 @@ export const Bubble = memo(function Bubble({
                   message.quoted ? onOpenMessage?.(quote.chatId, quote.id) : onJumpToMessage?.(quote.id)
                 }
                 aria-label={`Go to the message this answers: ${quoteText}`}
-                className="focus-ring-in mb-1 flex w-full min-w-[160px] items-center gap-2 overflow-hidden rounded-lg bg-inset text-start"
+                // Asks for 240 px at most, and fills what the answer itself is wide: a long message quoted must not stretch a short one
+                className="focus-ring-in mb-1 flex max-w-[240px] min-w-full items-center gap-2 overflow-hidden rounded-lg bg-inset text-start"
               >
                 <span className="min-w-0 flex-1 px-2.5 py-1.5">
                   <span

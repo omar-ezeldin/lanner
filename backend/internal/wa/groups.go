@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"image"
 	"strings"
 	"unicode/utf8"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
+	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/types"
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
@@ -282,14 +284,53 @@ func (a *WhatsmeowAdapter) Join(ctx context.Context, link string) (chat domain.C
 	return chat, true, nil
 }
 
+// notSaved says which part of a profile didn't go through, and why as far as WhatsApp says it: name, About and
+// picture are three questions, and the ones before it are saved.
+func notSaved(part, before string, err error) error {
+	out := told(err)
+	var known *domain.TransportError
+	if !errors.As(out, &known) || known.Code != domain.ErrCodeInternal {
+		return out
+	}
+	why := ""
+	var graph types.GraphQLErrors
+	var iq *whatsmeow.IQError
+	switch {
+	case errors.As(err, &graph) && len(graph) > 0:
+		why = fmt.Sprintf(" (WhatsApp said no: %d)", graph[0].Extensions.ErrorCode)
+	case errors.As(err, &iq):
+		why = fmt.Sprintf(" (WhatsApp said no: %d)", iq.Code)
+	case errors.Is(err, whatsmeow.ErrIQTimedOut), errors.Is(err, context.DeadlineExceeded):
+		why = " (no answer in time)"
+	case errors.Is(err, whatsmeow.ErrAppStateUpdate):
+		why = " (your phone has a newer version of it)"
+	}
+	return domain.NewTransportError(domain.ErrCodeInternal, before+"Your "+part+" wasn’t saved. Try again."+why, true)
+}
+
+// setAbout changes the words about you. WhatsApp has a new way to say it and an old one; when the new one is refused, the old one is tried.
+func (a *WhatsmeowAdapter) setAbout(ctx context.Context, text string) error {
+	err := a.cli.SetStatusMessage(ctx, types.SetStatusInput{Text: &text})
+	if err == nil || !a.IsConnected() {
+		return err
+	}
+	_, old := a.cli.DangerousInternals().SendIQ(ctx, whatsmeow.DangerousInfoQuery{Namespace: "status", Type: whatsmeow.DangerousInfoQueryType("set"), To: types.ServerJID,
+		Content: []waBinary.Node{{Tag: "status", Content: []byte(text)}}})
+	if old == nil {
+		return nil
+	}
+	return err
+}
+
 // SetProfile changes what others see of you.
 func (a *WhatsmeowAdapter) SetProfile(ctx context.Context, c domain.ProfileChange) error {
 	if err := a.shows(); err != nil {
 		return err
 	}
+	saved := ""
 	if c.Name != nil {
 		if err := a.cli.SendAppState(ctx, appstate.BuildSettingPushName(*c.Name)); err != nil {
-			return told(err)
+			return notSaved("name", "", err)
 		}
 		a.cli.Store.PushName = *c.Name
 		_ = a.cli.Store.Save(ctx)
@@ -297,10 +338,11 @@ func (a *WhatsmeowAdapter) SetProfile(ctx context.Context, c domain.ProfileChang
 		if a.callbacks.OnMe != nil {
 			a.callbacks.OnMe(*c.Name)
 		}
+		saved = "Your name is saved. "
 	}
 	if c.About != nil {
-		if err := a.cli.SetStatusMessage(ctx, types.SetStatusInput{Text: c.About}); err != nil {
-			return told(err)
+		if err := a.setAbout(ctx, *c.About); err != nil {
+			return notSaved("About", saved, err)
 		}
 	}
 	if c.Picture != nil {
@@ -310,7 +352,7 @@ func (a *WhatsmeowAdapter) SetProfile(ctx context.Context, c domain.ProfileChang
 		}
 		// Without an address it is the own one
 		if _, err := a.cli.SetGroupPhoto(ctx, types.EmptyJID, data); err != nil {
-			return told(err)
+			return notSaved("picture", saved, err)
 		}
 	}
 	return nil

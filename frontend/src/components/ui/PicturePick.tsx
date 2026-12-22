@@ -1,6 +1,7 @@
 import { Camera, Image as ImageIcon, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Avatar } from '@/components/ui/Avatar';
+import { BigAvatar } from '@/components/ui/Avatar';
+import { cn } from '@/lib/cn';
 import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { squareJpeg } from '@/lib/picture';
 
@@ -30,18 +31,19 @@ export function PicturePick({
   const small = size < 90;
   return (
     <span className="relative inline-flex shrink-0">
+      <BigAvatar key={url} name={name || ' '} seed={seed} url={url} isGroup={isGroup} size={size} />
       <button
         type="button"
-        aria-label={label}
-        title={label}
+        aria-label={`${label}: ${url ? 'change it' : 'choose one'}`}
+        title={url ? 'Change the picture' : 'Choose a picture'}
         aria-haspopup={url ? 'menu' : undefined}
         onClick={(e) => (url ? setAt(pointBelow(e.currentTarget, e.detail === 0)) : file.current?.click())}
-        className="press focus-ring rounded-full"
+        // Without a picture all of it chooses one
+        className={cn('press focus-ring absolute flex rounded-full', url ? 'right-0 bottom-0' : 'inset-0')}
       >
-        <Avatar key={url} name={name || ' '} seed={seed} url={url} isGroup={isGroup} size={size} />
         <span
           aria-hidden="true"
-          className="absolute right-0 bottom-0 flex items-center justify-center rounded-full bg-green text-green-ink ring-3 ring-panel"
+          className="mt-auto ml-auto flex items-center justify-center rounded-full bg-green text-green-ink ring-3 ring-panel"
           style={{ width: small ? 24 : 34, height: small ? 24 : 34 }}
         >
           <Camera size={small ? 14 : 18} strokeWidth={1.75} />

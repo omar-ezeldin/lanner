@@ -27,7 +27,7 @@ import { LabelChoices } from '@/components/chat/ChatMenu';
 import { MenuChoice } from '@/components/ui/SubMenu';
 import { Still } from '@/components/ui/Still';
 import { askClear, askLeaveOrDelete, canLeave, copyNumber, toggleBlock } from '@/lib/chatActions';
-import { Avatar } from '@/components/ui/Avatar';
+import { Avatar, BigAvatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { cn } from '@/lib/cn';
@@ -126,7 +126,7 @@ export function Details({
 
       <div inert={covered} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
         <div className="flex flex-col items-center px-4 pt-2 pb-5 text-center">
-          <Avatar
+          <BigAvatar
             name={chat.title}
             seed={chat.id}
             url={chat.avatarUrl}

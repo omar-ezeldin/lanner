@@ -46,6 +46,12 @@ func (s *AccountStore) PutChannels(all []domain.Channel) error {
 
 func putChannel(tx *sql.Tx, c domain.Channel, followed bool) error {
 	c.Last, c.Unread, c.Following = nil, 0, false
+	if c.Followers == 0 {
+		// Left out, not nobody: what was known stays
+		if old, err := readChannel(tx.QueryRow(channelColumns+"WHERE id = ?;", c.ID)); err == nil {
+			c.Followers = old.Followers
+		}
+	}
 	info, err := json.Marshal(c)
 	if err != nil {
 		return err

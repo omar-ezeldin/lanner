@@ -219,8 +219,8 @@ func (a *WhatsmeowAdapter) Find(ctx context.Context, phone string) (string, erro
 	return "", domain.NewTransportError(domain.ErrCodeNotFound, "this number is not on WhatsApp", false)
 }
 
-// Avatar loads somebody's small picture; nil when there is none to be seen.
-func (a *WhatsmeowAdapter) Avatar(ctx context.Context, id string) ([]byte, error) {
+// Avatar loads somebody's picture, the small one or the whole; nil when there is none to be seen.
+func (a *WhatsmeowAdapter) Avatar(ctx context.Context, id string, whole bool) ([]byte, error) {
 	if !a.IsConnected() {
 		return nil, errOffline
 	}
@@ -230,10 +230,10 @@ func (a *WhatsmeowAdapter) Avatar(ctx context.Context, id string) ([]byte, error
 		return nil, err
 	}
 	if jid.Server == types.NewsletterServer {
-		return a.channelPicture(ctx, jid)
+		return a.channelPicture(ctx, jid, whole)
 	}
 	// Asked for as a group's, a community's picture is refused
-	info, err := a.cli.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: true, IsCommunity: community})
+	info, err := a.cli.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: !whole, IsCommunity: community})
 	if errors.Is(err, whatsmeow.ErrProfilePictureNotSet) || errors.Is(err, whatsmeow.ErrProfilePictureUnauthorized) || (err == nil && info == nil) {
 		return nil, nil
 	}
