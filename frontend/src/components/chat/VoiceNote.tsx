@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
 import { EXIT, SPRING_SNAPPY, scaleTransitionForSlowMo } from '@/motion/springs';
@@ -28,35 +28,11 @@ export function resampleWaveform(samples: number[], targetCount = 34): number[] 
 const voiceTime = (ratio: number, durationMs: number) =>
   formatDuration(ratio > 0 ? durationMs * ratio : durationMs);
 
-/** The sound itself, where there is one. The line keeps the time, the sound follows it. */
-function useVoiceSound(url: string | undefined, playing: boolean, speed: number, from: number, durationMs: number) {
-  const sound = useRef<HTMLAudioElement | null>(null);
-  const now = useRef({ speed, from });
-  now.current = { speed, from };
-  useEffect(() => {
-    if (!url || !playing) return;
-    const audio = new Audio(url);
-    sound.current = audio;
-    audio.currentTime = (now.current.from * durationMs) / 1000;
-    audio.playbackRate = now.current.speed;
-    audio.play()?.catch(() => {});
-    return () => {
-      audio.pause();
-      sound.current = null;
-    };
-  }, [durationMs, playing, url]);
-  useEffect(() => {
-    if (sound.current) sound.current.playbackRate = speed;
-  }, [speed]);
-  // Moved by hand while it plays
-  useEffect(() => {
-    if (sound.current) sound.current.currentTime = (from * durationMs) / 1000;
-  }, [durationMs, from]);
-}
-
 interface VoiceNoteProps {
-  /** Where the sound is; the demo's own notes have none. */
-  soundUrl?: string;
+  /** Beside the bars instead of the times under them: the player. */
+  heading?: (time: React.ReactNode) => React.ReactNode;
+  /** When the store's place was true. */
+  since: number | null;
   fromMe: boolean;
   durationMs: number;
   waveformBars: number[];
@@ -69,9 +45,6 @@ interface VoiceNoteProps {
   onTogglePlay: () => void;
   onSeek: (ratio: number) => void;
   onCycleSpeed: () => void;
-  onFinished: () => void;
-  /** Remembers where it stopped. */
-  onHold: (ratio: number) => void;
 }
 
 
@@ -80,7 +53,8 @@ interface VoiceNoteProps {
  * tall as the buttons. Playing moves two transforms per frame and renders nothing.
  */
 export function VoiceNote({
-  soundUrl,
+  heading,
+  since,
   fromMe,
   durationMs,
   waveformBars,
@@ -93,8 +67,6 @@ export function VoiceNote({
   onTogglePlay,
   onSeek,
   onCycleSpeed,
-  onFinished,
-  onHold,
 }: VoiceNoteProps) {
   const slowMo = useLannerStore((s) => s.slowMo);
   const leave = scaleTransitionForSlowMo(EXIT, slowMo);
@@ -122,21 +94,10 @@ export function VoiceNote({
     durationMs,
     playing: isActive && isPlaying,
     saved: isActive ? storeProgress : 0,
+    since: isActive ? since : null,
     speed,
     onShow,
-    onFinished,
   });
-
-  useVoiceSound(soundUrl, isActive && isPlaying, speed, isActive ? storeProgress : 0, durationMs);
-
-  // Scrolled out of the list while it plays: keep the place
-  const keepRef = useRef<() => void>(() => {});
-  useEffect(() => {
-    keepRef.current = () => {
-      if (isActive && isPlaying) onHold(now());
-    };
-  });
-  useEffect(() => () => keepRef.current(), []);
 
   const ratioFromClientX = (clientX: number) => {
     const track = trackRef.current;
@@ -181,11 +142,7 @@ export function VoiceNote({
   const playButton = (
         <button
           type="button"
-          onClick={() => {
-            // Pausing keeps the place
-            if (isPlaying) onHold(now());
-            onTogglePlay();
-          }}
+          onClick={onTogglePlay}
           aria-label={isPlaying ? 'Pause voice note' : 'Play voice note'}
           className={cn(
             'press',
@@ -346,15 +303,8 @@ export function VoiceNote({
         </div>
   );
 
-  // One time only: how long it is, then how far you are
-  return (
-    <div dir="ltr" className="flex w-[320px] max-w-full items-center gap-3">
-      {playButton}
-      {/* Bars and times together are as tall as the buttons, so nothing hangs below */}
-      <div className="min-w-0 flex-1">
-        <div className="flex">{track}</div>
-        <div className={cn('mt-1 flex items-center justify-between', isRtl && 'flex-row-reverse')}>
-          <span
+  const time = (
+    <span
             ref={timeRef}
             className={cn(
               'text-[11px] font-semibold leading-none tabular-nums',
@@ -363,6 +313,27 @@ export function VoiceNote({
           >
             {voiceTime(initialRatio, durationMs)}
           </span>
+  );
+  if (heading) {
+    return (
+      <div dir="ltr" className="flex min-w-0 flex-1 items-center gap-2">
+        {playButton}
+        {heading(time)}
+        {track}
+        {speedButton}
+      </div>
+    );
+  }
+
+  // One time only: how long it is, then how far you are
+  return (
+    <div dir="ltr" className="flex w-[320px] max-w-full items-center gap-3">
+      {playButton}
+      {/* Bars and times together are as tall as the buttons, so nothing hangs below */}
+      <div className="min-w-0 flex-1">
+        <div className="flex">{track}</div>
+        <div className={cn('mt-1 flex items-center justify-between', isRtl && 'flex-row-reverse')}>
+          {time}
           {metadata}
         </div>
       </div>

@@ -146,13 +146,29 @@ export const Timeline = memo(function Timeline({
   jumpTarget,
   onJumpHandled,
   onOpenMessage,
-  topInset = 68,
+  topInset: insetNow = 68,
   bottomInset = 92,
   widthKey = '',
 }: TimelineProps) {
   const slowMo = useLannerStore((s) => s.slowMo);
   const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
+
+  // Something came to lie over the top. The list makes room once nobody scrolls:
+  // moving it in the middle of a scroll would stop that scroll
+  const [topInset, setTopInset] = useState(insetNow);
+  useEffect(() => {
+    if (insetNow === topInset) return;
+    let id = 0;
+    const settle = () => {
+      const still = performance.now() - lastScrollAtRef.current;
+      if (still > 180) setTopInset(insetNow);
+      else id = window.setTimeout(settle, 200 - still);
+    };
+    settle();
+    return () => window.clearTimeout(id);
+  }, [insetNow, topInset]);
+  const lastScrollAtRef = useRef(Number.NEGATIVE_INFINITY);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
@@ -632,6 +648,7 @@ export const Timeline = memo(function Timeline({
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
+    lastScrollAtRef.current = performance.now();
     const currentTop = el.scrollTop;
     const distanceFromBottom = el.scrollHeight - currentTop - el.clientHeight;
     const nearBottom = distanceFromBottom < 120;
@@ -687,8 +704,8 @@ export const Timeline = memo(function Timeline({
       {/* The day, while scrolling */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 z-[25] flex h-8 items-center justify-center"
-        style={{ top: `${topInset - 4}px` }}
+        className="travel pointer-events-none absolute inset-x-0 top-0 z-[25] flex h-8 items-center justify-center"
+        style={{ transform: `translateY(${insetNow - 4}px)` }}
       >
         <AnimatePresence mode="wait">
           {isScrolling && stickyDateLabel && (

@@ -10,10 +10,16 @@ export interface Take {
 }
 
 export interface Recorder {
-  startedAt: number;
-  stoppedAt?: number;
+  /** How long it is so far, without the pauses. */
+  time: () => number;
+  /** True while it listens. */
+  live: () => boolean;
   /** How loud it was, 0 to 1, one for each slot so far. */
   levels: number[];
+  /** Lets go of the microphone; `resume` goes on in the same recording. */
+  pause: () => void;
+  /** Rejects when the microphone doesn't come back. The recording stays. */
+  resume: () => Promise<void>;
   /** Lets go of the microphone and keeps what was said. */
   stop: () => Promise<Take>;
   /** Lets go of the microphone and of what was said. */
@@ -51,52 +57,88 @@ export async function startRecording(): Promise<Recorder> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
     throw new DOMException('No microphone here', 'NotSupportedError');
   }
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true },
-  });
-  const letGo = () => stream.getTracks().forEach((t) => t.stop());
+  const listen = () =>
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  let stream: MediaStream | null = await listen();
+  let voice: MediaStreamAudioSourceNode | null = null;
   let context: AudioContext | undefined;
+  const letGo = () => {
+    voice?.disconnect();
+    voice = null;
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
+  };
   try {
     const mimeType = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4'].find((t) =>
       MediaRecorder.isTypeSupported(t),
     );
-    const media = new MediaRecorder(stream, { mimeType });
+    // Recorded through this, so that the microphone can go and come back in between
+    const sound = new AudioContext();
+    context = sound;
+    const mix = sound.createMediaStreamDestination();
+    const ear = sound.createAnalyser();
+    ear.fftSize = 2048;
+    const plug = () => {
+      voice = sound.createMediaStreamSource(stream!);
+      voice.connect(ear);
+      voice.connect(mix);
+    };
+    plug();
+    const media = new MediaRecorder(mix.stream, { mimeType });
     const parts: Blob[] = [];
     media.ondataavailable = (e) => parts.push(e.data);
-
-    context = new AudioContext();
-    const ear = context.createAnalyser();
-    ear.fftSize = 2048;
-    context.createMediaStreamSource(stream).connect(ear);
     const samples = new Float32Array(ear.fftSize);
 
     media.start();
     const levels: number[] = [];
-    const recorder: Recorder = { startedAt: performance.now(), levels, stop, cancel };
+    let said = 0;
+    let since: number | null = performance.now();
+    /** Counts pauses and starts, so a microphone that comes late isn't used. */
+    let turn = 0;
+    const time = () => said + (since === null ? 0 : performance.now() - since);
     const timer = window.setInterval(() => {
+      if (since === null) return;
       ear.getFloatTimeDomainData(samples);
       const level = loudness(samples);
-      const slot = Math.floor((performance.now() - recorder.startedAt) / SLOT_MS);
+      const slot = Math.floor(time() / SLOT_MS);
       // A window in the background is asked less often: the gap gets the same level
       while (levels.length <= slot) levels.push(level);
       levels[slot] = Math.max(levels[slot]!, level);
     }, SLOT_MS / 2);
 
+    const pause = () => {
+      turn += 1;
+      said = time();
+      since = null;
+      if (media.state === 'recording') media.pause();
+      letGo();
+    };
+    const resume = async () => {
+      if (since !== null || media.state === 'inactive') return;
+      const mine = (turn += 1);
+      const back = await listen();
+      // Paused again, sent or thrown away meanwhile
+      if (mine !== turn) return back.getTracks().forEach((t) => t.stop());
+      stream = back;
+      plug();
+      media.resume();
+      since = performance.now();
+    };
+
     let taken: Promise<Take> | undefined;
     let thrown = false;
-    function stop() {
+    const stop = () => {
       taken ??= new Promise<Take>((done, failed) => {
-        recorder.stoppedAt = performance.now();
+        pause();
         window.clearInterval(timer);
         media.onerror = () => failed(new Error('The recording broke off'));
         media.onstop = () => {
-          letGo();
-          void context?.close();
+          void sound.close();
           const type = media.mimeType || mimeType || 'audio/webm';
           done({
             url: thrown ? '' : URL.createObjectURL(new Blob(parts, { type })),
             mimeType: type,
-            durationMs: Math.round(recorder.stoppedAt! - recorder.startedAt),
+            durationMs: Math.round(said),
             waveform: summarize(levels),
           });
         };
@@ -104,15 +146,15 @@ export async function startRecording(): Promise<Recorder> {
         else media.stop();
       });
       return taken;
-    }
-    function cancel() {
+    };
+    const cancel = () => {
       thrown = true;
       stop().then(
         (t) => t.url && URL.revokeObjectURL(t.url),
         () => {},
       );
-    }
-    return recorder;
+    };
+    return { time, live: () => since !== null, levels, pause, resume, stop, cancel };
   } catch (error) {
     letGo();
     void context?.close();

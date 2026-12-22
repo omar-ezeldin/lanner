@@ -36,9 +36,9 @@ export function RecordingLine({ recorder }: { recorder: Recorder | null }) {
       }
       pen.setTransform(ratio, 0, 0, ratio, 0, 0);
       pen.clearRect(0, 0, width, height);
-      let time = recorder ? (recorder.stoppedAt ?? performance.now()) - recorder.startedAt : 0;
+      let time = recorder?.time() ?? 0;
       // Less motion: a step now and then instead of a glide
-      if (calm && !recorder?.stoppedAt) time = Math.floor(time / CALM_MS) * CALM_MS;
+      if (calm && recorder?.live()) time = Math.floor(time / CALM_MS) * CALM_MS;
       const at = time / SLOT_MS;
       const last = Math.ceil(at);
       const levels = recorder?.levels ?? [];

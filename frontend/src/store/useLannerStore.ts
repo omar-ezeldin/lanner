@@ -1,3 +1,11 @@
+import {
+  VOICE_SPEEDS,
+  savedVoiceSpeeds,
+  saveVoiceSpeeds,
+  speedKey,
+  type VoiceSpeed,
+  type VoiceSpeeds,
+} from '@/lib/voiceSpeed';
 import type { Drawing } from '@/lib/marks';
 import { create } from 'zustand';
 import { openKey, saveOpenCommunities, savedOpenCommunities } from '@/lib/communities';
@@ -35,8 +43,7 @@ import { playReveal, prefersReducedMotion } from '@/motion/springs';
 export type ThemeMode = 'obsidian' | 'alabaster';
 export type RightDrawerTab = null | 'info' | 'media' | 'backup';
 export type ComposerMode = 'idle' | 'reply' | 'edit' | 'voice';
-export type VoiceSpeed = 1 | 1.5 | 2;
-export const VOICE_SPEEDS: readonly VoiceSpeed[] = [1, 1.5, 2];
+export { VOICE_SPEEDS, type VoiceSpeed };
 
 export type OutgoingMessage = Omit<SendMessageInput, 'accountId' | 'chatId' | 'clientTempId'>;
 
@@ -101,9 +108,29 @@ export interface ComposerState {
 
 export interface VoicePlaybackState {
   activeMessageId: string | null;
+  /** That message: it plays on when its chat is closed. */
+  note: MessageRecord | null;
   isPlaying: boolean;
+  /** Where it was at `since`. Where it is now: `voicePlace`. */
   progress: number;
+  /** `performance.now()` when it last started, moved or changed speed; null while it stands. */
+  since: number | null;
+  /** That message's speed. */
   speed: VoiceSpeed;
+}
+
+const voicePerMs = (v: VoicePlaybackState) => v.speed / Math.max(1000, v.note?.voiceNote?.durationMs ?? 1000);
+
+/** How far a voice message is, 0 to 1. */
+export const voicePlace = (v: VoicePlaybackState): number =>
+  v.since === null ? v.progress : Math.min(1, v.progress + (performance.now() - v.since) * voicePerMs(v));
+
+const NO_VOICE = { activeMessageId: null, note: null, isPlaying: false, progress: 0, since: null };
+
+/** Its own speed, then its chat's, then the one for all. */
+export function voiceSpeedOf(s: LannerState, message: MessageRecord): VoiceSpeed {
+  const chat = s.chats.find((c) => c.id === message.chatId)?.voiceSpeed as VoiceSpeed | undefined;
+  return s.voiceSpeeds.own[speedKey(s.activeAccountId, message.id)] ?? chat ?? s.voiceSpeeds.all;
 }
 
 export interface TypingIndicator {
@@ -159,6 +186,10 @@ export interface LannerState {
   chatTags: { labels: string[]; favorites: boolean };
   composer: ComposerState;
   voicePlayback: VoicePlaybackState;
+  voiceSpeeds: VoiceSpeeds;
+  voiceInView: string | null;
+  /** Played since the app was opened. */
+  heardVoice: Record<string, true>;
 
   // Actions
   initialize: (transport?: Transport) => Promise<void>;
@@ -269,8 +300,17 @@ export interface LannerState {
   pauseVoiceNote: () => void;
   toggleVoicePlayback: (messageId: string) => void;
   seekVoiceNote: (progress: number) => void;
-  setVoiceSpeed: (speed: VoiceSpeed) => void;
-  cycleVoiceSpeed: () => void;
+  /** At its end: the next one, when somebody sent several and it wasn't heard yet. */
+  finishVoiceNote: () => void;
+  stopVoiceNote: () => void;
+  /** Which voice message can be seen, of the one that plays. */
+  setVoiceInView: (messageId: string | null) => void;
+  /** For all that have no speed of their own. */
+  setVoiceSpeedForAll: (speed: VoiceSpeed) => void;
+  /** The next speed, for this message alone. */
+  cycleVoiceSpeed: (message: MessageRecord) => void;
+  /** After a speed was changed: the message that plays takes its new one. */
+  refreshVoiceSpeed: () => void;
 
   refreshBackups: () => Promise<void>;
   createBackup: (options?: {
@@ -341,11 +381,12 @@ function createInitialDataState() {
       draftByChat: {} as Record<string, string>,
     },
     voicePlayback: {
-      activeMessageId: null as string | null,
-      isPlaying: false,
-      progress: 0,
+      ...NO_VOICE,
       speed: 1 as VoiceSpeed,
-    },
+    } as VoicePlaybackState,
+    voiceSpeeds: savedVoiceSpeeds(),
+    voiceInView: null as string | null,
+    heardVoice: {} as Record<string, true>,
   };
 }
 
@@ -1139,9 +1180,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         },
         voicePlayback: {
           ...prevState.voicePlayback,
-          activeMessageId: null,
-          isPlaying: false,
-          progress: 0,
+          ...NO_VOICE,
         },
       });
 
@@ -1989,28 +2028,31 @@ export const useLannerStore = create<LannerState>((set, get) => {
     setLightboxMediaId: (lightboxMediaId) => set({ lightboxMediaId }),
 
     playVoiceNote: (messageId) => {
-      const { activeChatId, chats, voicePlayback } = get();
-      const own = chats.find((c) => c.id === activeChatId)?.voiceSpeed;
-      if (own && voicePlayback.activeMessageId !== messageId) get().setVoiceSpeed(own as VoiceSpeed);
+      const { voicePlayback, messagesByChat, activeChatId } = get();
+      const same = voicePlayback.activeMessageId === messageId;
+      const note = same
+        ? voicePlayback.note
+        : [messagesByChat[activeChatId ?? ''], ...Object.values(messagesByChat)]
+            .flatMap((list) => list ?? [])
+            .find((m) => m.id === messageId);
+      if (!note?.voiceNote) return;
       set((prev) => ({
+        heardVoice: { ...prev.heardVoice, [messageId]: true },
         voicePlayback: {
-          ...prev.voicePlayback,
           activeMessageId: messageId,
+          note,
           isPlaying: true,
-          progress:
-            prev.voicePlayback.activeMessageId === messageId
-              ? prev.voicePlayback.progress
-              : 0,
+          progress: same ? voicePlace(prev.voicePlayback) : 0,
+          since: performance.now(),
+          speed: voiceSpeedOf(prev, note),
         },
       }));
     },
 
     pauseVoiceNote: () => {
-      set((prev) => ({
-        voicePlayback: {
-          ...prev.voicePlayback,
-          isPlaying: false,
-        },
+      if (!get().voicePlayback.isPlaying) return;
+      set(({ voicePlayback: v }) => ({
+        voicePlayback: { ...v, isPlaying: false, progress: voicePlace(v), since: null },
       }));
     },
 
@@ -2024,28 +2066,70 @@ export const useLannerStore = create<LannerState>((set, get) => {
     },
 
     seekVoiceNote: (progress) => {
-      const clamped = Math.max(0, Math.min(1, progress));
-      set((prev) => ({
+      set(({ voicePlayback: v }) => ({
         voicePlayback: {
-          ...prev.voicePlayback,
-          progress: clamped,
+          ...v,
+          progress: Math.max(0, Math.min(1, progress)),
+          since: v.isPlaying ? performance.now() : null,
         },
       }));
     },
 
-    setVoiceSpeed: (speed) => {
-      set((prev) => ({
-        voicePlayback: {
-          ...prev.voicePlayback,
-          speed,
-        },
-      }));
+    stopVoiceNote: () => set(({ voicePlayback: v }) => ({ voicePlayback: { ...v, ...NO_VOICE } })),
+
+    finishVoiceNote: () => {
+      const { voicePlayback, messagesByChat, heardVoice } = get();
+      const { note } = voicePlayback;
+      const list = (note && messagesByChat[note.chatId]) ?? [];
+      const next = list[list.findIndex((m) => m.id === note?.id) + 1];
+      get().stopVoiceNote();
+      if (
+        note &&
+        !note.fromMe &&
+        next?.voiceNote &&
+        next.senderId === note.senderId &&
+        !next.deleted &&
+        !next.voiceNote.listened &&
+        !heardVoice[next.id]
+      ) {
+        get().playVoiceNote(next.id);
+      }
     },
 
-    cycleVoiceSpeed: () => {
-      const current = get().voicePlayback.speed;
+    setVoiceInView: (messageId) => {
+      if (get().voiceInView !== messageId) set({ voiceInView: messageId });
+    },
+
+    setVoiceSpeedForAll: (all) => {
+      const voiceSpeeds = { ...get().voiceSpeeds, all };
+      saveVoiceSpeeds(voiceSpeeds);
+      set({ voiceSpeeds });
+      get().refreshVoiceSpeed();
+    },
+
+    refreshVoiceSpeed: () =>
+      set((s) => {
+        const { voicePlayback: v } = s;
+        const speed = v.note ? voiceSpeedOf(s, v.note) : v.speed;
+        if (speed === v.speed) return s;
+        // On from where it is, at the new speed
+        return {
+          voicePlayback: { ...v, speed, progress: voicePlace(v), since: v.isPlaying ? performance.now() : null },
+        };
+      }),
+
+    cycleVoiceSpeed: (message) => {
+      const state = get();
+      const current = voiceSpeedOf(state, message);
       const next = VOICE_SPEEDS[(VOICE_SPEEDS.indexOf(current) + 1) % VOICE_SPEEDS.length]!;
-      get().setVoiceSpeed(next);
+      const key = speedKey(state.activeAccountId, message.id);
+      const { [key]: _, ...own } = state.voiceSpeeds.own;
+      // Back at the usual speed it follows the others again
+      const usual = voiceSpeedOf({ ...state, voiceSpeeds: { ...state.voiceSpeeds, own } }, message);
+      const voiceSpeeds = { ...state.voiceSpeeds, own: next === usual ? own : { ...own, [key]: next } };
+      saveVoiceSpeeds(voiceSpeeds);
+      set({ voiceSpeeds });
+      get().refreshVoiceSpeed();
     },
 
     refreshBackups: async () => {

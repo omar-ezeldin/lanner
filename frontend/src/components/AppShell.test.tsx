@@ -107,7 +107,10 @@ beforeAll(() => {
 vi.mock('@/lib/recorder', async (original) => ({
   ...(await original<typeof import('@/lib/recorder')>()),
   startRecording: async () => ({
-    startedAt: performance.now(),
+    time: () => 1000,
+    live: () => true,
+    pause: () => {},
+    resume: async () => {},
     levels: [0.4, 0.7],
     stop: async () => ({ url: 'blob:take', mimeType: 'audio/ogg', durationMs: 1000, waveform: [0.4, 0.7] }),
     cancel: () => {},

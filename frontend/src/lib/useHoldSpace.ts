@@ -5,31 +5,34 @@ export const HOLD_MS = 300;
 
 /**
  * Space held down in an empty message box. `onStart` once it counts as held,
- * `onRelease` when it is let go, also when the window loses the focus.
+ * `onRelease` when it is let go, also when the window loses the focus. `onTap` when
+ * it was let go before it counted.
  */
-export function useHoldSpace(onStart: () => void, onRelease: () => void) {
+export function useHoldSpace(onStart: () => void, onRelease: () => void, onTap?: () => void) {
   const state = useRef<{ timer: number; held: boolean } | null>(null);
-  const now = useRef({ onStart, onRelease });
+  const now = useRef({ onStart, onRelease, onTap });
   useEffect(() => {
-    now.current = { onStart, onRelease };
+    now.current = { onStart, onRelease, onTap };
   });
 
   useEffect(() => {
-    const letGo = () => {
+    const letGo = (tapped = false) => {
       const at = state.current;
       if (!at) return;
       state.current = null;
       window.clearTimeout(at.timer);
       if (at.held) now.current.onRelease();
+      else if (tapped) now.current.onTap?.();
     };
     const up = (e: globalThis.KeyboardEvent) => {
-      if (e.code === 'Space') letGo();
+      if (e.code === 'Space') letGo(true);
     };
     window.addEventListener('keyup', up, true);
-    window.addEventListener('blur', letGo);
+    const away = () => letGo();
+    window.addEventListener('blur', away);
     return () => {
       window.removeEventListener('keyup', up, true);
-      window.removeEventListener('blur', letGo);
+      window.removeEventListener('blur', away);
       if (state.current) window.clearTimeout(state.current.timer);
       state.current = null;
     };

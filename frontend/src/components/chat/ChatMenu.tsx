@@ -4,7 +4,6 @@ import {
   Bell,
   BellOff,
   CheckCheck,
-  FolderDown,
   ListChecks,
   LogOut,
   MessageCircle,
@@ -18,7 +17,6 @@ import {
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { MenuChoice, MenuLine, SubMenu } from '@/components/ui/SubMenu';
 import { askLeaveOrDelete, askNewLabel, canLeave } from '@/lib/chatActions';
-import { saveChat } from '@/lib/saveChat';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary } from '@/transport';
 
@@ -97,15 +95,6 @@ function OpenChat({ chat, act }: ItemsProps) {
       <MenuItem icon={ListChecks} onSelect={act(() => s.setSelected([]))}>
         Select messages
       </MenuItem>
-      <SubMenu icon={FolderDown} label="Save a copy">
-        <MenuChoice one on={false} onSelect={act(() => saveChat(chat.id, 'html'))}>
-          To read (HTML)
-        </MenuChoice>
-        <MenuChoice one on={false} onSelect={act(() => saveChat(chat.id, 'json'))}>
-          As data (JSON)
-        </MenuChoice>
-      </SubMenu>
-      <MenuLine />
       <MuteItem chat={chat} act={act} />
       <ArchiveItem chat={chat} act={act} />
       <MenuLine />

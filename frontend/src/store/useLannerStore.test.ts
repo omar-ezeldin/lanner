@@ -5,8 +5,7 @@ import {
   DRAFT_SAVE_DELAY_MS,
   initStore,
   resetStore,
-  useLannerStore,
-} from './useLannerStore';
+  useLannerStore, voiceSpeedOf } from './useLannerStore';
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -173,11 +172,19 @@ describe('useLannerStore', () => {
     store.seekVoiceNote(0.65);
     expect(useLannerStore.getState().voicePlayback.progress).toBe(0.65);
 
-    store.cycleVoiceSpeed();
+    const note = useLannerStore.getState().voicePlayback.note!;
+    const other = { ...note, id: 'another-note' };
+    const speedOf = (m: typeof note) => voiceSpeedOf(useLannerStore.getState(), m);
+    store.cycleVoiceSpeed(note);
     expect(useLannerStore.getState().voicePlayback.speed).toBe(1.5);
-    store.cycleVoiceSpeed();
+    expect(speedOf(other)).toBe(1);
+    // For all: only the one with its own speed stays
+    store.setVoiceSpeedForAll(2);
+    expect([speedOf(note), speedOf(other)]).toEqual([1.5, 2]);
+    // Back at the usual speed it follows the others again
+    store.cycleVoiceSpeed(note);
     expect(useLannerStore.getState().voicePlayback.speed).toBe(2);
-    store.cycleVoiceSpeed();
+    store.setVoiceSpeedForAll(1);
     expect(useLannerStore.getState().voicePlayback.speed).toBe(1);
 
     store.toggleVoicePlayback('msg-ziad-27');

@@ -105,6 +105,7 @@ export function Sticker({ media }: { media: MediaAttachment }) {
   const press = () => {
     if (playing) return stop();
     quiet?.();
+    useLannerStore.getState().pauseVoiceNote();
     const sound = new Audio(media.soundUrl);
     audio.current = sound;
     quiet = stop;

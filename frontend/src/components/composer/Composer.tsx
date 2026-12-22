@@ -1,4 +1,4 @@
-import { ChartBar, Check, FileText, Image as ImageIcon, Mic, Pencil, Plus, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
+import { ChartBar, Check, FileText, Image as ImageIcon, Mic, Pause, Pencil, Plus, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Picker, type ClipKind } from '@/components/composer/Picker';
@@ -168,7 +168,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const [editing, setEditing] = useState<number | null>(null);
   const [recordingMs, setRecordingMs] = useState(0);
   /** The recording: running while Space is held, running by a click, or finished and waiting to be sent. */
-  const [take, setTake] = useState<'held' | 'running' | 'done'>('running');
+  const [take, setTake] = useState<'held' | 'running' | 'paused'>('running');
   const recordingRef = useRef<HTMLDivElement>(null);
   const sendingVoice = useRef(false);
   const sendingFiles = useRef(false);
@@ -282,12 +282,15 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       if (isRecording) {
         const kept = recorder;
         if (kept) {
-          void kept.stop();
+          kept.pause();
           sentRecorder.current = true;
+          // Let go of once the way back is gone
+          const forget = window.setTimeout(() => kept.cancel(), 12_000);
           showNotice('Your recording was not sent', () => {
+            window.clearTimeout(forget);
             void useLannerStore.getState().selectChat(before).then(() => {
               setRecorder(kept);
-              setTake('done');
+              setTake('paused');
               setComposerMode('voice', target);
             });
           });
@@ -319,7 +322,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       if (lastPresenceStateRef.current === 'recording') emitPaused(chatId);
       return;
     }
-    if (take === 'done') {
+    if (take === 'paused') {
       emitPaused(chatId);
       return;
     }
@@ -327,14 +330,14 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     lastPresenceStateRef.current = 'recording';
     void sendPresence(chatId, 'recording');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRecording, take === 'done', chatId]);
+  }, [isRecording, take === 'paused', chatId]);
 
   // The clock; it stops with the recording
   useEffect(() => {
     const show = () =>
-      setRecordingMs(recorder ? (recorder.stoppedAt ?? performance.now()) - recorder.startedAt : 0);
+      setRecordingMs(recorder?.time() ?? 0);
     show();
-    if (!recorder || take === 'done') return;
+    if (!recorder || take === 'paused') return;
     const id = window.setInterval(show, 200);
     return () => window.clearInterval(id);
   }, [recorder, take]);
@@ -390,10 +393,28 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     () => {
       if (!recorderRef.current) letGoEarly.current = true;
       else if (useLannerStore.getState().composer.mode === 'voice') {
-        void recorderRef.current.stop();
-        setTake('done');
+        recorderRef.current.pause();
+        setTake('paused');
       }
     },
+  );
+  const pause = () => {
+    recorder?.pause();
+    setTake('paused');
+  };
+  const goOn = (how: 'held' | 'running') => {
+    if (!recorder) return;
+    setTake(how);
+    recorder.resume().catch((error: unknown) => {
+      setTake('paused');
+      showNotice(whyNoMicrophone(error));
+    });
+  };
+  // While it is paused: held it records again, tapped it goes on by itself
+  const holdAgain = useHoldSpace(
+    () => goOn('held'),
+    () => pause(),
+    () => goOn('running'),
   );
 
   // Up in an empty box edits your last message; Up again goes further back, Down
@@ -517,7 +538,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const sendVoice = async () => {
     if (!recorder || sendingVoice.current) return;
     sendingVoice.current = true;
-    setTake('done');
+    setTake('paused');
     try {
       const { url, mimeType, durationMs, waveform } = await recorder.stop();
       // Sending closes the recording; if it fails, the recording is still there
@@ -804,6 +825,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                     if (e.target !== e.currentTarget) return;
                     if (e.key === 'Enter' && !e.repeat && take !== 'held') void sendVoice();
                     else if (e.code !== 'Space') return;
+                    else if (take === 'running' && !e.repeat) pause();
+                    else if (take === 'paused') holdAgain(e);
                     e.preventDefault();
                   }}
                   // The same gap on every side of the round buttons at both ends
@@ -819,16 +842,34 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                 >
                   <Trash2 size={20} strokeWidth={1.75} aria-hidden="true" />
                 </IconButton>
-                <span aria-hidden="true" className={cn('fade h-2.5 w-2.5 shrink-0 rounded-full', take === 'done' || !recorder ? 'bg-ink3' : 'rec-dot bg-danger')} />
+                <span aria-hidden="true" className={cn('fade h-2.5 w-2.5 shrink-0 rounded-full', take === 'paused' || !recorder ? 'bg-ink3' : 'rec-dot bg-danger')} />
                 <span role="timer" className="w-10 text-[15px] text-ink tabular-nums">
                   {formatDuration(recordingMs)}
                 </span>
                 <RecordingLine recorder={recorder} />
                 {(take !== 'running' || !recorder) && (
                   <span key={recorder ? take : 'asking'} role="status" className="content-in shrink-0 text-[14px] text-ink2 max-[560px]:sr-only">
-                    {!recorder ? 'Starting the microphone…' : take === 'held' ? 'Let go to stop' : 'Enter to send'}
+                    {!recorder ? 'Starting the microphone…' : take === 'held' ? 'Let go to pause' : 'Paused, Space goes on'}
                   </span>
                 )}
+                <IconButton
+                  label={take === 'paused' ? 'Go on recording (Space)' : 'Pause (Space)'}
+                  disabled={!recorder}
+                  onClick={() => {
+                    if (take === 'paused') goOn('running');
+                    else pause();
+                    // Enter sends, also after a click
+                    recordingRef.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  <Swap id={take === 'paused' ? 'on' : 'pause'}>
+                    {take === 'paused' ? (
+                      <Mic size={20} strokeWidth={1.75} aria-hidden="true" className="text-danger" />
+                    ) : (
+                      <Pause size={20} strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                  </Swap>
+                </IconButton>
                 <button
                   type="button"
                   aria-label="Send voice message"

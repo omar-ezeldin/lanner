@@ -62,7 +62,7 @@ export function Details({
   const [speedAt, setSpeedAt] = useState<MenuPoint | null>(null);
   const setSpeed = (voiceSpeed: number | null) => {
     setSpeedAt(null);
-    void updateChat(chat.id, { voiceSpeed });
+    void updateChat(chat.id, { voiceSpeed }).then(() => useLannerStore.getState().refreshVoiceSpeed());
   };
 
   const photos = media.filter((m) => m.kind === 'image' || m.kind === 'video');
@@ -177,7 +177,7 @@ export function Details({
         </Action>
         <Menu at={speedAt} label="Voice message speed" onClose={() => setSpeedAt(null)}>
           <MenuChoice one on={!chat.voiceSpeed} onSelect={() => setSpeed(null)}>
-            Same as other chats
+            Same as in Settings
           </MenuChoice>
           {VOICE_SPEEDS.map((speed) => (
             <MenuChoice key={speed} one on={chat.voiceSpeed === speed} onSelect={() => setSpeed(speed)}>

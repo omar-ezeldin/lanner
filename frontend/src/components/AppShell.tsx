@@ -5,6 +5,7 @@ import { QuickSearch } from '@/components/command/QuickSearch';
 import { LannerMark } from '@/components/LannerMark';
 import { BottomBar, PINNED_HEIGHT } from '@/components/chat/Bars';
 import { CallWindow } from '@/components/call/CallWindow';
+import { PLAYER_HEIGHT, VoicePlayer, VoiceSound, useVoicePlayerShown } from '@/components/chat/VoicePlayer';
 import { Header, HEADER_HEIGHT } from '@/components/chat/Header';
 import { Timeline } from '@/components/chat/Timeline';
 import { Composer } from '@/components/composer/Composer';
@@ -31,6 +32,8 @@ import { useFileDrop } from '@/lib/useFileDrop';
 import { useLannerStore } from '@/store/useLannerStore';
 
 const EMPTY: never[] = [];
+
+const narrow = () => window.innerWidth <= 760;
 
 export function AppShell() {
   const initialized = useLannerStore((s) => s.initialized);
@@ -182,6 +185,8 @@ export function AppShell() {
   }, [newChat, openChat]);
 
   const mainRef = useRef<HTMLElement>(null);
+  const playerShown = useVoicePlayerShown(chatInFront || !narrow());
+  const barTop = (chat ? HEADER_HEIGHT + (pinned ? PINNED_HEIGHT : 0) : 0) + 8;
   const paneKey = `${listHidden ? '' : 'list'}${detailsOpen ? 'details' : ''}`;
   usePaneShift(mainRef, paneKey);
 
@@ -229,7 +234,7 @@ export function AppShell() {
               jumpTarget={jumpTarget}
               onJumpHandled={jumped}
               onOpenMessage={openMessage}
-              topInset={HEADER_HEIGHT + 8 + (pinned ? PINNED_HEIGHT : 0)}
+              topInset={barTop + (playerShown ? PLAYER_HEIGHT : 0)}
               bottomInset={dockHeight + 6}
               widthKey={paneKey}
             />
@@ -251,6 +256,13 @@ export function AppShell() {
             </p>
           </div>
         )}
+        <VoicePlayer
+          shown={playerShown}
+          onOpenMessage={openMessage}
+          small={narrow()}
+          className="absolute inset-x-3 z-[26] mx-auto max-w-[560px]"
+          style={{ top: barTop }}
+        />
         <AnimatePresence>
           {overPane && (
             <Pop
@@ -293,6 +305,14 @@ export function AppShell() {
         )}
       </AnimatePresence>
 
+      {/* In a narrow window the list lies over the chat, and the player over the list */}
+      <VoicePlayer
+        shown={playerShown && !chatInFront}
+        onOpenMessage={openMessage}
+        small
+        className="absolute right-2 bottom-3 left-[72px] z-40 min-[760px]:hidden"
+      />
+      <VoiceSound />
       <PhotoViewer onJumpToMessage={jump} />
       <CallWindow />
       <SendAgain />

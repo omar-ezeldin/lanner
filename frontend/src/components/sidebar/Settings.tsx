@@ -1,11 +1,13 @@
-import { ChevronRight, DownloadCloud, Gauge, HardDriveDownload, ImagePlay, PhoneIncoming, Moon } from 'lucide-react';
+import { AudioLines, ChevronRight, DownloadCloud, Gauge, HardDriveDownload, ImagePlay, PhoneIncoming, Moon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GifKey } from '@/components/composer/GifKey';
 import { Avatar } from '@/components/ui/Avatar';
 import { Dialog } from '@/components/ui/Dialog';
 import { Switch } from '@/components/ui/Switch';
-import { useLannerStore } from '@/store/useLannerStore';
+import { Menu, pointBelow, type MenuPoint } from '@/components/ui/Menu';
+import { MenuChoice } from '@/components/ui/SubMenu';
+import { useLannerStore, VOICE_SPEEDS } from '@/store/useLannerStore';
 
 const KEYS: Array<[string, string]> = [
   ['Search everything', 'Ctrl K'],
@@ -14,6 +16,7 @@ const KEYS: Array<[string, string]> = [
   ['Reply to the last message', 'Alt R'],
   ['Edit your last message', '↑'],
   ['Record a voice message', 'Hold Space'],
+  ['Pause it, and go on', 'Space'],
   ['Go to the messages', 'Alt M'],
   ['Move, and open the menu', '↑ ↓ Enter'],
   ['Hide the chat list', 'Ctrl B'],
@@ -30,6 +33,8 @@ export function Settings() {
   const setBackupModalOpen = useLannerStore((s) => s.setBackupModalOpen);
   const setUpdateModalOpen = useLannerStore((s) => s.setUpdateModalOpen);
 
+  const voiceSpeed = useLannerStore((s) => s.voiceSpeeds.all);
+  const [speedAt, setSpeedAt] = useState<MenuPoint | null>(null);
   const hasGifKey = useLannerStore((s) => s.hasGifKey);
   const rehearseCall = useLannerStore((s) => s.rehearseCall);
   const setGifKey = useLannerStore((s) => s.setGifKey);
@@ -69,6 +74,27 @@ export function Settings() {
         on={slowMo}
         onClick={toggleSlowMo}
       />
+      <Row
+        icon={<AudioLines size={20} strokeWidth={1.75} />}
+        title="Voice message speed"
+        detail={`${voiceSpeed}× for all, except the ones you set yourself`}
+        onClick={(e) => setSpeedAt(pointBelow(e.currentTarget, e.detail === 0))}
+      />
+      <Menu at={speedAt} label="Voice message speed" onClose={() => setSpeedAt(null)}>
+        {VOICE_SPEEDS.map((speed) => (
+          <MenuChoice
+            key={speed}
+            one
+            on={voiceSpeed === speed}
+            onSelect={() => {
+              setSpeedAt(null);
+              useLannerStore.getState().setVoiceSpeedForAll(speed);
+            }}
+          >
+            {speed}×
+          </MenuChoice>
+        ))}
+      </Menu>
       <Row
         icon={<HardDriveDownload size={20} strokeWidth={1.75} />}
         title="Backups"

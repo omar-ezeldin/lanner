@@ -110,6 +110,10 @@ Lanner is designed for natural **English + Arabic** conversations (including mix
 
 **A file with a picture of itself looks like a photo.** The top of its first page fills the bubble; name, pages and size stand under it. PDFs, text and code, and photos sent as files get one when they are attached (`lib/filePreview.ts`), as WhatsApp does it: the chat itself never opens a file. Anything else, and a locked or broken PDF, stays a plain row.
 
+**Voice messages.** One plays at a time, whatever is on screen: the sound belongs to the app (`VoiceSound`), the bubble and the player on top only show it. A call, a photo or video in front, a sticker's sound and a recording pause it. At its end the next one plays if the same person sent it right after and it wasn't heard yet.
+Speed belongs to a message: its button changes that one alone, and it is remembered. The others take their chat's speed (details), or the one for all (settings).
+**Recording:** Space held records, let go pauses, held again goes on; a tap goes on without holding. While it is paused the microphone is off. Enter sends, Esc throws away.
+
 **Photos, videos and GIFs fill their bubble.** No frame: the bubble's rounded corners cut the picture, and it meets a caption in a straight line. These bubbles have no tail. A name, "Forwarded" or a quote stands above it on the bubble's colour. In the light theme a hair of shadow keeps a pale photo off the pale chat.
 
 **A sticker with sound shows a crossed-out speaker** until it is pressed, so nobody expects or fears a sound.

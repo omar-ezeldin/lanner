@@ -52,14 +52,21 @@ function Body({ message }: { message: MessageRecord }) {
   const got = info?.people?.filter((p) => !p.readAt && p.deliveredAt) ?? [];
   const waiting = info?.people?.filter((p) => !p.deliveredAt) ?? [];
   return (
-    <div className="min-h-40 overflow-y-auto px-6 pt-2 pb-6 text-[14px]">
+    <div
+      className={cn(
+        // The last row has 10 px of its own: together as much as at the sides
+        'overflow-y-auto px-6 pt-2 pb-3.5 text-[14px]',
+        // Still being asked for: room for what comes
+        message.fromMe && !info && !failed && 'min-h-40',
+      )}
+    >
       <div className={cn('rounded-[10px] px-3 py-2', message.fromMe ? 'bg-out' : 'bg-in')}>
         <p {...getBidiProps(text)} className="line-clamp-3 text-[15px] text-ink">
           {text}
         </p>
       </div>
       {failed && (
-        <p role="alert" className="mt-4 text-danger">
+        <p role="alert" className="mt-4 mb-2.5 text-danger">
           Couldn’t load this. Close it and try again.
         </p>
       )}

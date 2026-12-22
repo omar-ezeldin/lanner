@@ -5,12 +5,12 @@ import { useLannerStore } from '@/store/useLannerStore';
 interface VoiceProgress {
   durationMs: number;
   playing: boolean;
-  /** The place the store knows: where it was paused, or where somebody clicked. */
+  /** The place the store knows: where it was at `since`, or where it stands. */
   saved: number;
+  since: number | null;
   speed: number;
   /** Called when the place changes by a whole second or percent, not every frame. */
   onShow: (ratio: number) => void;
-  onFinished: () => void;
 }
 
 const clamp = (ratio: number) => Math.max(0, Math.min(1, ratio));
@@ -23,14 +23,12 @@ const clamp = (ratio: number) => Math.max(0, Math.min(1, ratio));
  * screen's own rate, also while the app is busy. A jump (a click, the end) is a
  * short glide at the start of that same animation.
  */
-export function useVoiceProgress({ durationMs, playing, saved, speed, onShow, onFinished }: VoiceProgress) {
+export function useVoiceProgress({ durationMs, playing, saved, since, speed, onShow }: VoiceProgress) {
   const windowRef = useRef<HTMLDivElement>(null);
   const barsRef = useRef<HTMLDivElement>(null);
   const lineRef = useRef<HTMLDivElement>(null);
   const place = useRef({ ratio: saved, since: null as number | null, perMs: 0 });
   const animations = useRef<Animation[]>([]);
-  const savedBefore = useRef(saved);
-  const wasPlaying = useRef(false);
 
   const now = useCallback(() => {
     const { ratio, since, perMs } = place.current;
@@ -98,14 +96,12 @@ export function useVoiceProgress({ durationMs, playing, saved, speed, onShow, on
 
   // Play, pause, another speed, or another place from outside
   useLayoutEffect(() => {
-    const moved = saved !== savedBefore.current || !wasPlaying.current || !playing;
-    savedBefore.current = saved;
-    wasPlaying.current = playing;
-    start(moved ? saved : place.current.ratio);
+    const passed = playing && since !== null ? (performance.now() - since) * (speed / Math.max(1000, durationMs)) : 0;
+    start(saved + passed);
     return () => {
       place.current = { ratio: now(), since: null, perMs: 0 };
     };
-  }, [now, playing, saved, start]);
+  }, [durationMs, now, playing, saved, since, speed, start]);
 
   useEffect(() => {
     if (!playing) return;
@@ -113,12 +109,11 @@ export function useVoiceProgress({ durationMs, playing, saved, speed, onShow, on
     const tick = () => {
       const ratio = now();
       onShow(ratio);
-      if (ratio >= 1) onFinished();
-      else frame = window.requestAnimationFrame(tick);
+      if (ratio < 1) frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
-  }, [now, onFinished, onShow, playing, speed]);
+  }, [now, onShow, playing, saved, since, speed]);
 
   return { windowRef, barsRef, lineRef, now, moveTo: start };
 }

@@ -18,7 +18,7 @@ import { groupReactions, shortNames, shownReactions } from '@/lib/reactions';
 import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
 import { usePopPresence } from '@/motion/usePopPresence';
 import { Pop } from '@/motion/Pop';
-import { canWriteIn, takenBackKey, useLannerStore } from '@/store/useLannerStore';
+import { canWriteIn, takenBackKey, useLannerStore, voiceSpeedOf } from '@/store/useLannerStore';
 import type { MessageRecord } from '@/transport';
 
 export type ClusterPosition = 'single' | 'first' | 'middle' | 'last';
@@ -395,14 +395,16 @@ export const Bubble = memo(function Bubble({
                     style={{ opacity: highlighted ? 1 : 0 }}
                   />
                 </span>
-                <span className="flex items-start gap-3 px-2.5 pt-2 pb-1.5">
+                <span className="flex items-center gap-2.5 px-2.5 py-2.5">
+                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-inset text-(--meta)">
+                    <Download size={18} strokeWidth={1.75} />
+                  </span>
                   <span className="min-w-0 flex-1">
-                    <bdi className="block truncate text-[14px] leading-5 font-semibold">{page.fileName ?? 'File'}</bdi>
-                    <span className={cn('block truncate text-[12px] leading-5 text-(--meta) tabular-nums', !text && 'pe-20')}>
+                    <bdi className="line-clamp-2 text-[14px] leading-5 font-semibold break-words">{page.fileName ?? 'File'}</bdi>
+                    <span className={cn('block truncate text-[12px] leading-[18px] text-(--meta) tabular-nums', !text && 'pe-24')}>
                       {fileFacts(page.fileName, page.sizeBytes, page.pageCount)}
                     </span>
                   </span>
-                  <Download size={18} strokeWidth={1.75} aria-label="Save" className="mt-px shrink-0 text-(--meta)" />
                 </span>
               </a>
             )}
@@ -422,7 +424,12 @@ export const Bubble = memo(function Bubble({
               </a>
             )}
 
-            {voice && <Voice message={message} meta={text ? undefined : meta} />}
+            {voice && (
+              // Under a quote the bubble's own edge is thinner
+              <div className={cn(quote && 'px-1.5 pt-0.5 pb-1')}>
+                <Voice message={message} meta={text ? undefined : meta} />
+              </div>
+            )}
             {poll && <Poll message={message} />}
 
             {deleted ? (
@@ -458,7 +465,7 @@ export const Bubble = memo(function Bubble({
             ) : (
               page ? (
                 // On the line with the size, but not inside the link
-                <p className="pointer-events-none relative -mt-[25px] flex justify-end px-2.5 pb-1.5 [&_button]:pointer-events-auto">
+                <p className="pointer-events-none relative -mt-[27px] flex h-[27px] items-start justify-end px-2.5 [&_button]:pointer-events-auto">
                   {meta}
                 </p>
               ) : (
@@ -692,37 +699,57 @@ function Voice({ message, meta }: { message: MessageRecord; meta?: React.ReactNo
   const progress = useLannerStore((s) =>
     s.voicePlayback.activeMessageId === message.id ? s.voicePlayback.progress : 0,
   );
-  const speed = useLannerStore((s) => s.voicePlayback.speed);
-  const { toggleVoicePlayback, playVoiceNote, pauseVoiceNote, seekVoiceNote, cycleVoiceSpeed } =
+  const since = useLannerStore((s) =>
+    s.voicePlayback.activeMessageId === message.id ? s.voicePlayback.since : null,
+  );
+  const speed = useLannerStore((s) => voiceSpeedOf(s, message));
+  const { toggleVoicePlayback, playVoiceNote, seekVoiceNote, cycleVoiceSpeed, setVoiceInView } =
     useLannerStore.getState();
+
+  // Out of sight, the player takes over
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    const list = el?.closest<HTMLElement>('[role="log"]');
+    if (!active || !el) return;
+    if (!list || typeof IntersectionObserver === 'undefined') {
+      setVoiceInView(message.id);
+    } else {
+      // The header and the message box lie over the list
+      const { scrollPaddingTop: top, scrollPaddingBottom: bottom } = getComputedStyle(list);
+      const watch = new IntersectionObserver(
+        ([entry]) => setVoiceInView(entry!.isIntersecting ? message.id : null),
+        { root: list, rootMargin: `-${parseFloat(top) || 0}px 0px -${parseFloat(bottom) || 0}px 0px`, threshold: 0.4 },
+      );
+      watch.observe(el);
+      return () => {
+        watch.disconnect();
+        if (useLannerStore.getState().voiceInView === message.id) setVoiceInView(null);
+      };
+    }
+    return () => setVoiceInView(null);
+  }, [active, message.id, setVoiceInView]);
   const voice = message.voiceNote!;
   const bars = useMemo(() => resampleWaveform(voice.waveform, 34), [voice.waveform]);
-  const finish = useCallback(() => {
-    seekVoiceNote(0);
-    pauseVoiceNote();
-  }, [pauseVoiceNote, seekVoiceNote]);
   return (
-    <VoiceNote
-      soundUrl={/^(blob|https?):/.test(voice.url) ? voice.url : undefined}
-      fromMe={message.fromMe}
-      durationMs={voice.durationMs}
-      waveformBars={bars}
-      isActive={active}
-      isPlaying={playing}
-      storeProgress={progress}
-      speed={speed}
-      metadata={meta}
-      onTogglePlay={() => toggleVoicePlayback(message.id)}
-      onSeek={(ratio) => {
-        if (!active) playVoiceNote(message.id);
-        seekVoiceNote(ratio);
-      }}
-      onCycleSpeed={cycleVoiceSpeed}
-      onFinished={finish}
-      onHold={(ratio) => {
-        // Not when another one has started meanwhile
-        if (useLannerStore.getState().voicePlayback.activeMessageId === message.id) seekVoiceNote(ratio);
-      }}
-    />
+    <div ref={ref}>
+      <VoiceNote
+        fromMe={message.fromMe}
+        durationMs={voice.durationMs}
+        waveformBars={bars}
+        isActive={active}
+        isPlaying={playing}
+        storeProgress={progress}
+        since={since}
+        speed={speed}
+        metadata={meta}
+        onTogglePlay={() => toggleVoicePlayback(message.id)}
+        onSeek={(ratio) => {
+          if (!active) playVoiceNote(message.id);
+          seekVoiceNote(ratio);
+        }}
+        onCycleSpeed={() => cycleVoiceSpeed(message)}
+      />
+    </div>
   );
 }
