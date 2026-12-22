@@ -7,10 +7,13 @@ import { LannerMark } from '@/components/LannerMark';
 import { Button } from '@/components/ui/Button';
 import { Caret } from '@/components/ui/Caret';
 import { Dialog } from '@/components/ui/Dialog';
+import { cn } from '@/lib/cn';
 import { Pop } from '@/motion/Pop';
 import { useLannerStore } from '@/store/useLannerStore';
 
 const PLATE = 304;
+const OTHER_WAY =
+  'press focus-ring -ms-1 rounded-lg px-1 py-1 text-[14px] font-semibold text-green-text hover:underline';
 
 /** Linking another phone, or the same one again: over the app. */
 export function LinkWindow() {
@@ -88,7 +91,17 @@ function LinkPhone({ only }: { only?: string }) {
             </Plate>
           ) : link.phase === 'waiting' && link.qr ? (
             <Plate key={link.qr}>
-              <QrCode text={link.qr} size={PLATE - 32} />
+              {/* Steps back while the number is the way */}
+              <span className="fade" style={{ opacity: typing ? 0.12 : 1 }}>
+                <QrCode text={link.qr} size={PLATE - 32} />
+              </span>
+              <span
+                aria-hidden={!typing}
+                className="fade pointer-events-none absolute px-10 text-center text-[14px] leading-5 font-semibold text-[#101814]"
+                style={{ opacity: typing ? 1 : 0 }}
+              >
+                Your code to type comes here
+              </span>
             </Plate>
           ) : link.phase === 'done' ? (
             <Plate key="done">
@@ -142,7 +155,7 @@ function LinkPhone({ only }: { only?: string }) {
         </ol>
         {only && <p className="mt-4 text-[13px] text-ink2">Only {only} can be linked here. Its chats stay.</p>}
 
-        <div className="mt-6 min-h-[76px]">
+        <div className="mt-6 min-h-[108px]">
           {typing && !link.phoneCode ? (
             <form
               className="content-in"
@@ -176,6 +189,9 @@ function LinkPhone({ only }: { only?: string }) {
                   Get a code
                 </Button>
               </div>
+              <button type="button" onClick={() => setTyping(false)} className={cn(OTHER_WAY, 'mt-3')}>
+                Scan a code instead
+              </button>
             </form>
           ) : (
             link.phase !== 'done' && (
@@ -188,7 +204,7 @@ function LinkPhone({ only }: { only?: string }) {
                     void startLink();
                   } else setTyping(true);
                 }}
-                className="press focus-ring -ms-1 rounded-lg px-1 py-1 text-[14px] font-semibold text-green-text hover:underline"
+                className={OTHER_WAY}
               >
                 {link.phoneCode ? 'Scan a code instead' : 'No camera? Use your phone number'}
               </button>
