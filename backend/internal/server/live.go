@@ -70,6 +70,19 @@ func (s *Server) registerLiveRoutes() {
 	s.mux.HandleFunc("GET /api/stickers", func(w http.ResponseWriter, r *http.Request) {
 		answer(w)(s.mgr.Stickers(r.URL.Query().Get("accountId")))
 	})
+	s.mux.HandleFunc("GET /api/stickers/info", func(w http.ResponseWriter, r *http.Request) {
+		answer(w)(s.mgr.StickerInfo(r.Context(), r.URL.Query().Get("accountId"), r.URL.Query().Get("id")))
+	})
+	s.mux.HandleFunc("POST /api/stickers/favorite", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			AccountID, ID string
+			On            bool
+		}
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.SetStickerFavorite(r.Context(), in.AccountID, in.ID, in.On))
+		}
+	})
+	s.mux.HandleFunc("GET /api/sticker", s.handleSticker)
 	s.mux.HandleFunc("GET /api/messages/info", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		answer(w)(s.mgr.MessageInfo(q.Get("accountId"), q.Get("chatId"), q.Get("messageId")))
@@ -203,6 +216,19 @@ func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(small)
 		return
 	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	serve(w, r, path)
+}
+
+func (s *Server) handleSticker(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	path, err := s.mgr.StickerFile(r.Context(), q.Get("accountId"), q.Get("id"))
+	if err != nil {
+		writeTransportError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("Content-Security-Policy", "sandbox")
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	serve(w, r, path)
 }

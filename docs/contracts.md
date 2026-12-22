@@ -307,6 +307,25 @@ interface ClipChoice {
   durationMs?: number;
   /** A sticker's sound. It is silent until the sticker is pressed. */
   soundUrl?: string;
+  /** One of the favorites, those of the phone included. */
+  favorite?: boolean;
+  /** When this account sent it last. */
+  usedAt?: string;
+}
+
+/** What a sticker's file says about it. */
+export interface StickerInfo {
+  name?: string;
+  owner?: string;
+  favorite: boolean;
+}
+
+/** A sticker that is looked at: from a message (its id) or from the list. */
+export interface StickerShown {
+  id: string;
+  url: string;
+  label: string;
+  sentBy?: string;
 }
 
 /** One page of GIFs. */
@@ -507,8 +526,12 @@ export interface Transport {
   /** Whether somebody is in front of the window: only then does the account show as online. */
   setLooking(input: { on: boolean }): Promise<void>;
 
-  /** The stickers this account has. */
+  /** Favorites first, then the ones sent lately, then those that came in chats; each once. */
   listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]>;
+  /** `id`: a sticker's, or that of a message with one. */
+  getStickerInfo(input: { accountId: AccountId; id: string }): Promise<StickerInfo>;
+  /** Kept on this computer; the phone isn't told. */
+  setStickerFavorite(input: { accountId: AccountId; id: string; on: boolean }): Promise<void>;
 
   /** GIFs to send; no `query` gives the popular ones. `UNAUTHORIZED`: the key was not accepted. */
   searchGifs(input: { accountId: AccountId; query?: string; cursor?: string }): Promise<GifPage>;

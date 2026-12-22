@@ -11,6 +11,7 @@ import { saveAs } from '@/lib/download';
 import { LannerTransportError } from '@/transport/types';
 import { create } from 'zustand';
 import { openKey, saveOpenCommunities, savedOpenCommunities } from '@/lib/communities';
+import { takeOldFavorites } from '@/lib/stickers';
 import {
   openTransport,
   type LinkState,
@@ -20,6 +21,8 @@ import {
   type BackupProgressState,
   type ChatDetails,
   type ClipChoice,
+  type StickerInfo,
+  type StickerShown,
   type ChatChange,
   type Call,
   type MessageInfo,
@@ -259,6 +262,10 @@ export interface LannerState {
   forwardMessages: (messages: MessageRecord[], to: Recipient[]) => Promise<void>;
   listContacts: () => Promise<Contact[]>;
   listStickers: () => Promise<ClipChoice[]>;
+  getStickerInfo: (id: string) => Promise<StickerInfo>;
+  setStickerFavorite: (id: string, on: boolean) => Promise<void>;
+  stickerCard: StickerShown | null;
+  setStickerCard: (sticker: StickerShown | null) => void;
   searchGifs: (query?: string, cursor?: string) => Promise<GifPage>;
   hasGifKey: () => Promise<boolean>;
   setGifKey: (key: string | null) => Promise<void>;
@@ -407,6 +414,7 @@ function createInitialDataState() {
     selected: null as MessageId[] | null,
     question: null as Question | null,
     infoFor: null as MessageRecord | null,
+    stickerCard: null as StickerShown | null,
     infoNow: null as MessageInfo | null,
     reactedTo: null as LannerState['reactedTo'],
     call: null as Call | null,
@@ -1345,6 +1353,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         selected: null,
         question: null,
         infoFor: null,
+        stickerCard: null,
         reactedTo: null,
         chatTags: { labels: [], favorites: false },
         composer: {
@@ -1851,8 +1860,27 @@ export const useLannerStore = create<LannerState>((set, get) => {
     listStickers: async () => {
       const { activeAccountId } = get();
       if (!activeAccountId) return [];
-      return ensureTransport().listStickers({ accountId: activeAccountId });
+      const transport = ensureTransport();
+      // Until 0.1.0-canary.4 the favorites were kept by the page
+      for (const url of takeOldFavorites(activeAccountId)) {
+        const id = new URLSearchParams(url.split('?')[1]).get('messageId');
+        if (id) await transport.setStickerFavorite({ accountId: activeAccountId, id, on: true }).catch(() => {});
+      }
+      return transport.listStickers({ accountId: activeAccountId });
     },
+
+    getStickerInfo: async (id) => {
+      const accountId = get().activeAccountId;
+      if (!accountId) throw new Error('No account');
+      return ensureTransport().getStickerInfo({ accountId, id });
+    },
+
+    setStickerFavorite: async (id, on) => {
+      const accountId = get().activeAccountId;
+      if (accountId) await ensureTransport().setStickerFavorite({ accountId, id, on });
+    },
+
+    setStickerCard: (stickerCard) => set({ stickerCard }),
 
     searchGifs: async (query, cursor) => {
       const { activeAccountId } = get();

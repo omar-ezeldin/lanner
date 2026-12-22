@@ -395,38 +395,31 @@
   transition: opacity calc(130ms * var(--slow, 1)) ease;
 }
 
-/* A row under the pointer: its colour comes up from a little smaller, and takes longer to go */
-.row-hover,
-.row-held {
-  position: relative;
-  isolation: isolate;
-}
-
-.row-hover::before,
-.row-held::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--c-hover);
+/* The highlight that follows the pointer through a list. Short, or it would lag behind */
+.hover-mark {
   opacity: 0;
-  transform: scale(0.96, 0.9);
   transition:
-    opacity calc(260ms * var(--slow, 1)) ease,
-    transform calc(260ms * var(--slow, 1)) var(--ease);
+    transform calc(170ms * var(--slow, 1)) cubic-bezier(0.2, 0.9, 0.25, 1),
+    opacity calc(140ms * var(--slow, 1)) ease;
 }
 
-.row-hover:hover::before,
-.row-held::before {
-  opacity: 1;
-  transform: none;
-  transition-duration: calc(120ms * var(--slow, 1)), calc(200ms * var(--slow, 1));
+/* Its menu is open */
+.row-held {
+  background: var(--c-hover);
+}
+
+/* The arrow in a row's corner comes when the time has made room, and goes before it returns */
+.row-more {
+  transition: opacity calc(70ms * var(--slow, 1)) ease;
+}
+
+:is(:hover, :focus-within) > .row-more {
+  transition: opacity calc(120ms * var(--slow, 1)) ease calc(100ms * var(--slow, 1));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row-hover::before {
-    transform: none;
+  .hover-mark {
+    transition: opacity 140ms ease;
   }
 
   .travel,

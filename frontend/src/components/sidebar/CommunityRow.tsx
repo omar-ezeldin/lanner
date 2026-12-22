@@ -16,13 +16,10 @@ export const CommunityRow = memo(function CommunityRow({
   community,
   chats,
   open,
-  active,
 }: {
   community: ChatCommunity;
   chats: ChatSummary[];
   open: boolean;
-  /** The open chat is one of the groups folded in here. */
-  active: boolean;
 }) {
   const setCommunityOpen = useLannerStore((s) => s.setCommunityOpen);
   const [menuAt, setMenuAt] = useState<MenuPoint | null>(null);
@@ -50,7 +47,6 @@ export const CommunityRow = memo(function CommunityRow({
         className={cn(
           'focus-ring-in flex h-full w-full items-center gap-3 rounded-xl px-2.5 text-start',
           'data-drop:outline-2 data-drop:-outline-offset-2 data-drop:outline-green-text data-drop:outline-dashed',
-          !active && 'row-hover',
           menuAt && 'row-held',
         )}
       >

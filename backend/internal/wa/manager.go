@@ -66,6 +66,7 @@ type ClientCallbacks struct {
 	OnLeft          func(chatID string)
 	OnPicture       func(id string)
 	OnPlace         func(chatID string)
+	OnStickers      func(news map[string]func(*keptSticker)) // favorites, and the ones used lately
 	OnStar          func(msgID string, starred bool)
 	OnPin           func(chatID, msgID string, pinned bool)
 	OnPersonReceipt func(chatID string, r store.Receipt)
@@ -125,6 +126,7 @@ type managedAccount struct {
 	media   *media.Cache
 	client  AccountClient
 	dir     string
+	shelf   shelf
 
 	syncTimer *time.Timer
 }

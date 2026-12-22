@@ -1,8 +1,8 @@
-import { Bookmark, Users } from 'lucide-react';
+import { Bookmark, User, Users } from 'lucide-react';
 import { useState } from 'react';
 import { containsArabic } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
-import { getInitials } from '@/lib/format';
+import { getInitials, isNumber } from '@/lib/format';
 
 /** White letters on each are 5:1 or more. */
 const TONES = [
@@ -71,6 +71,8 @@ export function Avatar({
         <Bookmark size={icon} strokeWidth={1.75} />
       ) : isGroup ? (
         <Users size={icon} strokeWidth={1.75} />
+      ) : isNumber(name) ? (
+        <User size={icon} strokeWidth={1.75} />
       ) : (
         initials
       )}

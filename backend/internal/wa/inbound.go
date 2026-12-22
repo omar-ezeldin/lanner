@@ -3,6 +3,7 @@ package wa
 import (
 	"context"
 	"fmt"
+	"go.mau.fi/whatsmeow/appstate"
 	"math"
 	"strings"
 	"time"
@@ -53,6 +54,19 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) {
 		}
 	case *events.HistorySync:
 		a.handleHistory(ctx, evt.Data)
+	case *events.AppState:
+		if evt.GetStickerAction() != nil && len(evt.Index) > 0 && evt.Index[0] == appstate.IndexFavoriteSticker {
+			at := time.Now()
+			if ts := evt.GetTimestamp(); ts > 0 {
+				at = time.UnixMilli(ts)
+			}
+			a.favoriteSticker(evt.Index, evt.GetStickerAction(), at)
+		}
+		if c := evt.GetLidContactAction(); c != nil && len(evt.Index) > 1 && evt.Index[0] == appstate.IndexLIDContact {
+			if lid, err := types.ParseJID(evt.Index[1]); err == nil {
+				a.learn(ctx, lid, c.GetFirstName(), c.GetFullName(), c.GetUsername())
+			}
+		}
 	case *events.AppStateSyncComplete:
 		a.sayMe()
 		a.ShowOnline(ctx) // the first time it couldn't: that needs the name
@@ -228,6 +242,8 @@ func (a *WhatsmeowAdapter) handleHistory(ctx context.Context, data *waHistorySyn
 	if data == nil || a.callbacks.OnHistory == nil {
 		return
 	}
+	a.recentStickers(data.GetRecentStickers())
+	a.namesInHistory(ctx, data)
 	switch data.GetSyncType() {
 	case waHistorySync.HistorySync_INITIAL_BOOTSTRAP, waHistorySync.HistorySync_RECENT, waHistorySync.HistorySync_FULL, waHistorySync.HistorySync_ON_DEMAND:
 	case waHistorySync.HistorySync_PUSH_NAME:

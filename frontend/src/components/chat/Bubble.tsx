@@ -264,7 +264,7 @@ export const Bubble = memo(function Bubble({
             {
               '--meta': fromMe ? 'var(--c-out-meta)' : 'var(--c-ink2)',
               // A sticker with nothing else has no bubble
-              backgroundColor: (sticker && !quote) || (photo && !above && !text) ? 'transparent' : fromMe ? 'var(--c-out)' : 'var(--c-in)',
+              backgroundColor: sticker || (photo && !above && !text) ? 'transparent' : fromMe ? 'var(--c-out)' : 'var(--c-in)',
             } as React.CSSProperties
           }
           className={cn(
@@ -273,7 +273,9 @@ export const Bubble = memo(function Bubble({
             tail && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
             wide
               ? 'p-0'
-              : quote || sticker
+              : sticker
+              ? 'p-0'
+              : quote
               ? 'p-1'
               : voice || file || poll
                 ? 'px-2.5 py-1.5'
@@ -282,7 +284,16 @@ export const Bubble = memo(function Bubble({
         >
           {tail && !(sticker && !quote) && <Tail fromMe={fromMe} />}
           <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', wide && 'w-[340px] max-w-full')}>
-            <div className={cn(wide && above && 'px-1 pt-1', wide && above && !quote && 'pb-1')}>
+            <div
+              className={cn(
+                wide && above && 'px-1 pt-1',
+                wide && above && !quote && 'pb-1',
+                // What it answers has a small bubble of its own: a long message must not make the sticker's wide
+                sticker && quote && 'mb-1 w-[240px] max-w-full rounded-[10px] px-1 pt-1 pb-px',
+                sticker && quote && (fromMe ? 'ms-auto bg-out' : 'bg-in'),
+                sticker && quote && tail && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
+              )}
+            >
             {named && (
               <p
                 className={cn('truncate text-[14px] leading-5 font-semibold', (wide || quote) && 'px-1.5')}
@@ -389,9 +400,9 @@ export const Bubble = memo(function Bubble({
 
             {sticker && (
               <div className={cn('flex flex-col', fromMe ? 'items-end' : 'items-start')}>
-                <Sticker media={sticker} />
+                <Sticker message={message} media={sticker} />
                 <span
-                  className={cn('mt-0.5 flex rounded-full px-1.5 py-[3px]', !quote && (fromMe ? 'bg-out' : 'bg-in'))}
+                  className={cn('mt-0.5 flex rounded-full px-1.5 py-[3px]', fromMe ? 'bg-out' : 'bg-in')}
                 >
                   {meta}
                 </span>

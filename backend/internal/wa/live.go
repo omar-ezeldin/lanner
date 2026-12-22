@@ -44,6 +44,9 @@ type Phone interface {
 	Block(ctx context.Context, id string, blocked bool) error
 	Leave(ctx context.Context, id string) error
 	SetMember(ctx context.Context, group, person string, role *string) error
+	Sticker(ctx context.Context, raw []byte) ([]byte, error)
+	AskStickers(ctx context.Context) error
+	AskPeople(ctx context.Context) error
 	Download(ctx context.Context, m domain.MessageRecord, raw []byte) ([]byte, error)
 }
 
@@ -296,7 +299,10 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 				}
 			}
 			m.changed(acc)
-			go m.meet(acc)
+			go func() {
+				m.meet(acc)
+				m.askOnce(acc)
+			}()
 		})
 	}
 	c.OnLeft = func(chatID string) {
@@ -312,6 +318,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			m.emitChat(acc, id)
 		})
 	}
+	c.OnStickers = func(news map[string]func(*keptSticker)) { with(func(acc *managedAccount) { acc.keep(news) }) }
 	c.OnPlace = func(chatID string) {
 		with(func(acc *managedAccount) {
 			if acc.place(chatID) {
@@ -840,25 +847,4 @@ func (m *Manager) MessageInfo(accountID, chatID, msgID string) (domain.MessageIn
 	}
 	info, err := acc.store.MessageInfo(chatID, msgID)
 	return info, mapStoreErr(err)
-}
-
-// Stickers lists the ones that were sent or received, to be sent again.
-func (m *Manager) Stickers(accountID string) ([]domain.ClipChoice, error) {
-	acc, err := m.getAccount(accountID)
-	if err != nil {
-		return nil, err
-	}
-	found, err := acc.store.Stickers(60)
-	if err != nil {
-		return nil, mapStoreErr(err)
-	}
-	out := make([]domain.ClipChoice, 0, len(found))
-	for _, s := range found {
-		c := domain.ClipChoice{ID: s.ID, Label: s.Media.Caption, URL: s.Media.FullURL, MimeType: s.Media.MimeType, SizeBytes: s.Media.SizeBytes, Width: s.Media.Width, Height: s.Media.Height}
-		if c.Label == "" {
-			c.Label = "Sticker"
-		}
-		out = append(out, c)
-	}
-	return out, nil
 }

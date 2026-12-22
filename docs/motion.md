@@ -100,3 +100,7 @@ To catch subtle frame drops, overshoot, misaligned `layoutId` anchors, or clippi
 - **Rules:**
   - Slow-motion mode must be strictly disabled or unobtrusive in default production user sessions unless explicitly invoked.
   - Use it alongside Playwright visual checks whenever tuning springs or adding a new `layoutId`.
+
+## The highlight in the chat list
+
+One highlight (`useSlidingHover`) slides to the row under the pointer and snaps onto it (170 ms, `transform` only). It fades in at the first row and out when the pointer leaves, jumps along while the list scrolls, follows a row that moves, and jumps with reduced motion. The keyboard has its focus ring instead.

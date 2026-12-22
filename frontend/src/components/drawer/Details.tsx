@@ -29,7 +29,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { cn } from '@/lib/cn';
 import { focusMessageBox } from '@/lib/focus';
-import { formatBytes, formatCount, formatDuration, formatSidebarTime } from '@/lib/format';
+import { formatBytes, formatCount, formatDuration, formatSidebarTime, isNumber } from '@/lib/format';
 import { saveChat } from '@/lib/saveChat';
 import { Member } from '@/components/drawer/Member';
 import { useSlidePresence } from '@/motion/useSlidePresence';
@@ -113,7 +113,7 @@ export function Details({
               title="Copy the number"
               className="press focus-ring-in mt-0.5 flex h-8 items-center gap-2 rounded-lg px-2.5 text-[14px] text-ink2 tabular-nums hover:bg-hover hover:text-ink"
             >
-              <span dir="ltr">{details.phoneNumber}</span>
+              {isNumber(chat.title) ? 'Copy the number' : <span dir="ltr">{details.phoneNumber}</span>}
               <Copy size={14} strokeWidth={1.75} aria-hidden="true" />
             </button>
           )}

@@ -1,11 +1,13 @@
 package wa
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"os"
 	"path/filepath"
 	"strings"
@@ -442,5 +444,100 @@ func TestUsernameInsteadOfANumber(t *testing.T) {
 	}
 	if got := usernameIn(waBinary.Node{Tag: "user", Content: []waBinary.Node{{Tag: "username", Content: []byte("x")}}}); got != "x" {
 		t.Fatal(got)
+	}
+}
+
+func webpBy(name, owner string) []byte {
+	part := []byte("II*\x00{\"sticker-pack-name\":\"" + name + "\",\"sticker-pack-publisher\":\"" + owner + "\"}")
+	if len(part)%2 == 1 {
+		part = append(part, 0)
+	}
+	body := append([]byte("WEBPVP8 \x02\x00\x00\x00abEXIF"), byte(len(part)), 0, 0, 0)
+	body = append(body, part...)
+	return append([]byte{'R', 'I', 'F', 'F', byte(len(body)), 0, 0, 0}, body...)
+}
+
+func TestStickers(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	ctx := context.Background()
+	if name, owner := stickerPack(webpBy("Cats", "Ben")); name != "Cats" || owner != "Ben" {
+		t.Fatal(name, owner)
+	}
+	for _, bad := range [][]byte{nil, []byte("RIFF"), []byte("RIFF\x00\x00\x00\x00WEBPEXIF\xff\xff\xff\xff{}")} {
+		if name, _ := stickerPack(bad); name != "" {
+			t.Fatal(name)
+		}
+	}
+	one := func(id string, mine bool, enc, sha byte, at int64) *waHistorySync.HistorySyncMsg {
+		return web(benJID, id, mine, benJID, at, &waE2E.Message{StickerMessage: &waE2E.StickerMessage{Mimetype: proto.String("image/webp"),
+			FileEncSHA256: bytes.Repeat([]byte{enc}, 32), FileSHA256: bytes.Repeat([]byte{sha}, 32), DirectPath: proto.String("/x"), MediaKey: []byte{1}}})
+	}
+	now := time.Now().Unix()
+	a.handleEvent(&events.HistorySync{Data: &waHistorySync.HistorySync{
+		SyncType: waHistorySync.HistorySync_INITIAL_BOOTSTRAP.Enum(), Progress: proto.Uint32(100),
+		RecentStickers: []*waHistorySync.StickerMetadata{{FileEncSHA256: bytes.Repeat([]byte{9}, 32), FileSHA256: bytes.Repeat([]byte{19}, 32), LastStickerSentTS: proto.Int64(now - 50)}},
+		Conversations: []*waHistorySync.Conversation{{ID: proto.String(benJID.String()), Messages: []*waHistorySync.HistorySyncMsg{
+			one("S1", false, 1, 11, now-30), one("S2", true, 2, 12, now-20), one("S3", false, 3, 12, now-10)}}},
+	}})
+	a.handleEvent(&events.AppState{Index: []string{"favoriteSticker", "x"}, SyncActionValue: &waSyncAction.SyncActionValue{Timestamp: proto.Int64(now * 1000),
+		StickerAction: &waSyncAction.StickerAction{FileEncSHA256: bytes.Repeat([]byte{7}, 32), IsFavorite: proto.Bool(true)}}})
+	list, err := m.Stickers("acc")
+	if err != nil || len(list) != 4 || !list[0].Favorite || list[1].UsedAt == "" || list[2].ID != "S3" || list[2].UsedAt == "" || list[3].ID != "S1" || list[3].UsedAt != "" {
+		t.Fatalf("%+v %v", list, err)
+	}
+
+	// One that came in a chat is kept, and stays when its message goes
+	blob, err := acc.media.PutBytes(webpBy("Cats", "Ben"), "image/webp", "")
+	if err != nil || acc.store.SetFile("S1", blob.SHA256) != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetStickerFavorite(ctx, "acc", "S1", true); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := m.StickerInfo(ctx, "acc", "S1"); err != nil || info != (domain.StickerInfo{Name: "Cats", Owner: "Ben", Favorite: true}) {
+		t.Fatalf("%+v %v", info, err)
+	}
+	list, _ = m.Stickers("acc")
+	key := ""
+	for _, c := range list {
+		if c.Favorite && c.ID == strings.Repeat("01", 32) {
+			key = c.ID
+		}
+	}
+	acc.shelf = shelf{} // as after a restart
+	if path, err := m.StickerFile(ctx, "acc", key); err != nil || path != acc.stickerPath(key) || len(list) != 4 {
+		t.Fatalf("%q %d %v", path, len(list), err)
+	}
+	if _, err := m.StickerFile(ctx, "acc", "../../settings"); err == nil {
+		t.Fatal("a path was taken")
+	}
+	if err := m.SetStickerFavorite(ctx, "acc", key, false); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := m.StickerInfo(ctx, "acc", "S1"); info.Favorite {
+		t.Fatal("still a favorite")
+	}
+}
+
+func TestNamesFromEveryPlace(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	hidden, saved := types.NewJID("990001", types.HiddenUserServer), types.NewJID("15550000077", types.DefaultUserServer)
+	said := web(benJID, "B1", false, benJID, time.Now().Unix(), says("hi"))
+	said.Message.PushName = proto.String("Benny")
+	a.handleEvent(&events.HistorySync{Data: &waHistorySync.HistorySync{
+		SyncType: waHistorySync.HistorySync_INITIAL_BOOTSTRAP.Enum(), Progress: proto.Uint32(100),
+		InlineContacts: []*waHistorySync.InlineContact{{PnJID: proto.String(saved.String()), FullName: proto.String("Sara Test")}},
+		Conversations: []*waHistorySync.Conversation{
+			{ID: proto.String(benJID.String()), Messages: []*waHistorySync.HistorySyncMsg{said}},
+			{ID: proto.String(saved.String()), Messages: []*waHistorySync.HistorySyncMsg{web(saved, "C1", false, saved, time.Now().Unix(), says("yo"))}},
+			{ID: proto.String(hidden.String()), Messages: []*waHistorySync.HistorySyncMsg{web(hidden, "D1", false, hidden, time.Now().Unix(), says("hey"))}}},
+	}})
+	a.handleEvent(&events.AppState{Index: []string{"lid_contact", hidden.String()}, SyncActionValue: &waSyncAction.SyncActionValue{
+		LidContactAction: &waSyncAction.LidContactAction{FullName: proto.String("Mona Test")}}})
+	m.meet(acc)
+	for jid, want := range map[types.JID]string{benJID: "Benny", saved: "Sara Test", hidden: "Mona Test"} {
+		if c, err := m.GetChat("acc", jid.String()); err != nil || c.Title != want {
+			t.Errorf("%q instead of %q %v", c.Title, want, err)
+		}
 	}
 }

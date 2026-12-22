@@ -155,6 +155,9 @@ export function normalizeSearchText(text: string): string {
     .replace(/ة/g, 'ه');
 }
 
+/** Somebody without a name is called by their number. */
+export const isNumber = (name: string) => /^\+[\d\s-]{6,}$/.test(name.trim());
+
 export function getInitials(name: string): string {
   const cleaned = name.trim();
   if (!cleaned) {

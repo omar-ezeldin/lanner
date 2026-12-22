@@ -1,8 +1,11 @@
 package wa
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"go.mau.fi/whatsmeow/appstate"
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"io"
 	"net/http"
 	"net/url"
@@ -332,6 +335,73 @@ func (a *WhatsmeowAdapter) group(ctx context.Context, g *types.GroupInfo) domain
 	}
 	d.AdminsOnly = g.IsAnnounce && !admin
 	return d
+}
+
+// learn keeps what the phone calls somebody. The library leaves out those who are saved under
+// their hidden address only, and everything the history says.
+func (a *WhatsmeowAdapter) learn(ctx context.Context, jid types.JID, first, full, username string) {
+	if jid.User == "" || a.isMe(jid) {
+		return
+	}
+	if first != "" || full != "" {
+		_ = a.cli.Store.Contacts.PutContactName(ctx, jid.ToNonAD(), first, full)
+	}
+	if username != "" {
+		a.usernames.put(jid, username)
+	}
+}
+
+// namesInHistory reads the names that come with the history: the saved ones, the usernames, and
+// what people called themselves in their messages.
+func (a *WhatsmeowAdapter) namesInHistory(ctx context.Context, data *waHistorySync.HistorySync) {
+	for _, c := range data.GetInlineContacts() {
+		for _, id := range []string{c.GetPnJID(), c.GetLidJID()} {
+			if jid, err := types.ParseJID(id); err == nil && id != "" {
+				a.learn(ctx, jid, c.GetFirstName(), c.GetFullName(), c.GetUsername())
+			}
+		}
+	}
+	for _, one := range data.GetAccounts() {
+		if jid, err := types.ParseJID(one.GetLid()); err == nil && one.GetLid() != "" && !one.GetIsUsernameDeleted() {
+			a.learn(ctx, jid, "", "", one.GetUsername())
+		}
+	}
+	met := map[types.JID]bool{}
+	for _, conv := range data.GetConversations() {
+		for _, m := range conv.GetMessages() {
+			web := m.GetMessage()
+			name, from := web.GetPushName(), web.GetParticipant()
+			if from == "" {
+				from = cmp.Or(web.GetKey().GetParticipant(), web.GetKey().GetRemoteJID())
+			}
+			jid, err := types.ParseJID(from)
+			jid = jid.ToNonAD()
+			if err != nil || name == "" || name == "-" || web.GetKey().GetFromMe() || met[jid] || a.isMe(jid) ||
+				(jid.Server != types.DefaultUserServer && jid.Server != types.HiddenUserServer) {
+				continue
+			}
+			met[jid] = true // the newest message is the first
+			if c, err := a.cli.Store.Contacts.GetContact(ctx, jid); err == nil && c.PushName == "" {
+				_, _, _ = a.cli.Store.Contacts.PutPushName(ctx, jid, name)
+			}
+		}
+	}
+}
+
+// AskPeople has WhatsApp send the list of contacts again, for who was left out the first time.
+func (a *WhatsmeowAdapter) AskPeople(ctx context.Context) error {
+	return a.again(ctx, appstate.WAPatchCriticalUnblockLow)
+}
+
+// again fetches a whole part of the phone's settings, and tells about each thing in it.
+func (a *WhatsmeowAdapter) again(ctx context.Context, part appstate.WAPatchName) error {
+	if !a.IsConnected() {
+		return errOffline
+	}
+	// Otherwise the library reads a full set without telling
+	a.cli.EmitAppStateEventsOnFullSync = true
+	defer func() { a.cli.EmitAppStateEventsOnFullSync = false }()
+	return a.cli.FetchAppState(ctx, part, true, false)
 }
 
 func (a *WhatsmeowAdapter) handlePeople(ctx context.Context, raw any) {

@@ -6,6 +6,7 @@ import {
   type BootstrapSnapshot,
   type ChatDetails,
   type ClipChoice,
+  type StickerInfo,
   type ChatChange,
   type Call,
   type MessageInfo,
@@ -719,6 +720,14 @@ export class WsTransport implements Transport {
 
   listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]> {
     return this.request<ClipChoice[]>('GET', '/api/stickers', { query: input });
+  }
+
+  getStickerInfo(input: { accountId: AccountId; id: string }): Promise<StickerInfo> {
+    return this.request<StickerInfo>('GET', '/api/stickers/info', { query: input });
+  }
+
+  async setStickerFavorite(input: { accountId: AccountId; id: string; on: boolean }): Promise<void> {
+    await this.request('POST', '/api/stickers/favorite', { body: input });
   }
 
   searchGifs(input: { accountId: AccountId; query?: string; cursor?: string }): Promise<GifPage> {

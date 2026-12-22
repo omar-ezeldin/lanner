@@ -242,6 +242,15 @@ type ClipChoice struct {
 	SizeBytes int64  `json:"sizeBytes"`
 	Width     int    `json:"width"`
 	Height    int    `json:"height"`
+	Favorite  bool   `json:"favorite,omitempty"`
+	UsedAt    string `json:"usedAt,omitempty"`
+}
+
+// StickerInfo is what a sticker's file says about it.
+type StickerInfo struct {
+	Name     string `json:"name,omitempty"`
+	Owner    string `json:"owner,omitempty"`
+	Favorite bool   `json:"favorite"`
 }
 
 // MessageInfo says who has got a message, and when.

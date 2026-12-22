@@ -3,7 +3,6 @@ import {
   Download,
   Forward,
   Heart,
-  HeartOff,
   Info,
   Link2,
   ListChecks,
@@ -24,7 +23,7 @@ import { cn } from '@/lib/cn';
 import { focusMessageBox } from '@/lib/focus';
 import { MenuLine } from '@/components/ui/SubMenu';
 import { copyPhoto, copyText, saveFile } from '@/lib/copy';
-import { isFavoriteSticker, setFavoriteSticker, stickerFrom } from '@/lib/stickers';
+import { stickerShown } from '@/components/chat/Clip';
 import { canDeleteForEveryone, canWriteIn, useLannerStore } from '@/store/useLannerStore';
 import type { MessageRecord } from '@/transport';
 
@@ -70,8 +69,7 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
   const isNotes = useLannerStore((state) => state.chatDetailsById[message.chatId]?.isSelfChat ?? false);
   const { chatId, id, fromMe, media } = message;
   const text = message.body || media?.caption || '';
-  const sticker = media?.kind === 'sticker' ? stickerFrom(media) : undefined;
-  const favorite = sticker && isFavoriteSticker(s.activeAccountId, sticker.url);
+  const sticker = media?.kind === 'sticker';
   const file = media?.fullUrl;
   const canWrite = canWriteIn(chatId);
   const act = (action: () => unknown) => () => {
@@ -119,14 +117,8 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
       )}
       <MenuLine />
       {sticker ? (
-        <MenuItem
-          icon={favorite ? HeartOff : Heart}
-          onSelect={act(() => {
-            setFavoriteSticker(s.activeAccountId, sticker, !favorite);
-            s.showNotice(favorite ? 'Removed from your favorite stickers' : 'Added to your favorite stickers');
-          })}
-        >
-          {favorite ? 'Remove from favorites' : 'Add to favorites'}
+        <MenuItem icon={Heart} onSelect={act(() => s.setStickerCard(stickerShown(message)))}>
+          Name and save
         </MenuItem>
       ) : (
         <MenuItem icon={message.isStarred ? StarOff : Star} onSelect={act(() => s.starMessage(chatId, id, !message.isStarred))}>

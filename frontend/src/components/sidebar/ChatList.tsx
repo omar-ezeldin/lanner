@@ -4,6 +4,7 @@ import { ChatRow, ROW_HEIGHT } from '@/components/sidebar/ChatRow';
 import { CommunityRow } from '@/components/sidebar/CommunityRow';
 import { listRows, openKey, type ListRow } from '@/lib/communities';
 import { useListShift } from '@/motion/useListShift';
+import { useSlidingHover } from '@/motion/useSlidingHover';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary } from '@/transport';
 
@@ -35,6 +36,7 @@ export function ChatList({
   const ids = useMemo(() => rows.map((r) => r.id), [rows]);
   const inside = useMemo(() => new Set(rows.flatMap((r) => (r.kind === 'chat' && r.inside ? [r.id] : []))), [rows]);
   useListShift(scrollRef, ids, ROW_HEIGHT, inside);
+  const hover = useSlidingHover(rows.length, ROW_HEIGHT, ids);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -59,6 +61,7 @@ export function ChatList({
       ref={scrollRef}
       role="region"
       aria-label={label}
+      {...hover.handlers}
       className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pb-2"
       onKeyDown={(e) => {
         const here = (e.target as HTMLElement).closest<HTMLElement>('[data-row-id]')?.dataset.rowId;
@@ -77,6 +80,13 @@ export function ChatList({
       }}
     >
       <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        <div
+          ref={hover.mark}
+          aria-hidden="true"
+          data-hover-mark
+          className="hover-mark absolute inset-x-2 top-0 rounded-xl bg-hover"
+          style={{ height: ROW_HEIGHT }}
+        />
         <div
           aria-hidden="true"
           className="travel absolute inset-x-2 top-0 rounded-xl bg-active"
@@ -97,7 +107,7 @@ export function ChatList({
               style={{ height: ROW_HEIGHT, transform: `translateY(${item.start}px)` }}
             >
               {row.kind === 'community' ? (
-                <CommunityRow community={row.community} chats={row.chats} open={row.open} active={item.index === at} />
+                <CommunityRow community={row.community} chats={row.chats} open={row.open} />
               ) : (
                 <ChatRow
                   chat={row.chat}

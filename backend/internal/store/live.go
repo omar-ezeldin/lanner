@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
@@ -590,20 +589,31 @@ func (s *AccountStore) SetPhone(chatID, phone string) error {
 	})
 }
 
-// Stickers lists the stickers somebody sent or got, each once, the newest first.
-func (s *AccountStore) Stickers(limit int) ([]domain.MessageRecord, error) {
-	ids, err := s.ids(fmt.Sprintf(`SELECT id FROM (
-		SELECT id, MAX(created_at) AS at FROM messages
-		WHERE kind = 'sticker' AND deleted_scope IS NULL AND media_sha256 IS NOT NULL GROUP BY media_sha256)
-		ORDER BY at DESC LIMIT %d;`, limit))
+// Sticker is a sticker message, with what is needed to load and compare it.
+type Sticker struct {
+	ID, SHA256, CreatedAt string
+	FromMe                bool
+	Raw                   []byte
+	Media                 domain.MediaAttachment
+}
+
+// Stickers lists every sticker message, the newest first.
+func (s *AccountStore) Stickers() ([]Sticker, error) {
+	rows, err := s.db.Query(`SELECT id, COALESCE(media_sha256, ''), created_at, from_me, raw, media_json FROM messages
+		WHERE kind = 'sticker' AND deleted_scope IS NULL ORDER BY created_at DESC LIMIT 5000;`)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]domain.MessageRecord, 0, len(ids))
-	for _, id := range ids {
-		if m, err := s.GetMessage(id); err == nil {
-			out = append(out, m)
+	defer rows.Close()
+	var out []Sticker
+	for rows.Next() {
+		var one Sticker
+		var media sql.NullString
+		if err := rows.Scan(&one.ID, &one.SHA256, &one.CreatedAt, &one.FromMe, &one.Raw, &media); err != nil {
+			return nil, err
 		}
+		readExtra(media.String, &one.Media)
+		out = append(out, one)
 	}
-	return out, nil
+	return out, rows.Err()
 }

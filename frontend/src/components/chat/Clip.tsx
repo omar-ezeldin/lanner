@@ -1,11 +1,11 @@
-import { Play, Volume2, VolumeX } from 'lucide-react';
+import { ImageOff, Play, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Swap } from '@/components/ui/Swap';
 import { useLannerStore } from '@/store/useLannerStore';
 import { formatDuration } from '@/lib/format';
 import { useVideoRetry } from '@/lib/useVideoRetry';
 import { prefersReducedMotion } from '@/motion/springs';
-import type { MediaAttachment } from '@/transport';
+import type { MediaAttachment, MessageRecord, StickerShown } from '@/transport';
 
 /**
  * A GIF: a silent video in a loop. It runs only while it is in view and the
@@ -76,9 +76,17 @@ export function Gif({ media }: { media: MediaAttachment }) {
 /** Only one sticker is heard at a time. */
 let quiet: (() => void) | null = null;
 
-/** Muted in the chat, and it says so; a press plays its sound once, another one mutes it. */
-export function Sticker({ media }: { media: MediaAttachment }) {
+export const stickerShown = (message: MessageRecord): StickerShown => ({
+  id: message.id,
+  url: message.media?.fullUrl ?? message.media?.thumbUrl ?? '',
+  label: message.media?.caption || 'Sticker',
+  sentBy: message.fromMe ? undefined : message.senderName,
+});
+
+/** A press shows it by itself. Its sound has a button of its own: muted in the chat, once when pressed. */
+export function Sticker({ message, media }: { message: MessageRecord; media: MediaAttachment }) {
   const [playing, setPlaying] = useState(false);
+  const [missing, setMissing] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
   const stop = useCallback(() => {
     audio.current?.pause();
@@ -90,15 +98,30 @@ export function Sticker({ media }: { media: MediaAttachment }) {
 
   const name = `Sticker${media.caption ? `: ${media.caption}` : ''}`;
   const picture = (
-    <img
-      src={media.fullUrl ?? media.thumbUrl}
-      alt={name}
-      width={160}
-      height={160}
-      draggable={false}
-      className="travel h-40 w-40 object-contain"
-      style={{ transform: playing ? 'scale(1.08)' : 'none' }}
-    />
+    <button
+      type="button"
+      onClick={() => useLannerStore.getState().setStickerCard(stickerShown(message))}
+      aria-label={`${name}. Show its name, or save it`}
+      className="press focus-ring-in block rounded-xl"
+    >
+      {missing ? (
+        <span className="flex h-40 w-40 flex-col items-center justify-center gap-2 rounded-xl bg-inset text-[12px] text-ink2">
+          <ImageOff size={22} strokeWidth={1.75} aria-hidden="true" />
+          Sticker is gone
+        </span>
+      ) : (
+        <img
+          src={media.fullUrl ?? media.thumbUrl}
+          alt=""
+          width={160}
+          height={160}
+          draggable={false}
+          onError={() => setMissing(true)}
+          className="travel h-40 w-40 object-contain"
+          style={{ transform: playing ? 'scale(1.08)' : 'none' }}
+        />
+      )}
+    </button>
   );
   if (!media.soundUrl) return picture;
 
@@ -120,23 +143,20 @@ export function Sticker({ media }: { media: MediaAttachment }) {
     });
   };
   return (
-    <button
-      type="button"
-      onClick={press}
-      aria-label={`${name}. ${playing ? 'Sound on, mute it' : 'Muted, play the sound'}`}
-      title={playing ? 'Mute' : 'Play the sound'}
-      className="focus-ring-in relative block rounded-xl"
-    >
+    <span className="relative block">
       {picture}
-      <span
-        aria-hidden="true"
-        className="absolute right-1 bottom-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white"
+      <button
+        type="button"
+        onClick={press}
+        aria-label={playing ? 'Mute the sticker' : 'Play the sticker’s sound'}
+        title={playing ? 'Mute' : 'Play the sound'}
+        className="press focus-ring absolute right-1 bottom-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white"
       >
         <Swap id={playing ? 'on' : 'off'}>
           {playing ? <Volume2 size={16} strokeWidth={2} /> : <VolumeX size={16} strokeWidth={2} />}
         </Swap>
-      </span>
-    </button>
+      </button>
+    </span>
   );
 }
 

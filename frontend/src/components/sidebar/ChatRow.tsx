@@ -62,7 +62,6 @@ export const ChatRow = memo(function ChatRow({
           inside ? 'ps-9' : 'ps-2.5',
           // A file is held over it
           'data-drop:outline-2 data-drop:-outline-offset-2 data-drop:outline-green-text data-drop:outline-dashed',
-          !active && 'row-hover',
           menuAt && 'row-held',
         )}
       >
@@ -149,7 +148,7 @@ export const ChatRow = memo(function ChatRow({
         title="Options"
         onClick={(e) => setMenuAt(pointBelow(e.currentTarget, e.detail === 0))}
         className={cn(
-          'fade focus-ring-in absolute top-3 right-4 flex h-6 w-6 items-center justify-center rounded-full text-ink2 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-ink',
+          'row-more focus-ring-in absolute top-3 right-4 flex h-6 w-6 items-center justify-center rounded-full text-ink2 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-ink',
           menuAt && 'opacity-100',
         )}
       >

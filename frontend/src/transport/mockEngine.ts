@@ -16,6 +16,7 @@ import {
   type BootstrapSnapshot,
   type ChatDetails,
   type ClipChoice,
+  type StickerInfo,
   type ChatChange,
   type Call,
   type MessageInfo,
@@ -550,8 +551,38 @@ export class MockEngine implements Transport {
   }
 
   async listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]> {
-    this.getAccountStore(input.accountId);
-    return clone(DEMO_STICKERS);
+    const store = this.getAccountStore(input.accountId);
+    const kept = this.stickersKept.get(input.accountId) ?? new Set<string>();
+    const mine = Object.values(store.messagesByChat).flat().filter((m) => m.fromMe && m.kind === 'sticker' && !m.deleted);
+    const list = DEMO_STICKERS.map((s) => {
+      const usedAt = mine.filter((m) => m.media?.fullUrl === s.url).map((m) => m.createdAt).sort().at(-1);
+      return { ...s, ...(kept.has(s.url) && { favorite: true }), ...(usedAt && { usedAt }) };
+    });
+    return clone(list);
+  }
+
+  private stickersKept = new Map<string, Set<string>>();
+
+  private stickerUrl(input: { accountId: AccountId; id: string }): string {
+    const store = this.getAccountStore(input.accountId);
+    const url =
+      DEMO_STICKERS.find((s) => s.id === input.id)?.url ??
+      Object.values(store.messagesByChat).flat().find((m) => m.id === input.id)?.media?.fullUrl;
+    if (!url) throw new LannerTransportError({ code: 'NOT_FOUND', message: 'No such sticker', retryable: false });
+    return url;
+  }
+
+  async getStickerInfo(input: { accountId: AccountId; id: string }): Promise<StickerInfo> {
+    const url = this.stickerUrl(input);
+    return { name: 'Around Cairo', owner: 'Lanner demo', favorite: this.stickersKept.get(input.accountId)?.has(url) ?? false };
+  }
+
+  async setStickerFavorite(input: { accountId: AccountId; id: string; on: boolean }): Promise<void> {
+    const url = this.stickerUrl(input);
+    const kept = this.stickersKept.get(input.accountId) ?? new Set<string>();
+    if (input.on) kept.add(url);
+    else kept.delete(url);
+    this.stickersKept.set(input.accountId, kept);
   }
 
   async searchGifs(input: { accountId: AccountId; query?: string; cursor?: string }): Promise<GifPage> {

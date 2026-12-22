@@ -8,7 +8,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/IconButton';
 import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { focusMessageBox } from '@/lib/focus';
-import { formatCount, formatLastSeen } from '@/lib/format';
+import { formatCount, formatLastSeen, isNumber } from '@/lib/format';
 import { useSlidePresence } from '@/motion/useSlidePresence';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatDetails, ChatSummary, MessageRecord, SearchHit } from '@/transport';
@@ -65,7 +65,7 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
   } else if (chat.presence === 'online') status = 'online';
   else if (chat.lastSeenAt) status = formatLastSeen(chat.lastSeenAt);
   // Not known: their number says more than "offline"
-  else status = details?.phoneNumber ?? '';
+  else status = isNumber(chat.title) ? '' : (details?.phoneNumber ?? '');
 
   return (
     <header className="absolute inset-x-0 top-0 z-30">
