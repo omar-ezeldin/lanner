@@ -28,7 +28,7 @@ export type ClusterPosition = 'single' | 'first' | 'middle' | 'last';
 function SaveMark({ busy, label, className }: { busy: boolean; label?: boolean; className?: string }) {
   const words = label ? { 'aria-label': busy ? 'Getting the file' : 'Save' } : { 'aria-hidden': true as const };
   return busy ? (
-    <LoaderCircle size={18} strokeWidth={2} {...words} className={cn('shrink-0 animate-spin', className)} />
+    <LoaderCircle size={18} strokeWidth={2} {...words} className={cn('shrink-0 animate-spin motion-reduce:animate-none', className)} />
   ) : (
     <Download size={18} strokeWidth={1.75} {...words} className={cn('shrink-0', className)} />
   );
