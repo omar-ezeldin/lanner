@@ -659,6 +659,8 @@ export const Timeline = memo(function Timeline({
         aria-live="polite"
         className="@container min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-[clamp(14px,4cqw,56px)] outline-none"
         tabIndex={-1}
+        // What Tab goes to stops clear of the header and the message box
+        style={{ scrollPaddingTop: topInset, scrollPaddingBottom: bottomInset }}
       >
         {rows.length === 0 && loading ? null : rows.length === 0 ? (
           <div className="flex h-full items-center justify-center">
