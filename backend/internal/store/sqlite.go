@@ -587,8 +587,8 @@ func (s *AccountStore) ListChats(filter domain.ChatFilter, cursor string, limit 
 	if limit <= 0 {
 		limit = 50
 	}
-	if limit > 200 {
-		limit = 200
+	if limit > 500 {
+		limit = 500
 	}
 
 	var conds []string
@@ -683,16 +683,95 @@ LIMIT ?;`, strings.Join(conds, " AND "))
 		nextCursor = encodeChatCursor(boolToInt(last.IsPinned), last.LastActivityAt, last.ID)
 	}
 
+	if err := s.addLast(items, lastMsgIDs); err != nil {
+		return nil, "", err
+	}
+	return items, nextCursor, nil
+}
+
+// addLast gives every chat its last message and what was reacted since, with one question
+// for all of them: the list has hundreds, and it is what a start waits for.
+func (s *AccountStore) addLast(items []domain.ChatSummary, lastMsgIDs []string) error {
+	last, err := s.messagesByID(lastMsgIDs)
+	if err != nil {
+		return err
+	}
+	rows, err := s.db.Query(`SELECT m.chat_id, r.message_id, r.emoji, r.sender_name, r.from_me, MAX(r.updated_at)
+FROM message_reactions r CROSS JOIN messages m ON m.id = r.message_id
+CROSS JOIN chats c ON c.id = m.chat_id CROSS JOIN messages l ON l.id = c.last_message_id
+WHERE r.updated_at > l.created_at AND m.deleted_scope IS NULL AND (m.from_me = 1 OR r.from_me = 1)
+GROUP BY m.chat_id;`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	reactions, about := map[string]*domain.LastReaction{}, map[string]string{}
+	var ids []string
+	for rows.Next() {
+		var chat, id, at string
+		var r domain.LastReaction
+		if err := rows.Scan(&chat, &id, &r.Emoji, &r.SenderName, &r.FromMe, &at); err != nil {
+			return err
+		}
+		reactions[chat], about[chat] = &r, id
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	reacted, err := s.messagesByID(ids)
+	if err != nil {
+		return err
+	}
 	for i := range items {
-		if lastMsgIDs[i] != "" {
-			if msg, msgErr := s.GetMessage(lastMsgIDs[i]); msgErr == nil {
-				items[i].LastMessage = &msg
-				items[i].LastReaction = s.lastReaction(items[i].ID, msg.CreatedAt)
-			}
+		if msg, ok := last[lastMsgIDs[i]]; ok {
+			items[i].LastMessage = &msg
+		}
+		if msg, ok := reacted[about[items[i].ID]]; ok && items[i].LastMessage != nil {
+			r := reactions[items[i].ID]
+			r.Message = msg
+			items[i].LastReaction = r
 		}
 	}
+	return nil
+}
 
-	return items, nextCursor, nil
+func (s *AccountStore) messagesByID(ids []string) (map[string]domain.MessageRecord, error) {
+	found := make(map[string]domain.MessageRecord, len(ids))
+	if len(ids) == 0 {
+		return found, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := s.db.Query(`
+SELECT id, chat_id, account_id, sender_id, sender_name, sender_color,
+	from_me, kind, body, dir, status, reply_to_id,
+	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at, extra, sender_jid
+FROM messages WHERE id IN (?`+strings.Repeat(",?", len(ids)-1)+`);`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var msgs []domain.MessageRecord
+	for rows.Next() {
+		msg, err := scanMessageRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		msgs = append(msgs, msg)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.hydrateMessages(msgs); err != nil {
+		return nil, err
+	}
+	for _, msg := range msgs {
+		found[msg.ID] = msg
+	}
+	return found, nil
 }
 
 // lastReaction is the newest reaction in a chat since its last message, if it is about you.

@@ -10,6 +10,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -656,6 +657,12 @@ func TestReactionInTheList(t *testing.T) {
 		d, err := m.GetChat("acc", annaJID.String())
 		if err != nil {
 			t.Fatal(err)
+		}
+		// The list asks another way: it has to say the same
+		list, _, err := m.ListChats("acc", domain.ChatFilterAll, "", 500)
+		if err != nil || len(list) != 1 || list[0].LastMessage == nil || list[0].LastMessage.ID != d.LastMessage.ID ||
+			!reflect.DeepEqual(list[0].LastReaction, d.LastReaction) {
+			t.Fatalf("%+v %+v %v", list, d.LastReaction, err)
 		}
 		return d.LastReaction
 	}
