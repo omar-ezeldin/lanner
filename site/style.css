@@ -74,5 +74,5 @@ html:not(.flies) .quiet { background: var(--night); }
 
 /* The wing: the bright part stands still while the falcon turns round. Its wing covers everything, and behind it it has become night */
 #wing { position: fixed; z-index: 5; inset: 0; width: 100%; height: 100lvh; pointer-events: none; }
-.sweeps .fast { position: sticky; top: var(--pin); } .sweeps .quiet { margin-top: -90vh; min-height: 230vh; scroll-margin-top: -40vh; }
+.sweeps .fast { position: sticky; top: var(--pin); } .sweeps .quiet { margin-top: -10vh; min-height: 295vh; scroll-margin-top: -170vh; }
 .sweeps .quiet, .sweeps.night .fast { opacity: 0; pointer-events: none; } .sweeps.night .quiet { opacity: 1; pointer-events: auto; }

@@ -12,8 +12,8 @@
     end: { x: 0.5, y: 0.4, size: 0.23, fold: 0, flap: 0.2, bank: 0, pitch: 0.9, yaw: 0, tint: 0, sky: '#2fd67c', land: '#1fae62', far: '#28c36f', speed: 3, mark: 1, tall: { x: 0.5, y: 0.34, size: 0.3 } },
   };
   // Close up, the falcon is drawn on a canvas of its own, above everything
-  const root = document.documentElement, wing = document.getElementById('wing'), f = wing.getContext('2d'), SWAP = 0.43;
-  let pin = 0, sweep = 0, night = false, gone = false, heading = 1;
+  const root = document.documentElement, wing = document.getElementById('wing'), f = wing.getContext('2d'), SWAP = 0.43, RANGE = 2.5;
+  let pin = 0, sweep = 0, night = false, gone = false, pos = 0;
   const sections = [...document.querySelectorAll('[data-scene]')], mix = (a, b, t) => a + (b - a) * t, ease = (t) => t * t * (3 - 2 * t);
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), rgb = (c) => `rgb(${c.map(Math.round)})`;
   const blend = (a, b, t) => { const o = {}; for (const k in a) o[k] = k === 'tall' || k === 'rise' || k === 'ride' ? 0 : typeof a[k] === 'string' ? null : mix(a[k], b[k], t); for (const k of ['sky', 'land', 'far']) { const p = Array.isArray(a[k]) ? a[k] : hex(a[k]), q = Array.isArray(b[k]) ? b[k] : hex(b[k]); o[k] = p.map((v, i) => mix(v, q[i], t)); } return o; };
@@ -55,8 +55,7 @@
       const fast = stops.find((s) => s.name === 'fast'), quiet = stops.find((s) => s.name === 'quiet');
       // Out on one side while it's day, and round to its place once it is night
       if (!night && sweep > 0) {
-        const v = at(fast, fast.to), u = Math.min(1, sweep / 0.2), out = u * u; v.x += out * 0.8; v.size *= 1 + out * 0.3; v.bank += out * 0.9 * heading;
-        if (heading < 0) v.yaw = mix(v.yaw, -1.1, Math.min(1, u * 2.5)); // coming back it faces the way it flies
+        const v = at(fast, fast.to), u = Math.min(1, sweep / 0.2), out = u * u; v.x += out * 0.8; v.size *= 1 + out * 0.3; v.bank += out * 0.9;
         v.speed = Math.min(y, pin) / Math.max(1, h); v.gone = sweep > 0.2; return v;
       }
       if (night && (sweep < 1 || y < quiet.to)) { const v = at(quiet, quiet.from); v.speed = Math.min(y, quiet.to) / Math.max(1, h); v.gone = sweep < 0.7; return v; }
@@ -90,7 +89,7 @@
     const small = Math.min(size, h * 0.36), way = night && sweep < 1 ? landing(sweep) : null;
     if (way && !gone) {
       const calm = Math.max(0, (sweep - 0.85) / 0.15), px = Math.exp(way.s);
-      drawFalcon(g, { x: way.x, y: way.y + idle * px * 0.05 * calm, size: px, tones: TONES, ground: hexOf(sky), tint: Math.max(0, dark), pose: { fold: 0, flap: way.flap + beat * 0.07 * calm + beats(time) * (1 - calm), bank: way.bank + idle * 0.035 * calm, pitch: way.pitch, yaw: way.yaw } });
+      drawFalcon(g, { x: way.x, y: way.y + idle * px * 0.05 * calm, size: px, tones: TONES, ground: hexOf(sky), tint: Math.max(0, dark), pose: { fold: 0, flap: way.flap + beat * 0.07 * calm + beats(sweep) * (1 - calm), bank: way.bank + idle * 0.035 * calm, pitch: way.pitch, yaw: way.yaw } });
       return;
     }
     // The slices are straight and cut the curves short: once they have landed, the whole shape takes over
@@ -125,47 +124,41 @@
   }
   const IN = 0.2, OUT = SWAP + (SWAP - IN);
   function passing(t) {
-    const c = w / h > 0.9 ? COVER.wide : COVER.tall, S = Math.max(w / c.a, h / c.b) * 1.12, x = w / 2 - c.ox * S, u = (heading * (t - SWAP)) / (OUT - SWAP), rolls = Math.max(0, -u - 0.08); // it rolls into the turn, so that its face comes first
-    const o = { x: x - u * (x + 1.35 * S), y: h / 2 - c.oy * S, size: S, yaw: c.yaw, bank: c.bank + Math.max(0, u) * 0.12 - rolls * 0.75, pitch: c.pitch + rolls * 0.5, flap: c.flap + u * u * 0.18 };
-    // On the way back it flies the other way, seen in a mirror
-    return heading > 0 ? o : { ...o, x: w - o.x, yaw: -o.yaw, bank: -o.bank };
+    const c = w / h > 0.9 ? COVER.wide : COVER.tall, S = Math.max(w / c.a, h / c.b) * 1.12, x = w / 2 - c.ox * S, u = (t - SWAP) / (OUT - SWAP), rolls = Math.max(0, -u - 0.08); // it rolls into the turn, so that its face comes first
+    return { x: x - u * (x + 1.35 * S), y: h / 2 - c.oy * S, size: S, yaw: c.yaw, bank: c.bank + Math.max(0, u) * 0.12 - rolls * 0.75, pitch: c.pitch + rolls * 0.5, flap: c.flap + u * u * 0.18 };
   }
   function landing(t) {
     const q = stops.find((s) => s.name === 'quiet').v, end = pxOf(q), high = q.y / 0.42; // on a phone all of it is above the text
     return along([
-      { t: 0.7, x: -1.4 * end, y: 0.14 * high * h, s: Math.log(end * 0.5), yaw: 1.3 * heading, bank: 0.35 * heading, pitch: 0.25, flap: 0.25 },
-      { t: 0.81, x: 0.4 * w, y: 0.12 * high * h, s: Math.log(end * 0.52), yaw: 1.15 * heading, bank: 0.5 * heading, pitch: 0.3, flap: 0.3 },
-      { t: 0.91, x: Math.min(0.87 * w, w - 0.3 * end), y: 0.24 * high * h, s: Math.log(end * 0.7), yaw: 0.35 * heading, bank: 0.55 * heading, pitch: 0.45, flap: 0.4 },
+      { t: 0.7, x: -1.4 * end, y: 0.14 * high * h, s: Math.log(end * 0.5), yaw: 1.3, bank: 0.35, pitch: 0.25, flap: 0.25 },
+      { t: 0.81, x: 0.4 * w, y: 0.12 * high * h, s: Math.log(end * 0.52), yaw: 1.15, bank: 0.5, pitch: 0.3, flap: 0.3 },
+      { t: 0.91, x: Math.min(0.87 * w, w - 0.3 * end), y: 0.24 * high * h, s: Math.log(end * 0.7), yaw: 0.35, bank: 0.55, pitch: 0.45, flap: 0.4 },
       { t: 1, x: q.x * w, y: q.y * h, s: Math.log(end), yaw: q.yaw, bank: q.bank, pitch: q.pitch, flap: q.flap },
     ], t);
   }
-  // Wingbeats: a few strong ones, then it glides
-  const beats = (time) => Math.sin(time / 150) * Math.max(0, Math.sin(time / 900)) * 0.3;
+  // Wingbeats on the way to its place; they belong to the way it has flown, like everything else
+  const beats = (t) => Math.sin(t * 75) * 0.22;
   function drawClose(t, time) {
     wing.hidden = t <= IN || t >= OUT; if (wing.hidden) return;
     f.clearRect(0, 0, w, h);
     const o = passing(t);
     drawFalcon(f, { x: o.x, y: o.y, size: o.size, tones: TONES, pose: { fold: 0, flap: o.flap, bank: o.bank, pitch: o.pitch, yaw: o.yaw } });
   }
-  // How long the whole flight would take at the speed of this moment: quick while there's nothing to see but the sky
-  const pace = () => { const u = heading * (sweep - SWAP); return sweep > OUT ? 3700 : sweep < IN ? 2800 : u < IN - SWAP + 0.07 ? 1300 : 3900; };
+  // How far the page is through the flight, 0 to 1, and where the falcon is then. The empty sky takes little of it
+  const WAY = [[0, 0], [0.163, 0.2], [0.19, 0.27], [0.633, 0.66], [1, 1]];
+  const flown = (y) => { const p = Math.min(1, Math.max(0, (y - pin) / (h * RANGE))), n = Math.max(1, WAY.findIndex((q) => p <= q[0])), a = WAY[n - 1], b = WAY[n]; return mix(a[1], b[1], (p - a[0]) / (b[0] - a[0])); };
   let last = 0, going = 0;
   function frame(time) {
     going = 0; const dt = Math.min(50, time - last || 16); last = time;
-    // Scrolling on starts the flight, and then it flies: a bird doesn't hang in the air when somebody stops scrolling.
-    // Scrolling back starts it the other way; one that is on its way finishes first, quicker.
-    const past = (scrollY - pin) / h, pair = document.querySelector('.pair').getBoundingClientRect(), seenNow = pair.bottom > 0 && pair.top < h;
-    const to = still.matches ? 0 : past > (night || sweep > 0 ? 0.05 : 0.1) ? 1 : 0;
-    if (still.matches || !shown || !seenNow) sweep = to;
-    else if (sweep !== to || (sweep > 0 && sweep < 1)) {
-      if (sweep === 0) heading = 1; else if (sweep === 1) heading = -1;
-      const before = sweep; sweep = Math.min(1, Math.max(0, sweep + heading * (dt / pace()) * ((to === 1) === heading > 0 ? 1 : 1.8)));
-      // The change itself waits until everything is covered
-      if (before < SWAP !== sweep < SWAP) sweep = heading > 0 ? SWAP : SWAP - 0.001;
-    }
+    // Everything follows from where the page is, and from nothing else: scrolled fast it flies fast, and back it goes the
+    // same way. Only the steps of a mouse wheel are rounded off. A jump to somewhere else is a jump here too
+    const off = scrollY - pos; pos = still.matches || !shown || Math.abs(off) < 0.3 || Math.abs(off) > h * 2.5 ? scrollY : pos + off * (1 - Math.exp(-dt / 25));
+    const before = sweep; sweep = still.matches ? 0 : flown(pos);
+    // However fast, there is one picture with everything covered between day and night
+    if (shown && Math.abs(off) <= h * 2.5 && before < SWAP !== sweep < SWAP) sweep = night ? SWAP - 0.001 : SWAP;
     const turned = night !== sweep >= SWAP; night = sweep >= SWAP; if (turned) root.classList.toggle('night', night);
-    const goal = wanted(scrollY); gone = goal.gone && sweep > 0 && sweep < 1; const t = still.matches || !shown || turned ? 1 : 1 - Math.exp(-dt / 110);
-    shown = shown ? blend(shown, goal, t) : goal; seen = mix(seen, seenGoal, still.matches ? 1 : 1 - Math.exp(-dt / 160));
+    shown = wanted(still.matches ? scrollY : pos); gone = !!shown.gone && sweep > 0 && sweep < 1;
+    seen = mix(seen, seenGoal, still.matches ? 1 : 1 - Math.exp(-dt / 160));
     draw(shown, time); drawClose(still.matches ? 0 : sweep, time); if (!still.matches && !document.hidden) go();
   }
   const go = () => { if (!going) going = requestAnimationFrame(frame); };
@@ -181,7 +174,7 @@
 
   const button = document.getElementById('switch'), she = document.getElementById('she');
   // Reached with the keyboard it may still be day up there: go to where the falcon has landed
-  button.addEventListener('focus', () => { if (button.matches(':focus-visible') && scrollY < pin + h * 0.2) requestAnimationFrame(() => document.querySelector('.quiet').scrollIntoView()); });
+  button.addEventListener('focus', () => { if (button.matches(':focus-visible') && scrollY < pin + h * RANGE) requestAnimationFrame(() => document.querySelector('.quiet').scrollIntoView()); });
   button.addEventListener('click', () => {
     const quiet = button.getAttribute('aria-checked') !== 'true';
     button.setAttribute('aria-checked', quiet); document.body.classList.toggle('seen', !quiet); seenGoal = quiet ? 0 : 1;
