@@ -325,7 +325,9 @@ export function VoiceNote({
           >
             <span
               className={cn(
-                'fade absolute inset-y-0 left-0 w-[2px] -translate-x-1/2 rounded-full',
+                // Firefox puts straight shapes on whole pixels, so the line ticked. Tilted
+                // by a hair (0.04 px over its height) it is drawn in between them.
+                'fade absolute inset-y-0 left-0 w-[2px] -translate-x-1/2 rotate-[0.1deg] rounded-full',
                 !isActive && 'opacity-0',
                 fromMe
                   ? 'bg-green-text ring-1 ring-out'
