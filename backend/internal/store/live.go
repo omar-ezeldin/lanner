@@ -708,7 +708,13 @@ func (s *AccountStore) Rename(names map[string]string) error {
 
 // renamed are those whose name here isn't the one in names.
 func (s *AccountStore) renamed(query string, names map[string]string) ([]string, error) {
-	rows, err := s.db.Query(query)
+	s.writeMu.Lock()
+	db := s.db
+	s.writeMu.Unlock()
+	if db == nil {
+		return nil, errors.New("store: database closed")
+	}
+	rows, err := db.Query(query)
 	if err != nil {
 		return nil, err
 	}

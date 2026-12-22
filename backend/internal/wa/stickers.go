@@ -377,16 +377,19 @@ func (m *Manager) askOnce(acc *managedAccount) {
 		ask   func(context.Context) error
 	}{{&acc.shelf.Mutes, phone.AskMutes}, {&acc.shelf.People, phone.AskPeople}, {&acc.shelf.Asked, phone.AskStickers}} {
 		before := false
-		// Noted first: the answer leads here again
-		acc.shelf.with(acc.dir, func() bool { before, *one.asked = *one.asked, true; return !before })
+		// Noted first: the answer leads here again. Kept on disk only when it was asked, so that closing in between asks again next time
+		acc.shelf.with(acc.dir, func() bool { before, *one.asked = *one.asked, true; return false })
 		if before {
 			continue
 		}
 		ctx, stop := context.WithTimeout(context.Background(), 2*time.Minute)
-		if one.ask(ctx) != nil {
-			acc.shelf.with(acc.dir, func() bool { *one.asked = false; return true })
-		}
+		failed := one.ask(ctx) != nil
 		stop()
+		if !acc.begin() {
+			return
+		}
+		acc.shelf.with(acc.dir, func() bool { *one.asked = !failed; return !failed })
+		acc.work.Done()
 	}
 }
 

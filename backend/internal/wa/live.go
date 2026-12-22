@@ -315,7 +315,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			m.changed(acc)
 		})
 	}
-	c.OnSettled = func() { with(m.settle) }
+	c.OnSettled = func() { with(func(acc *managedAccount) { m.settle(acc) }) }
 	c.OnNames = func(names map[string]string) {
 		with(func(acc *managedAccount) {
 			if acc.store.Rename(names) != nil {
@@ -351,7 +351,9 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			m.changed(acc)
 			go func() {
 				// Groups without messages come only here, maybe after the phone said which are muted
-				m.settle(acc)
+				if !m.settle(acc) {
+					return
+				}
 				m.meet(acc)
 				m.askOnce(acc)
 			}()
@@ -495,15 +497,20 @@ func (m *Manager) meet(acc *managedAccount) {
 
 // settle takes over names, pins and mutes for everything that is here. They come on their
 // own path, before or after the chats they belong to.
-func (m *Manager) settle(acc *managedAccount) {
+// It gives back false when the account is being closed.
+func (m *Manager) settle(acc *managedAccount) bool {
+	if !acc.begin() {
+		return false
+	}
+	defer acc.work.Done()
 	phone := acc.phone()
 	if phone == nil {
-		return
+		return true
 	}
 	ctx := context.Background()
 	people, err := acc.store.People()
 	if err != nil {
-		return
+		return true
 	}
 	names := make(map[string]string, len(people))
 	for _, id := range people {
@@ -517,6 +524,7 @@ func (m *Manager) settle(acc *managedAccount) {
 		}
 	}
 	m.changed(acc)
+	return true
 }
 
 // withQuotes gives an answer the message it answers, when that one isn't among the others.

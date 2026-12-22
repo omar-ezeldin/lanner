@@ -14,7 +14,6 @@ func TestNamesDontHoldUpWriting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
 	names := map[string]string{}
 	g := domain.ChatDetails{ChatSummary: domain.ChatSummary{ID: "g@g.us", Title: "Group", IsGroup: true}}
 	for i := range 3000 {
@@ -54,5 +53,11 @@ func TestNamesDontHoldUpWriting(t *testing.T) {
 	}
 	if d, _ = s.GetChat("g@g.us"); len(d.Participants) != 2999 {
 		t.Fatalf("members after: %d", len(d.Participants))
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Rename(names); err == nil {
+		t.Fatal("names went into a closed database")
 	}
 }

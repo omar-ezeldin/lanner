@@ -140,6 +140,20 @@ type managedAccount struct {
 
 	channelsAt     atomic.Int64 // when WhatsApp was last asked which ones are followed
 	channelsFilled atomic.Bool
+
+	// Work on the whole database that closing waits for
+	work    sync.WaitGroup
+	closing bool
+}
+
+// begin counts one more piece of work; false when the account is being closed.
+func (a *managedAccount) begin() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.closing {
+		a.work.Add(1)
+	}
+	return !a.closing
 }
 
 func (a *managedAccount) snapshot() domain.AccountSummary {
@@ -1582,6 +1596,10 @@ func closeManagedAccount(acc *managedAccount) error {
 			firstErr = err
 		}
 	}
+	acc.mu.Lock()
+	acc.closing = true
+	acc.mu.Unlock()
+	acc.work.Wait()
 	if acc.store != nil {
 		if err := acc.store.CheckpointWAL(); err != nil && firstErr == nil {
 			firstErr = err
