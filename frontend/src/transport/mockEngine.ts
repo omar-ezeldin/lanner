@@ -12,6 +12,7 @@ import {
   type BackupInfo,
   type BootstrapSnapshot,
   type ChatDetails,
+  type Contact,
   type ChatFilter,
   type ChatId,
   type ChatSummary,
@@ -389,6 +390,8 @@ export class MockEngine implements Transport {
     const filter = input.filter ?? 'all';
 
     const filtered = Object.values(store.chats).filter((chat) => {
+      // Opened from the contacts, nothing written yet
+      if (!chat.lastMessage && !chat.isGroup && !chat.isSelfChat) return false;
       switch (filter) {
         case 'archived':
           return chat.isArchived;
@@ -430,6 +433,76 @@ export class MockEngine implements Transport {
 
   async getChat(input: { accountId: AccountId; chatId: ChatId }): Promise<ChatDetails> {
     const { chat } = this.getChatStore(input.accountId, input.chatId);
+    return clone(chat);
+  }
+
+  async listContacts(input: { accountId: AccountId }): Promise<Contact[]> {
+    const { contacts } = this.getAccountStore(input.accountId);
+    return clone(contacts).sort((a, b) => a.displayName.localeCompare(b.displayName));
+  }
+
+  async startChat(input: {
+    accountId: AccountId;
+    contactId?: string;
+    phoneNumber?: string;
+  }): Promise<ChatDetails> {
+    const store = this.getAccountStore(input.accountId);
+    const digits = (text = '') => text.replace(/\D/g, '').replace(/^(00)?20|^0/, '');
+    const wanted = digits(input.phoneNumber);
+    const contact = store.contacts.find((c) =>
+      input.contactId ? c.id === input.contactId : digits(c.phoneNumber) === wanted,
+    );
+    const phoneNumber = contact?.phoneNumber ?? input.phoneNumber?.trim();
+    if (!phoneNumber || (!contact && (input.contactId || wanted.length < 7))) {
+      throw new LannerTransportError({
+        code: 'NOT_FOUND',
+        message: 'This number is not on WhatsApp',
+        retryable: false,
+      });
+    }
+
+    const known = Object.values(store.chats).find(
+      (chat) =>
+        !chat.isGroup &&
+        !chat.isSelfChat &&
+        (digits(chat.phoneNumber) === digits(phoneNumber) ||
+          (contact !== undefined && chat.participants.some((p) => p.id === contact.id))),
+    );
+    if (known) return clone(known);
+
+    const id = contact?.id ?? `direct-${digits(phoneNumber)}`;
+    const title = contact?.displayName ?? phoneNumber;
+    const avatarColor = contact?.avatarColor ?? '#60A5FA';
+    const chat: ChatDetails = {
+      id,
+      accountId: input.accountId,
+      title,
+      description: contact?.about,
+      phoneNumber,
+      isGroup: false,
+      avatarColor,
+      avatarUrl: contact?.avatarUrl,
+      unreadCount: 0,
+      isPinned: false,
+      isArchived: false,
+      isMuted: false,
+      mutedUntil: null,
+      lastActivityAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      participants: [
+        {
+          id: contact?.id ?? `user-${digits(phoneNumber)}`,
+          displayName: title,
+          phoneNumber,
+          avatarColor,
+          avatarUrl: contact?.avatarUrl,
+        },
+      ],
+      starredCount: 0,
+      mediaCount: 0,
+    };
+    store.chats[id] = chat;
+    store.messagesByChat[id] = [];
     return clone(chat);
   }
 

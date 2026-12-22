@@ -8,7 +8,7 @@ import { Swap } from '@/components/ui/Swap';
 import { cn } from '@/lib/cn';
 import { useLannerStore } from '@/store/useLannerStore';
 
-export type ListPage = 'chats' | 'archive' | 'settings';
+export type ListPage = 'chats' | 'archive' | 'settings' | 'new';
 
 interface RailProps {
   page: ListPage;
@@ -34,7 +34,7 @@ export function Rail({ page, onPage }: RailProps) {
     if (listHidden) setListHidden(false);
     onPage(next);
   };
-  const at = PAGES.findIndex((p) => p.id === page);
+  const at = PAGES.findIndex((p) => p.id === (page === 'new' ? 'chats' : page));
 
   return (
     <nav

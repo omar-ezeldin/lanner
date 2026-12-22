@@ -6,6 +6,7 @@ import { useLannerStore } from '@/store/useLannerStore';
 
 const KEYS: Array<[string, string]> = [
   ['Search everything', 'Ctrl K'],
+  ['New chat', 'Alt N'],
   ['Next or previous chat', 'Alt ↓ ↑'],
   ['Reply to the last message', 'Alt R'],
   ['Edit your last message', '↑'],

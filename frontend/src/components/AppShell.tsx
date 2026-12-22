@@ -81,6 +81,11 @@ export function AppShell() {
     [selectChat],
   );
 
+  const newChat = useCallback(() => {
+    useLannerStore.getState().setListHidden(false);
+    setPage('new');
+  }, []);
+
   const jump = useCallback((messageId: string) => setJumpTarget({ messageId }), []);
   const show = useCallback((messageId: string) => setJumpTarget({ messageId, still: true }), []);
   const jumped = useCallback(() => setJumpTarget(null), []);
@@ -125,6 +130,9 @@ export function AppShell() {
           const next = list[at + (e.key === 'ArrowDown' ? 1 : -1)];
           e.preventDefault();
           if (next) openChat(next.id);
+        } else if (e.code === 'KeyN') {
+          e.preventDefault();
+          newChat();
         } else if (e.code === 'KeyR' && s.activeChatId) {
           const last = [...(s.messagesByChat[s.activeChatId] ?? [])]
             .reverse()
@@ -143,7 +151,7 @@ export function AppShell() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openChat]);
+  }, [newChat, openChat]);
 
   const mainRef = useRef<HTMLElement>(null);
   const paneKey = `${listHidden ? '' : 'list'}${detailsOpen ? 'details' : ''}`;
@@ -232,7 +240,7 @@ export function AppShell() {
       </AnimatePresence>
 
       <PhotoViewer />
-      <QuickSearch onOpenChat={openChat} onOpenMessage={openMessage} />
+      <QuickSearch onNewChat={newChat} onOpenChat={openChat} onOpenMessage={openMessage} />
       <Backups />
       <Updates />
       <NoticeBar />

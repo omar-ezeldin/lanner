@@ -6,6 +6,7 @@ import {
   type BackupInfo,
   type BackupProgressState,
   type ChatDetails,
+  type Contact,
   type ChatFilter,
   type ChatId,
   type ChatSummary,
@@ -111,6 +112,9 @@ export interface LannerState {
   starMessage: (chatId: ChatId, messageId: MessageId, starred: boolean) => Promise<void>;
   votePoll: (chatId: ChatId, messageId: MessageId, optionId: string) => Promise<void>;
 
+  listContacts: () => Promise<Contact[]>;
+  /** Opens the chat with one person and gives its id, or null when the account was changed meanwhile. */
+  startChat: (who: { contactId?: string; phoneNumber?: string }) => Promise<ChatId | null>;
   togglePin: (chatId: ChatId) => Promise<void>;
   toggleArchive: (chatId: ChatId) => Promise<void>;
   toggleMute: (chatId: ChatId) => Promise<void>;
@@ -1262,6 +1266,21 @@ export const useLannerStore = create<LannerState>((set, get) => {
         messageId,
         optionId,
       });
+    },
+
+    listContacts: async () => {
+      const { activeAccountId } = get();
+      if (!activeAccountId) return [];
+      return ensureTransport().listContacts({ accountId: activeAccountId });
+    },
+
+    startChat: async (who) => {
+      const { activeAccountId } = get();
+      if (!activeAccountId) return null;
+      const chat = await ensureTransport().startChat({ accountId: activeAccountId, ...who });
+      if (get().activeAccountId !== activeAccountId) return null;
+      set((prev) => ({ chatDetailsById: { ...prev.chatDetailsById, [chat.id]: chat } }));
+      return chat.id;
     },
 
     togglePin: async (chatId) => {

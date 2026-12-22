@@ -349,6 +349,27 @@ describe('AppShell', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it('starts a chat with a contact or a number, and lists it once something is written', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const store = useLannerStore.getState;
+    await user.click(screen.getByRole('button', { name: /^new chat/i }));
+    const who = screen.getByRole('searchbox', { name: /name or phone number/i });
+    expect(who).toHaveFocus();
+    await user.click(await screen.findByRole('button', { name: /laila samir/i }));
+    await waitFor(() => expect(store().activeChatId).toBe('direct-1000000021'));
+    const box = await screen.findByRole('textbox', { name: /write a message/i });
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(store().chats.some((c) => c.title === 'Laila Samir')).toBe(false);
+    await user.type(box, 'Hi Laila{Enter}');
+    await waitFor(() => expect(store().chats.some((c) => c.title === 'Laila Samir')).toBe(true));
+
+    // Somebody there is a chat with already: that one opens, even by number
+    fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN', altKey: true });
+    await user.type(await screen.findByRole('searchbox', { name: /name or phone/i }), '0100 000 0001{Enter}');
+    await waitFor(() => expect(store().activeChatId).toBe('chat-ziad'));
+  }, 15_000);
+
   it('finds messages, not only chats, and opens the one that is chosen', async () => {
     const user = userEvent.setup();
     renderShell();

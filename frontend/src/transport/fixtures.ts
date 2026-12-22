@@ -4,6 +4,7 @@ import type {
   AccountSummary,
   BackupInfo,
   ChatDetails,
+  Contact,
   ChatId,
   ChatParticipant,
   MediaAttachment,
@@ -21,6 +22,7 @@ export interface AccountFixtureStore {
   chats: Record<ChatId, ChatDetails>;
   messagesByChat: Record<ChatId, MessageRecord[]>;
   backups: BackupInfo[];
+  contacts: Contact[];
 }
 
 export interface InitialFixtureState {
@@ -268,6 +270,22 @@ function createZiadThread(): MessageSeed[] {
     };
   });
 }
+
+const PERSONAL_CONTACTS: Contact[] = [
+  { id: 'user-ziad', displayName: 'Ziad Hany', phoneNumber: '+20 100 000 0001', about: 'At the gym, call instead', avatarColor: '#34D399', avatarUrl: '/avatars/sea.svg' },
+  { id: 'user-sara', displayName: 'Sara Nabil', phoneNumber: '+20 100 000 0002', about: 'Voice messages are fine', avatarColor: '#F59E0B' },
+  { id: 'user-youssef', displayName: 'Youssef Tariq', phoneNumber: '+20 100 000 0003', avatarColor: '#60A5FA', avatarUrl: '/avatars/peak.svg' },
+  { id: 'direct-1000000021', displayName: 'Laila Samir', phoneNumber: '+20 100 000 0021', about: 'Back on Sunday', avatarColor: '#A78BFA' },
+  { id: 'direct-1000000022', displayName: 'تامر فؤاد', phoneNumber: '+20 100 000 0022', about: 'مشغول، ابعت رسالة', avatarColor: '#E07A5F' },
+  { id: 'direct-1000000023', displayName: 'منى حسين', phoneNumber: '+20 100 000 0023', avatarColor: '#F472B6' },
+  { id: 'direct-1000000024', displayName: 'Bike shop', phoneNumber: '+20 100 000 0024', about: 'Open 10 to 8, closed on Fridays', avatarColor: '#2DD4BF' },
+];
+
+const WORK_CONTACTS: Contact[] = [
+  { id: 'user-hana', displayName: 'Hana El-Sayed', phoneNumber: '+20 100 000 0007', avatarColor: '#F472B6' },
+  { id: 'user-rami', displayName: 'Rami Adel', phoneNumber: '+20 100 000 0008', avatarColor: '#34D399' },
+  { id: 'direct-1000000025', displayName: 'Print shop', phoneNumber: '+20 100 000 0025', about: 'Orders before 5 pm', avatarColor: '#60A5FA' },
+];
 
 export function createInitialFixtureState(): InitialFixtureState {
   const mePersonal: ChatParticipant = {
@@ -1442,12 +1460,14 @@ export function createInitialFixtureState(): InitialFixtureState {
         account: personalAccount,
         chats: personalChats,
         messagesByChat: personalMessagesByChat,
+        contacts: PERSONAL_CONTACTS,
         backups: personalBackups,
       },
       'acc-work': {
         account: workAccount,
         chats: workChats,
         messagesByChat: workMessagesByChat,
+        contacts: WORK_CONTACTS,
         backups: workBackups,
       },
     },

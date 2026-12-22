@@ -48,7 +48,9 @@ export function Header({ chat, details, onBack, onJumpToMessage }: HeaderProps) 
       details?.participants.map((p) => (p.id === 'me' ? 'You' : p.displayName.split(' ')[0])).join(', ') ??
       'Group';
   } else if (chat.presence === 'online') status = 'online';
-  else status = formatLastSeen(chat.lastSeenAt);
+  else if (chat.lastSeenAt) status = formatLastSeen(chat.lastSeenAt);
+  // Not known: their number says more than "offline"
+  else status = details?.phoneNumber ?? '';
 
   return (
     <header className="absolute inset-x-0 top-0 z-30">

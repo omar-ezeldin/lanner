@@ -36,7 +36,7 @@ describe('Windows over the app', () => {
       openChat.mockClear();
       openMessage.mockClear();
       useLannerStore.setState({ commandPaletteOpen: true });
-      wrapMotion(<QuickSearch onOpenChat={openChat} onOpenMessage={openMessage} />);
+      wrapMotion(<QuickSearch onNewChat={vi.fn()} onOpenChat={openChat} onOpenMessage={openMessage} />);
       return screen.getByRole('combobox', { name: /find a chat, a message or an action/i });
     };
     const again = async () => {

@@ -1,5 +1,5 @@
 import {
-  Archive, BellOff, Bell, DownloadCloud, Gauge, HardDriveDownload, ListFilter, Moon, Search, Sun,
+  Archive, BellOff, Bell, DownloadCloud, Gauge, HardDriveDownload, ListFilter, Moon, Search, SquarePen, Sun,
 } from 'lucide-react';
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Marked } from '@/components/sidebar/SearchResults';
@@ -12,6 +12,7 @@ import { useLannerStore } from '@/store/useLannerStore';
 import type { SearchHit } from '@/transport';
 
 interface QuickSearchProps {
+  onNewChat: () => void;
   onOpenChat: (chatId: string) => void;
   onOpenMessage: (chatId: string, messageId: string) => void;
 }
@@ -40,7 +41,7 @@ export function QuickSearch(props: QuickSearchProps) {
 const icon = { size: 20, strokeWidth: 1.75 } as const;
 
 /** Mounted each time it opens, so it always starts empty. */
-function Body({ close, onOpenChat, onOpenMessage }: QuickSearchProps & { close: () => void }) {
+function Body({ close, onNewChat, onOpenChat, onOpenMessage }: QuickSearchProps & { close: () => void }) {
   const chats = useLannerStore((s) => s.chats);
   const accounts = useLannerStore((s) => s.accounts);
   const activeAccountId = useLannerStore((s) => s.activeAccountId);
@@ -133,6 +134,7 @@ function Body({ close, onOpenChat, onOpenMessage }: QuickSearchProps & { close: 
           theme === 'obsidian' ? <Sun {...icon} /> : <Moon {...icon} />,
           () => s.toggleTheme(),
         ],
+        ['new', 'New chat', <SquarePen {...icon} />, onNewChat],
         ['unread', 'Show unread chats', <ListFilter {...icon} />, () => void s.setChatFilter('unread')],
         ['backup', 'Backups', <HardDriveDownload {...icon} />, () => s.setBackupModalOpen(true)],
         ['update', 'Updates', <DownloadCloud {...icon} />, () => s.setUpdateModalOpen(true)],
@@ -162,7 +164,7 @@ function Body({ close, onOpenChat, onOpenMessage }: QuickSearchProps & { close: 
     }
     return all;
   }, [
-    accounts, activeAccountId, activeChatId, chats, found, onOpenChat, onOpenMessage,
+    accounts, activeAccountId, activeChatId, chats, found, onNewChat, onOpenChat, onOpenMessage,
     onlyAccounts, onlyActions, slowMo, theme, typed, words,
   ]);
 

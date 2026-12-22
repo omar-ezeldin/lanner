@@ -5,6 +5,7 @@ import {
   type BackupInfo,
   type BootstrapSnapshot,
   type ChatDetails,
+  type Contact,
   type ChatFilter,
   type ChatId,
   type ChatSummary,
@@ -643,6 +644,18 @@ export class WsTransport implements Transport {
         chatId: input.chatId,
       },
     });
+  }
+
+  listContacts(input: { accountId: AccountId }): Promise<Contact[]> {
+    return this.request<Contact[]>('GET', '/api/contacts', { query: input });
+  }
+
+  startChat(input: {
+    accountId: AccountId;
+    contactId?: string;
+    phoneNumber?: string;
+  }): Promise<ChatDetails> {
+    return this.request<ChatDetails>('POST', '/api/chats/start', { body: input });
   }
 
   togglePin(input: {

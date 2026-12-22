@@ -1,8 +1,9 @@
-import { ArrowLeft, Search, X } from 'lucide-react';
+import { ArrowLeft, Search, SquarePen, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ListPage } from '@/components/rail/Rail';
 import { ChatList } from '@/components/sidebar/ChatList';
+import { NewChat } from '@/components/sidebar/NewChat';
 import { SearchResults } from '@/components/sidebar/SearchResults';
 import { Settings } from '@/components/sidebar/Settings';
 import { IconButton } from '@/components/ui/IconButton';
@@ -75,8 +76,11 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
         !isPresent && 'absolute inset-y-0 left-[60px]',
       )}
     >
-      <header className="flex h-[60px] shrink-0 items-center px-4.5">
+      <header className="flex h-[60px] shrink-0 items-center justify-between ps-4.5 pe-3">
         <h1 className="text-[20px] font-semibold text-ink">{label}</h1>
+        <IconButton label="New chat (Alt N)" onClick={() => onPage('new')}>
+          <SquarePen size={20} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
       </header>
 
       <div className="px-3 pb-1">
@@ -189,6 +193,16 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
             )}
           </Page>
         )}
+        {page === 'new' && (
+          <Page key="new" title="New chat" onBack={() => onPage('chats')}>
+            <NewChat
+              onOpenChat={(chatId) => {
+                onPage('chats');
+                open(chatId);
+              }}
+            />
+          </Page>
+        )}
         {page === 'settings' && (
           <Page key="settings" title="Settings" onBack={() => onPage('chats')}>
             <Settings />
@@ -213,7 +227,13 @@ function Page({
   return (
     <section ref={ref} aria-label={title} className="absolute inset-0 z-20 flex flex-col bg-panel">
       <header className="flex h-[60px] shrink-0 items-center gap-1 px-2.5">
-        <IconButton label="Back to chats" onClick={onBack}>
+        <IconButton
+          label="Back to chats"
+          onClick={() => {
+            onBack();
+            focusMessageBox();
+          }}
+        >
           <ArrowLeft size={20} strokeWidth={1.75} aria-hidden="true" />
         </IconButton>
         <h2 className="text-[20px] font-semibold text-ink">{title}</h2>

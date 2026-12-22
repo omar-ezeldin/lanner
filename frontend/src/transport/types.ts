@@ -103,6 +103,17 @@ export interface ChatParticipant {
   role?: 'admin' | 'member';
 }
 
+export interface Contact {
+  /** Also the id of the chat with them, once there is one. */
+  id: string;
+  displayName: string;
+  phoneNumber: string;
+  /** What they wrote about themselves. */
+  about?: string;
+  avatarColor: string;
+  avatarUrl?: string;
+}
+
 export interface ChatDetails extends ChatSummary {
   description?: string;
   phoneNumber?: string;
@@ -448,6 +459,18 @@ export interface Transport {
     limit?: number;
   }): Promise<{ items: ChatSummary[]; nextCursor?: string }>;
   getChat(input: { accountId: AccountId; chatId: ChatId }): Promise<ChatDetails>;
+  /** Everybody this account can write to, by name. */
+  listContacts(input: { accountId: AccountId }): Promise<Contact[]>;
+  /**
+   * The chat with one person: the one that is there already, or a new empty one.
+   * An empty chat is not in `listChats` until something is written in it.
+   * Fails with `NOT_FOUND` when the number is not on WhatsApp.
+   */
+  startChat(input: {
+    accountId: AccountId;
+    contactId?: string;
+    phoneNumber?: string;
+  }): Promise<ChatDetails>;
   togglePin(input: {
     accountId: AccountId;
     chatId: ChatId;
