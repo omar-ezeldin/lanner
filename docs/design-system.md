@@ -108,6 +108,10 @@ Lanner is designed for natural **English + Arabic** conversations (including mix
 - **Elevation:** space first, then a change of surface, then a hairline. Shadows only under what floats.
 - **Focus:** a visible 2px green ring (`focus-ring`, `focus-ring-in`).
 
+**Photos, videos and GIFs fill their bubble.** No frame: the bubble's corners and tail cut the picture (`lib/photoShape.ts`), and it meets a caption in a straight line. A name, "Forwarded" or a quote stands above it on the bubble's colour, and then the tail keeps that colour. In the light theme a hair of shadow keeps a pale photo off the pale chat.
+
+**A sticker with sound shows a crossed-out speaker** until it is pressed, so nobody expects or fears a sound.
+
 ## 6. Menus
 
 A right-click menu is a short way to what is likely now. It is not a list of everything the app can do.

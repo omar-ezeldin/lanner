@@ -12,6 +12,7 @@ import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { focusMessageBox, focusNextMessage } from '@/lib/focus';
 import { formatBytes, formatMessageTime } from '@/lib/format';
+import { photoShape, TAIL } from '@/lib/photoShape';
 import { messagePreview } from '@/lib/preview';
 import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
 import { usePopPresence } from '@/motion/usePopPresence';
@@ -144,6 +145,10 @@ export const Bubble = memo(function Bubble({
   const dir = getBidiProps(message.body);
   const bigEmoji = Boolean(text) && !media && !quotedMessage && ONLY_EMOJI.test(text);
   const quote = !deleted && quotedMessage ? quotedMessage : null;
+  const named = isGroup && !fromMe && first && Boolean(message.senderName);
+  // What stands over a photo; without it the photo is the top of the bubble
+  const above = named || (Boolean(message.forwarded) && !deleted) || Boolean(quote);
+  const tail = wide && first && !above ? (fromMe ? 'right' : 'left') : undefined;
   const quoteText = quote ? messagePreview(quote) : '';
   const quoteDir = getBidiProps(quoteText);
 
@@ -243,23 +248,26 @@ export const Bubble = memo(function Bubble({
             {
               '--meta': fromMe ? 'var(--c-out-meta)' : 'var(--c-ink2)',
               // A sticker with nothing else has no bubble
-              backgroundColor: sticker && !quote ? 'transparent' : fromMe ? 'var(--c-out)' : 'var(--c-in)',
+              backgroundColor: (sticker && !quote) || (wide && !above && !text) ? 'transparent' : fromMe ? 'var(--c-out)' : 'var(--c-in)',
             } as React.CSSProperties
           }
           className={cn(
             'bubble relative max-w-full min-w-0 rounded-[10px] text-ink',
             highlighted && 'bubble-lit',
             first && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
-            wide || quote || sticker
+            wide
+              ? 'p-0'
+              : quote || sticker
               ? 'p-1'
               : voice || file || poll
                 ? 'px-2.5 py-1.5'
                 : 'px-2.5 pt-[5px] pb-[7px]', // Letters sit low in their line
           )}
         >
-          {first && !(sticker && !quote) && <Tail fromMe={fromMe} />}
+          {first && !tail && !(sticker && !quote) && <Tail fromMe={fromMe} />}
           <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', wide && 'w-[340px] max-w-full')}>
-            {isGroup && !fromMe && first && message.senderName && (
+            <div className={cn(wide && above && 'px-1 pt-1', wide && above && !quote && 'pb-1')}>
+            {named && (
               <p
                 className={cn('truncate text-[14px] leading-5 font-semibold', (wide || quote) && 'px-1.5')}
                 style={{ color: nameColour(message.senderId, dark) }}
@@ -308,39 +316,48 @@ export const Bubble = memo(function Bubble({
                 )}
               </button>
             )}
+            </div>
 
-            {image && (
-              <div className="relative">
-              <button
-                type="button"
-                data-photo-id={image.mediaId}
-                onClick={() => setLightboxMediaId(image.mediaId)}
-                aria-label={`${video ? 'Play video' : 'Open photo'}${image.caption ? `: ${image.caption}` : ''}`}
-                className="focus-ring-in relative block w-full overflow-hidden rounded-lg bg-inset"
-                style={{ aspectRatio: `${image.width || 4} / ${image.height || 3}`, maxHeight: 420 }}
-              >
-                <img
-                  src={image.thumbUrl ?? image.fullUrl}
-                  alt={image.caption ?? ''}
-                  draggable={false}
-                  className="h-full w-full object-cover"
-                />
-                {video && <VideoMark durationMs={image.durationMs} />}
-              </button>
-                {!text && (
+            {wide && (
+              <div className="photo-edge relative">
+                <div
+                  className="relative overflow-hidden bg-inset"
+                  style={
+                    {
+                      '--tail-l': tail === 'left' ? `${TAIL}px` : '0px',
+                      '--tail-r': tail === 'right' ? `${TAIL}px` : '0px',
+                      marginLeft: tail === 'left' ? -TAIL : 0,
+                      marginRight: tail === 'right' ? -TAIL : 0,
+                      clipPath: photoShape({ tail, top: !above, bottom: !text }),
+                    } as React.CSSProperties
+                  }
+                >
+                  {gif && <Gif media={gif} />}
+                  {image && (
+                    <button
+                      type="button"
+                      data-photo-id={image.mediaId}
+                      onClick={() => setLightboxMediaId(image.mediaId)}
+                      aria-label={`${video ? 'Play video' : 'Open photo'}${image.caption ? `: ${image.caption}` : ''}`}
+                      className="focus-ring-in relative block w-full"
+                      style={{ aspectRatio: `${image.width || 4} / ${image.height || 3}`, maxHeight: 420 }}
+                    >
+                      <img
+                        src={image.thumbUrl ?? image.fullUrl}
+                        alt={image.caption ?? ''}
+                        draggable={false}
+                        className="h-full w-full object-cover"
+                      />
+                      {video && <VideoMark durationMs={image.durationMs} />}
+                    </button>
+                  )}
+                  {/* The bubble's own colour can't light up behind a photo */}
                   <span
-                    className="pointer-events-none absolute right-1.5 bottom-1.5 flex rounded-full bg-black/60 px-1.5 py-[3px]"
-                    style={{ '--meta': '#fff', '--c-read': '#6cc3f7' } as React.CSSProperties}
-                  >
-                    {meta}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {gif && (
-              <div className="relative">
-                <Gif media={gif} />
+                    aria-hidden="true"
+                    className="fade pointer-events-none absolute inset-0 bg-green/35"
+                    style={{ opacity: highlighted ? 1 : 0 }}
+                  />
+                </div>
                 {!text && (
                   <span
                     className="pointer-events-none absolute right-1.5 bottom-1.5 flex rounded-full bg-black/60 px-1.5 py-[3px]"
@@ -392,7 +409,7 @@ export const Bubble = memo(function Bubble({
                 text={text}
                 dir={dir}
                 big={bigEmoji}
-                inset={Boolean(wide || quote)}
+                inset={wide ? 'photo' : quote ? 'quote' : undefined}
                 meta={meta}
                 edited={Boolean(message.editedAt)}
                 starred={message.isStarred}
@@ -478,7 +495,8 @@ function TextWithTime({
   text: string;
   dir: ReturnType<typeof getBidiProps>;
   big: boolean;
-  inset: boolean;
+  /** What is over it in the bubble. */
+  inset?: 'photo' | 'quote';
   meta: React.ReactNode;
   edited: boolean;
   starred: boolean;
@@ -491,7 +509,8 @@ function TextWithTime({
     <div
       className={cn(
         'relative',
-        inset && 'px-1.5 pt-0.5 pb-0.5',
+        inset === 'quote' && 'px-1.5 pt-0.5 pb-0.5',
+        inset === 'photo' && 'px-2.5 pt-1.5 pb-[7px]',
         rtl && 'flex flex-wrap items-end justify-end gap-x-2.5',
       )}
     >
@@ -507,7 +526,7 @@ function TextWithTime({
         <span data-text>{renderText(text)}</span>
         {!rtl && <span aria-hidden="true" className="inline-block h-3" style={{ width }} />}
       </p>
-      <span className={rtl ? 'mb-px translate-y-px' : cn('absolute', inset ? 'right-1.5 bottom-0' : 'right-0 -bottom-0.5')}>
+      <span className={rtl ? 'mb-px translate-y-px' : cn('absolute', inset === 'photo' ? 'right-2.5 bottom-[5px]' : inset ? 'right-1.5 bottom-0' : 'right-0 -bottom-0.5')}>
         {meta}
       </span>
     </div>

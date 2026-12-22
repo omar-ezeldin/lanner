@@ -1,4 +1,4 @@
-import { Heart, HeartOff, History, Volume2 } from 'lucide-react';
+import { Heart, HeartOff, History, VolumeX } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
 import { GifSearch } from '@/components/composer/GifSearch';
@@ -126,7 +126,7 @@ export function Picker({
                 >
                   <img src={clip.url} alt="" draggable={false} className="h-full w-full object-contain" />
                   {clip.soundUrl && (
-                    <Volume2 size={14} strokeWidth={2} aria-hidden="true" className="absolute right-1.5 bottom-1.5 text-ink2" />
+                    <VolumeX size={14} strokeWidth={2} aria-hidden="true" className="absolute right-1.5 bottom-1.5 text-ink2" />
                   )}
                   {liked(clip) && (
                     <Heart size={13} fill="currentColor" aria-label="Favorite" className="content-in absolute top-1.5 right-1.5 text-danger" />

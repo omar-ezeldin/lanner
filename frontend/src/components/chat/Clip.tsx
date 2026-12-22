@@ -1,4 +1,4 @@
-import { Play, Square, Volume2 } from 'lucide-react';
+import { Play, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Swap } from '@/components/ui/Swap';
 import { useLannerStore } from '@/store/useLannerStore';
@@ -47,7 +47,7 @@ export function Gif({ media }: { media: MediaAttachment }) {
       type="button"
       aria-label={`${still ? 'Play' : 'Pause'} GIF${media.caption ? `: ${media.caption}` : ''}`}
       onClick={() => setStill((s) => !s)}
-      className="focus-ring-in relative block w-full overflow-hidden rounded-lg bg-inset"
+      className="focus-ring-in relative block w-full overflow-hidden bg-inset"
       style={{ aspectRatio: `${media.width || 4} / ${media.height || 3}`, maxHeight: 420 }}
     >
       <video
@@ -64,7 +64,7 @@ export function Gif({ media }: { media: MediaAttachment }) {
       />
       <span
         aria-hidden="true"
-        className="travel absolute inset-0 m-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/60 text-[13px] font-semibold text-white"
+        className="travel absolute inset-y-0 right-(--tail-r) left-(--tail-l) m-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/60 text-[13px] font-semibold text-white"
         style={{ opacity: still ? 1 : 0, transform: still ? 'none' : 'scale(0.7)' }}
       >
         GIF
@@ -76,7 +76,7 @@ export function Gif({ media }: { media: MediaAttachment }) {
 /** Only one sticker is heard at a time. */
 let quiet: (() => void) | null = null;
 
-/** Silent in the chat, like the others; a press plays its sound, another one stops it. */
+/** Muted in the chat, and it says so; a press plays its sound once, another one mutes it. */
 export function Sticker({ media }: { media: MediaAttachment }) {
   const [playing, setPlaying] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -122,8 +122,8 @@ export function Sticker({ media }: { media: MediaAttachment }) {
     <button
       type="button"
       onClick={press}
-      aria-label={`${playing ? 'Stop' : 'Play'} the sound. ${name}`}
-      title={playing ? 'Stop' : 'Play the sound'}
+      aria-label={`${name}. ${playing ? 'Sound on, mute it' : 'Muted, play the sound'}`}
+      title={playing ? 'Mute' : 'Play the sound'}
       className="focus-ring-in relative block rounded-xl"
     >
       {picture}
@@ -131,8 +131,8 @@ export function Sticker({ media }: { media: MediaAttachment }) {
         aria-hidden="true"
         className="absolute right-1 bottom-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white"
       >
-        <Swap id={playing ? 'stop' : 'play'}>
-          {playing ? <Square size={12} fill="currentColor" strokeWidth={2} /> : <Volume2 size={16} strokeWidth={2} />}
+        <Swap id={playing ? 'on' : 'off'}>
+          {playing ? <Volume2 size={16} strokeWidth={2} /> : <VolumeX size={16} strokeWidth={2} />}
         </Swap>
       </span>
     </button>
@@ -145,13 +145,13 @@ export function VideoMark({ durationMs }: { durationMs?: number }) {
     <>
       <span
         aria-hidden="true"
-        className="absolute inset-0 m-auto flex h-13 w-13 items-center justify-center rounded-full bg-black/60 text-white"
+        className="absolute inset-y-0 right-(--tail-r) left-(--tail-l) m-auto flex h-13 w-13 items-center justify-center rounded-full bg-black/60 text-white"
       >
         {/* A triangle's middle is left of its box's */}
         <Play size={24} fill="currentColor" strokeWidth={1.5} className="translate-x-[2px]" />
       </span>
       {durationMs !== undefined && (
-        <span className="absolute bottom-1.5 left-1.5 flex h-[18px] items-center rounded-full bg-black/60 px-1.5 text-[11px] leading-none text-white tabular-nums">
+        <span className="absolute bottom-1.5 left-[calc(6px+var(--tail-l,0px))] flex h-[18px] items-center rounded-full bg-black/60 px-1.5 text-[11px] leading-none text-white tabular-nums">
           {formatDuration(durationMs)}
         </span>
       )}

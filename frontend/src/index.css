@@ -292,6 +292,11 @@
   transition: background-color 200ms var(--ease);
 }
 
+/* A pale photo would run into the pale chat. It follows the tail too. */
+[data-theme='alabaster'] .photo-edge {
+  filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.45));
+}
+
 .bubble-tail path {
   transition:
     fill 200ms var(--ease);
