@@ -1,6 +1,6 @@
 {
   const canvas = document.getElementById('sky'), g = canvas.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)');
-  const TONES = { cap: '#0b2a1b', cheek: '#fbf8ea', pale: '#fbf8ea', back: '#0f4d31', back2: '#14613d', beak: '#4b5b66', cere: '#ffc92e', eye: '#ffd52e', eye2: '#f2b91c', eye3: '#ffe272', pupil: '#17100a', pupil2: '#33241a', glint: '#ffffff', cover: '#0c3b26', cover2: '#10492f', wing: '#fbf8ea', wing2: '#e6ecd9', long: '#0a2f1f', long2: '#0e3d28' };
+  const TONES = { cap: '#0b2a1b', cheek: '#fbf8ea', pale: '#fbf8ea', back: '#0f4d31', back2: '#14613d', beak: '#4b5b66', cere: '#ffc92e', eye: '#ffd52e', eye2: '#f2b91c', eye3: '#ffe272', pupil: '#17100a', pupil2: '#33241a', glint: '#ffffff', cover: '#0c3b26', cover2: '#10492f', wing: '#fbf8ea', wing2: '#e6ecd9', long: '#0a2f1f', long2: '#0e3d28', crown: '#d9a441', drop: '#1c4a34', claw: '#1d2a30', band: '#bccbb0', bar: '#1f6443', shaft: '#2a7a54', tip: '#e6ecd9' };
   // Where the falcon is while a section's middle is in the middle of the screen. x and y are parts of the screen,
   // size is a part of its width; `tall` is for phones.
   const SCENES = {
