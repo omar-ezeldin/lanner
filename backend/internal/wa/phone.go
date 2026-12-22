@@ -128,6 +128,21 @@ func RefreshVersion(ctx context.Context) error {
 	return nil
 }
 
+// KeptVersion takes over WhatsApp's version from the last start, so that nobody waits for that question.
+// It gives back whether there was one, and what keeps the version of now.
+func KeptVersion(dir string) (known bool, keep func()) {
+	path := filepath.Join(dir, "whatsapp-version")
+	if raw, err := os.ReadFile(path); err == nil {
+		if v, err := wastore.ParseVersion(strings.TrimSpace(string(raw))); err == nil {
+			known = true
+			if wastore.GetWAVersion().LessThan(v) {
+				wastore.SetWAVersion(v)
+			}
+		}
+	}
+	return known, func() { _ = os.WriteFile(path, []byte(wastore.GetWAVersion().String()), 0o600) }
+}
+
 func (a *WhatsmeowAdapter) say(state domain.ConnectionState, reason string) {
 	if a.callbacks.OnConnection != nil {
 		a.callbacks.OnConnection(state, reason)

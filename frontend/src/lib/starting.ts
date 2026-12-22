@@ -6,7 +6,7 @@ export const START_WORDS: Record<StartStep, string> = {
   app: 'Starting Lanner…',
   connect: 'Opening your messages…',
   accounts: 'Reading your account…',
-  chats: 'Opening your chats…',
+  chats: 'Loading your chats…',
 };
 
 /** How long each step took last time, on this computer. */

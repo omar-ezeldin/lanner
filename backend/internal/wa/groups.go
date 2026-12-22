@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"go.mau.fi/whatsmeow"
@@ -308,18 +309,34 @@ func notSaved(part, before string, err error) error {
 	return domain.NewTransportError(domain.ErrCodeInternal, before+"Your "+part+" wasn’t saved. Try again."+why, true)
 }
 
-// setAbout changes the words about you. WhatsApp has a new way to say it and an old one; when the new one is refused, the old one is tried.
+// setAbout changes the words about you. WhatsApp has a new way to say it and an old one, and either may be taken without
+// anything happening: so both are used, and then it is asked what others see now.
 func (a *WhatsmeowAdapter) setAbout(ctx context.Context, text string) error {
 	err := a.cli.SetStatusMessage(ctx, types.SetStatusInput{Text: &text})
-	if err == nil || !a.IsConnected() {
+	if err != nil && !a.IsConnected() {
 		return err
 	}
 	_, old := a.cli.DangerousInternals().SendIQ(ctx, whatsmeow.DangerousInfoQuery{Namespace: "status", Type: whatsmeow.DangerousInfoQueryType("set"), To: types.ServerJID,
 		Content: []waBinary.Node{{Tag: "status", Content: []byte(text)}}})
-	if old == nil {
+	if err != nil && old != nil {
+		return err
+	}
+	if a.cli.Store.ID == nil {
 		return nil
 	}
-	return err
+	me := a.cli.Store.ID.ToNonAD()
+	for try := range 3 {
+		info, err := a.cli.GetUserInfo(ctx, []types.JID{me})
+		if err != nil {
+			return nil // it was taken; only the check isn't possible
+		}
+		// Nothing at all says nothing: WhatsApp may have left it out
+		if now := strings.TrimSpace(info[me].Status); now == strings.TrimSpace(text) || now == "" {
+			return nil
+		}
+		time.Sleep(time.Duration(try+1) * 700 * time.Millisecond)
+	}
+	return domain.NewTransportError(domain.ErrCodeInternal, "WhatsApp took your new About but still shows the old one. Look at it on your phone in a minute.", true)
 }
 
 // SetProfile changes what others see of you.
@@ -342,6 +359,10 @@ func (a *WhatsmeowAdapter) SetProfile(ctx context.Context, c domain.ProfileChang
 	}
 	if c.About != nil {
 		if err := a.setAbout(ctx, *c.About); err != nil {
+			var known *domain.TransportError
+			if errors.As(err, &known) {
+				return err
+			}
 			return notSaved("About", saved, err)
 		}
 	}

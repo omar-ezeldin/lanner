@@ -11,6 +11,7 @@ import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { focusMessageBox } from '@/lib/focus';
 import { formatCount, formatLastSeen, isNumber } from '@/lib/format';
 import { useSlidePresence } from '@/motion/useSlidePresence';
+import { shortNames } from '@/lib/reactions';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatDetails, ChatSummary, MessageRecord, SearchHit } from '@/transport';
 
@@ -56,7 +57,7 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
   if (typing) {
     live = true;
     const several = typing.people.length > 1;
-    const who = !chat.isGroup ? '' : several ? `${typing.people.length} people are ` : typing.participantName ? `${typing.participantName} is ` : '';
+    const who = !chat.isGroup ? '' : several ? `${shortNames(typing.people.map((p) => p.name ?? ''))} are ` : typing.participantName ? `${typing.participantName} is ` : '';
     status = several ? `${who}typing…` : `${who}${typing.state === 'recording' ? 'recording a voice message…' : 'typing…'}`;
   } else if (chat.isSelfChat) status = 'Message yourself';
   else if (chat.isOfficial) status = 'Official account';

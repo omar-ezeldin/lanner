@@ -32,6 +32,7 @@ export function StartBar() {
     el.style.transform = `scaleX(${start})`;
     if (still) return;
     void el.offsetWidth;
+    el.parentElement!.style.setProperty('--late', `${Math.max(120, ms - inStep) + 250}ms`);
     el.style.transition = `transform ${Math.max(120, ms - inStep)}ms linear`;
     el.style.transform = `scaleX(${Math.max(start, to)})`;
   }, [step]);
@@ -47,12 +48,14 @@ export function StartBar() {
       className="h-full"
     >
       <div ref={bar} data-loading className="h-full w-full origin-left rounded-full bg-green-text" style={{ transform: 'scaleX(0)' }} />
+      {/* Longer than last time the bar has nowhere to go: a light says that it still works */}
+      <div key={step} aria-hidden="true" className="start-light relative -mt-[3px] h-full w-1/4 rounded-full bg-white/50" />
     </div>
   );
 }
 
 /** What is being done, and how long it still takes when last time tells. */
-export function StartWords() {
+export function StartWords({ short = false }: { short?: boolean }) {
   const step = useLannerStore((s) => s.starting) ?? 'chats';
   const [now, setNow] = useState(() => performance.now());
   useEffect(() => {
@@ -62,6 +65,7 @@ export function StartWords() {
   const left = leftOf(step, now - (began[step] ?? now), last);
   const seconds = left === null ? 0 : Math.ceil(left / 1000);
   const late = last !== null && left === null;
+  if (short) return <>{START_WORDS[step]}</>;
   return (
     <>
       {START_WORDS[step]}

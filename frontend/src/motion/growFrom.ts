@@ -22,7 +22,7 @@ export function playOpenFrom(box: HTMLElement, from: { width: number; height: nu
  * same corner while the dots fade into its words. Something without a bubble of
  * its own (a sticker) only fades over. Returns what stops it.
  */
-export function playGrowFrom(bubble: HTMLElement, from: { width: number; height: number }, slowMo: boolean): () => void {
+export function playGrowFrom(bubble: HTMLElement, from: { width: number; height: number; x?: number }, slowMo: boolean): () => void {
   if (typeof bubble.animate !== 'function') return () => {};
   const still = prefersReducedMotion();
   const all: Animation[] = [];
@@ -37,6 +37,8 @@ export function playGrowFrom(bubble: HTMLElement, from: { width: number; height:
       ),
     );
   }
+  // In a group the pictures of those who write stood before it
+  if (!still && from.x) all.push(playGlide(bubble, [{ transform: `translateX(${from.x}px)` }, { transform: 'none' }], slowMo));
   for (const part of bubble.children) {
     if (part.matches('.bubble-tail')) continue;
     const old = part.matches('[data-was-typing]');

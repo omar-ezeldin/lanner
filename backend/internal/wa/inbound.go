@@ -1,6 +1,7 @@
 package wa
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"go.mau.fi/whatsmeow/appstate"
@@ -545,6 +546,13 @@ func (a *WhatsmeowAdapter) fill(rec *domain.MessageRecord, msg *waE2E.Message) (
 	if inner := msg.GetAssociatedChildMessage().GetMessage(); inner != nil {
 		msg = inner
 	}
+	// Only a wrapping around what it says, as posts of channels have
+	for _, w := range []*waE2E.FutureProofMessage{msg.GetNewsletterAdminProfileMessage(), msg.GetNewsletterAdminProfileStatusMessage(), msg.GetNewsletterScheduledMessage(),
+		msg.GetQuestionMessage(), msg.GetPollCreationMessageV4()} {
+		if inner := w.GetMessage(); inner != nil {
+			msg = inner
+		}
+	}
 	if round := msg.GetPtvMessage(); round != nil {
 		msg = &waE2E.Message{VideoMessage: round}
 	}
@@ -618,7 +626,7 @@ func (a *WhatsmeowAdapter) fill(rec *domain.MessageRecord, msg *waE2E.Message) (
 		return m.GetContextInfo(), true
 	}
 	for _, poll := range []*waE2E.PollCreationMessage{msg.GetPollCreationMessage(), msg.GetPollCreationMessageV2(),
-		msg.GetPollCreationMessageV3(), msg.GetPollCreationMessageV5()} {
+		msg.GetPollCreationMessageV3(), msg.GetPollCreationMessageV5(), msg.GetPollCreationMessageV6()} {
 		if poll == nil {
 			continue
 		}
@@ -676,6 +684,13 @@ func inWords(msg *waE2E.Message) (string, *waE2E.ContextInfo) {
 			at = time.Unix(m.GetStartTime(), 0).Format("Mon 2 Jan, 15:04")
 		}
 		return lines("📅 "+m.GetName(), at, m.GetDescription(), m.GetLocation().GetName()), m.GetContextInfo()
+	case msg.GetPollResultSnapshotMessage() != nil || msg.GetPollResultSnapshotMessageV3() != nil:
+		m := cmp.Or(msg.GetPollResultSnapshotMessage(), msg.GetPollResultSnapshotMessageV3())
+		out := []string{"📊 " + m.GetName()}
+		for _, v := range m.GetPollVotes() {
+			out = append(out, fmt.Sprintf("%s: %d", v.GetOptionName(), v.GetOptionVoteCount()))
+		}
+		return lines(out...), m.GetContextInfo()
 	case msg.GetTemplateMessage() != nil:
 		m := msg.GetTemplateMessage()
 		t := m.GetHydratedTemplate()

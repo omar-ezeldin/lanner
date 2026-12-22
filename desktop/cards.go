@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -12,17 +14,25 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// cards are Lanner's own notifications: a small window of its own that never takes the keyboard by itself.
+// cards are Lanner's own notifications: a small window of their own on every screen, that never takes the keyboard by itself.
 // The page in it (frontend/src/notice.tsx) draws them, keeps their time and says how large it is.
 type cards struct {
 	b    *background
 	dark atomic.Bool
 
-	mu     sync.Mutex
-	window *application.WebviewWindow
-	shown  bool
-	place  string
-	// What the page hasn't fetched yet; it asks and waits (serve, "next")
+	mu    sync.Mutex
+	place string
+	made  int
+	// One for each screen that shows them, by the screen's id
+	faces map[string]*face
+}
+
+// face is the window on one screen.
+type face struct {
+	name, screen string
+	window       *application.WebviewWindow
+	shown        bool
+	// What its page hasn't fetched yet; it asks and waits (serve, "next")
 	news chan order
 }
 
@@ -61,18 +71,47 @@ func (c *cards) show(n notify.Note, avatar string, group, noReply bool, s settin
 		Account: n.Account, Chat: n.Chat, Title: n.Title, Text: text, Avatar: avatar, IsGroup: group, NoReply: noReply}
 	c.mu.Lock()
 	c.place = place
-	missing := c.window == nil
+	var missing []*face
+	screens := c.screens(s.NotifyScreens)
+	for id, f := range c.faces {
+		if !slices.ContainsFunc(screens, func(one *application.Screen) bool { return one.ID == id }) {
+			// Unplugged, or not wanted there any more
+			delete(c.faces, id)
+			if f.window != nil {
+				defer f.window.Close()
+			}
+		}
+	}
+	for _, one := range screens {
+		if c.faces[one.ID] == nil {
+			c.made++
+			f := &face{name: strconv.Itoa(c.made), screen: one.ID, news: make(chan order, 32)}
+			c.faces[one.ID] = f
+			missing = append(missing, f)
+		}
+	}
 	c.mu.Unlock()
-	c.tell(order{Do: "add", Card: &one})
-	if missing {
-		c.make()
+	c.tell(order{Do: "add", Card: &one}, "")
+	for _, f := range missing {
+		c.make(f)
 	}
 }
 
-// make opens the window, unseen. It costs memory, so not before the first message.
-func (c *cards) make() {
+// screens are those that show them, the main one always.
+func (c *cards) screens(which string) []*application.Screen {
+	if all := c.b.app.Screen.GetAll(); which != "main" && len(all) > 0 {
+		return all
+	}
+	if main := c.b.app.Screen.GetPrimary(); main != nil {
+		return []*application.Screen{main}
+	}
+	return nil
+}
+
+// make opens a window, unseen. It costs memory, so not before the first message.
+func (c *cards) make(f *face) {
 	window := c.b.app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name: "notice", Title: c.b.name + " notifications", URL: "/notice.html",
+		Name: "notice" + f.name, Title: c.b.name + " notifications", URL: "/notice.html?face=" + f.name,
 		Width: 404, Height: 120, Hidden: true, Frameless: true, DisableResize: true, AlwaysOnTop: true,
 		BackgroundType: application.BackgroundTypeTransparent,
 		// Whoever watches a shared screen doesn't see them
@@ -80,33 +119,55 @@ func (c *cards) make() {
 		Windows:                  application.WindowsWindow{HiddenOnTaskbar: true, DisableFramelessWindowDecorations: true, ExStyle: cardStyle},
 	})
 	c.mu.Lock()
-	c.window = window
+	f.window = window
 	c.mu.Unlock()
 }
 
-// tell leaves word for the page; when nobody fetches it, the newest is dropped.
-func (c *cards) tell(o order) {
-	select {
-	case c.news <- o:
-	default:
+// tell leaves word for the pages, except the one that said it; when nobody fetches it, the newest is dropped.
+func (c *cards) tell(o order, except string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, f := range c.faces {
+		if f.name == except {
+			continue
+		}
+		select {
+		case f.news <- o:
+		default:
+		}
 	}
 }
 
 func (c *cards) clear() {
 	c.mu.Lock()
-	shown := c.shown
+	shown := false
+	for _, f := range c.faces {
+		shown = shown || f.shown
+	}
 	c.mu.Unlock()
 	if shown {
-		c.tell(order{Do: "clear"})
+		c.tell(order{Do: "clear"}, "")
 	}
 }
 
-// fit puts the window where notifications belong, as large as the page needs it.
-func (c *cards) fit(width, height int) {
-	screen := c.b.app.Screen.GetPrimary()
+// face finds the window a page is in.
+func (c *cards) face(name string) *face {
 	c.mu.Lock()
-	window, place, shown := c.window, c.place, c.shown
-	c.shown = true
+	defer c.mu.Unlock()
+	for _, f := range c.faces {
+		if f.name == name {
+			return f
+		}
+	}
+	return nil
+}
+
+// fit puts a window where notifications belong on its screen, as large as the page needs it.
+func (c *cards) fit(f *face, width, height int) {
+	screen := c.b.app.Screen.GetByID(f.screen)
+	c.mu.Lock()
+	window, place, shown := f.window, c.place, f.shown
+	f.shown = window != nil && screen != nil
 	c.mu.Unlock()
 	if window == nil || screen == nil {
 		return
@@ -124,6 +185,8 @@ func (c *cards) fit(width, height int) {
 	}
 	window.SetBounds(at)
 	if !shown {
+		// Coming from a screen with another scale, Windows changes its size on the way
+		window.SetBounds(at)
 		reveal(window)
 	}
 }
@@ -131,7 +194,7 @@ func (c *cards) fit(width, height int) {
 // serve is what the page asks for.
 func (c *cards) serve(w http.ResponseWriter, r *http.Request) {
 	var ask struct {
-		Do                string
+		Do, Face          string
 		Width, Height     int
 		AccountID, ChatID string
 	}
@@ -139,24 +202,34 @@ func (c *cards) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not understood", http.StatusBadRequest)
 		return
 	}
+	if ask.Do == "preview" {
+		c.preview()
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	f := c.face(ask.Face)
+	if f == nil {
+		http.Error(w, "this window is not needed any more", http.StatusGone)
+		return
+	}
 	c.mu.Lock()
-	window := c.window
+	window := f.window
 	c.mu.Unlock()
 	switch ask.Do {
 	case "next":
 		w.Header().Set("Content-Type", "application/json")
 		select {
-		case o := <-c.news:
+		case o := <-f.news:
 			_ = json.NewEncoder(w).Encode(o)
 		case <-time.After(25 * time.Second):
 			_, _ = w.Write([]byte("{}"))
 		}
 		return
 	case "size":
-		c.fit(ask.Width, ask.Height)
+		c.fit(f, ask.Width, ask.Height)
 	case "hide":
 		c.mu.Lock()
-		c.shown = false
+		f.shown = false
 		c.mu.Unlock()
 		if window != nil {
 			window.Hide()
@@ -171,17 +244,22 @@ func (c *cards) serve(w http.ResponseWriter, r *http.Request) {
 		if ask.ChatID != "" {
 			c.b.openChat(ask.AccountID, ask.ChatID)
 		}
-	case "preview":
-		s := c.b.settings.get()
-		sample := notify.Note{Title: c.b.name, Text: "This is how a new message looks."}
-		if s.NotifyStyle == "windows" {
-			c.b.later(func() { c.b.send(sample) })
-		} else {
-			c.b.later(func() { c.show(sample, "", false, false, s) })
-		}
+	case "gone":
+		// Closed or answered on one screen, it goes from the others too
+		c.tell(order{Do: "drop", Card: &card{Account: ask.AccountID, Chat: ask.ChatID}}, f.name)
 	default:
 		http.Error(w, "not understood", http.StatusBadRequest)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (c *cards) preview() {
+	s := c.b.settings.get()
+	sample := notify.Note{Title: c.b.name, Text: "This is how a new message looks."}
+	if s.NotifyStyle == "windows" {
+		c.b.later(func() { c.b.send(sample) })
+	} else {
+		c.b.later(func() { c.show(sample, "", false, false, s) })
+	}
 }

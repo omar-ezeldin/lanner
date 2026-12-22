@@ -241,6 +241,32 @@
  * the compositor and stay smooth while the main thread lays out the list.
  * `--slow` is set to 4 by the 0.25x Motion Inspector.
  */
+@keyframes start-light {
+  0% {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(400%);
+  }
+}
+
+.start-light {
+  opacity: 0;
+  animation: start-light 1500ms linear var(--late, 1500ms) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-light {
+    animation: none;
+  }
+}
+
 @keyframes toolbar-emoji-in {
   from {
     opacity: 0;

@@ -1,4 +1,5 @@
 import {
+  Monitor,
   CopyCheck,
   AppWindow,
   AudioLines,
@@ -390,20 +391,21 @@ function Keys() {
 
 const STYLES = { card: 'Card with reply', pill: 'Small pill', windows: 'Windows’ own' } as const;
 const PLACES = { 'bottom-right': 'Bottom right', 'top-right': 'Top right', top: 'Top middle', 'bottom-left': 'Bottom left' } as const;
+const SCREENS = { all: 'All of them', main: 'Only the main one' } as const;
 const SECONDS: Array<[number, string]> = [[3, '3 seconds'], [6, '6 seconds'], [12, '12 seconds'], [0, 'Until closed']];
 
 /** What notifications look like. Every choice shows one at once. */
 function NotifyLook({ now, onChange }: { now: DesktopSettings; onChange: (change: Partial<DesktopSettings>) => Promise<boolean> }) {
   const placed = now.notifyPlace || (now.notifyStyle === 'pill' ? 'top' : 'bottom-right');
-  const [open, setOpen] = useState<{ what: 'style' | 'place' | 'time'; at: MenuPoint } | null>(null);
+  const [open, setOpen] = useState<{ what: 'style' | 'place' | 'screens' | 'time'; at: MenuPoint } | null>(null);
   const choose = (change: Partial<DesktopSettings>) => {
     setOpen(null);
     void onChange(change).then((done) => {
       if (done) useLannerStore.getState().previewNotification().catch(() => {});
     });
   };
-  const at = (what: 'style' | 'place' | 'time') => (open?.what === what ? open.at : null);
-  const show = (what: 'style' | 'place' | 'time') => (e: React.MouseEvent<HTMLButtonElement>) =>
+  const at = (what: 'style' | 'place' | 'screens' | 'time') => (open?.what === what ? open.at : null);
+  const show = (what: 'style' | 'place' | 'screens' | 'time') => (e: React.MouseEvent<HTMLButtonElement>) =>
     setOpen({ what, at: pointBelow(e.currentTarget, e.detail === 0) });
   return (
     <>
@@ -425,6 +427,18 @@ function NotifyLook({ now, onChange }: { now: DesktopSettings; onChange: (change
               </MenuChoice>
             ))}
           </Menu>
+          {now.screens > 1 && (
+            <>
+              <Row icon={<Monitor {...icon} />} title="Screens" value={SCREENS[now.notifyScreens]} onClick={show('screens')} />
+              <Menu at={at('screens')} label="Which screens show notifications" onClose={() => setOpen(null)}>
+                {(Object.keys(SCREENS) as Array<keyof typeof SCREENS>).map((which) => (
+                  <MenuChoice key={which} one on={now.notifyScreens === which} onSelect={() => choose({ notifyScreens: which })}>
+                    {SCREENS[which]}
+                  </MenuChoice>
+                ))}
+              </Menu>
+            </>
+          )}
           <Row
             icon={<Timer {...icon} />}
             title="Stay for"

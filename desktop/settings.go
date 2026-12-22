@@ -17,6 +17,8 @@ type settings struct {
 	// NotifyStyle is "card", "pill" or "windows"; NotifyPlace "" is where that style usually is.
 	NotifyStyle string `json:"notifyStyle"`
 	NotifyPlace string `json:"notifyPlace"`
+	// NotifyScreens is "all" or "main".
+	NotifyScreens string `json:"notifyScreens"`
 	// NotifySeconds is how long one stays; 0 until it is closed.
 	NotifySeconds int `json:"notifySeconds"`
 	// Alongside: Canary notifies also for accounts Lanner already does.
@@ -34,7 +36,7 @@ type settingsFile struct {
 }
 
 func openSettings(path string) *settingsFile {
-	f := &settingsFile{path: path, now: settings{KeepRunning: true, Notify: true, NotifyText: true, NotifyStyle: "card", NotifySeconds: 6}}
+	f := &settingsFile{path: path, now: settings{KeepRunning: true, Notify: true, NotifyText: true, NotifyStyle: "card", NotifyScreens: "all", NotifySeconds: 6}}
 	if raw, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(raw, &f.now)
 	}

@@ -288,6 +288,20 @@ func unused(tx *sql.Tx, all []string) (files []string, err error) {
 	return files, nil
 }
 
+// Post gives one post of a channel.
+func (s *AccountStore) Post(id string) (domain.ChannelPost, error) {
+	var raw string
+	var p domain.ChannelPost
+	err := s.db.QueryRow("SELECT post FROM channel_posts WHERE id = ?;", id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	if err == nil {
+		err = json.Unmarshal([]byte(raw), &p)
+	}
+	return p, err
+}
+
 func (s *AccountStore) postFile(id string) (File, error) {
 	var post string
 	var f File

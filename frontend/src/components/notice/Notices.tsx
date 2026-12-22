@@ -42,6 +42,12 @@ export function Notices() {
     setCards((now) => now.filter((c) => c.key !== key));
   };
 
+  /** Done with by the person: on the other screens too. One whose time is over goes from each by itself. */
+  const done = (card: Shown) => {
+    drop(card.key);
+    quietly(askNotice({ do: 'gone', accountId: card.accountId, chatId: card.chatId }));
+  };
+
   useEffect(
     () =>
       listenForNotices((order) => {
@@ -50,6 +56,7 @@ export function Notices() {
           setTyping(null);
         }
         const card = order.card;
+        if (order.do === 'drop' && card) drop(`${card.accountId}\n${card.chatId}`);
         if (order.do !== 'add' || !card) return;
         document.documentElement.dataset.theme = card.dark ? 'obsidian' : 'alabaster';
         document.documentElement.classList.toggle('dark', card.dark);
@@ -130,7 +137,7 @@ export function Notices() {
                 transition={SPRING_FLUID}
               >
                 <Clock run={!held && !typing} card={card} onEnd={() => drop(card.key)} />
-                <Look card={card} typing={typing === card.key} onTyping={(on) => setTyping(on ? card.key : null)} onGone={() => drop(card.key)} />
+                <Look card={card} typing={typing === card.key} onTyping={(on) => setTyping(on ? card.key : null)} onGone={() => done(card)} />
               </motion.div>
             );
           })}

@@ -66,8 +66,14 @@ func Open(cfg Config) (*Engine, error) {
 	go func() {
 		// Only for phones that are there: before that, nobody has to know about this computer
 		if len(mgr.ListAccounts()) > 0 {
-			_ = wa.RefreshVersion(ctx)
+			known, keep := wa.KeptVersion(cfg.DataDir)
+			if !known && wa.RefreshVersion(ctx) == nil {
+				keep()
+			}
 			mgr.Start(ctx)
+			if known && wa.RefreshVersion(ctx) == nil {
+				keep()
+			}
 		}
 	}()
 	return e, nil

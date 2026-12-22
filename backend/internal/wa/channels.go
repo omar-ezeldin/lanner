@@ -12,6 +12,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
 	"github.com/omar-ezeldin/lanner/backend/internal/store"
@@ -73,12 +74,37 @@ func (a *WhatsmeowAdapter) channelPicture(ctx context.Context, jid types.JID, wh
 	return loadPicture(ctx, "https://pps.whatsapp.net"+path.(string))
 }
 
-// post reads one message of a channel. What Lanner can't show is left out.
+// silent are the parts of a message that are nothing to look at.
+var silent = map[string]bool{"messageContextInfo": true, "protocolMessage": true, "senderKeyDistributionMessage": true, "reactionMessage": true, "encReactionMessage": true,
+	"pollUpdateMessage": true, "pinInChatMessage": true, "keepInChatMessage": true, "albumMessage": true, "encCommentMessage": true}
+
+// unknownKind names what a post is that Lanner has no picture for; empty when there is nothing to see in it.
+func unknownKind(msg *waE2E.Message) string {
+	kind := ""
+	if msg != nil {
+		msg.ProtoReflect().Range(func(f protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
+			if !silent[f.JSONName()] {
+				kind = f.JSONName()
+			}
+			return kind == ""
+		})
+	}
+	return kind
+}
+
+// post reads one message of a channel. One of a kind that Lanner can't show says so: a channel must not look empty when it isn't.
 func (a *WhatsmeowAdapter) post(ctx context.Context, jid types.JID, id types.MessageID, server types.MessageServerID, at time.Time, msg *waE2E.Message) (domain.ChannelPost, bool) {
 	evt := &events.Message{Message: msg, RawMessage: msg, Info: types.MessageInfo{ID: id, ServerID: server, Timestamp: at, MessageSource: types.MessageSource{Chat: jid, Sender: jid}}}
 	rec, ok := a.record(ctx, evt, evt.UnwrapRaw().Message)
-	if !ok || server == 0 || rec.Kind == domain.MessageKindSystem {
+	if server == 0 {
 		return domain.ChannelPost{}, false
+	}
+	if !ok {
+		kind := unknownKind(evt.Message)
+		if kind == "" || kind == "extendedTextMessage" {
+			return domain.ChannelPost{}, false
+		}
+		rec.Kind, rec.Body = domain.MessageKindSystem, "Lanner can’t show this kind of post yet ("+kind+"). Open it on your phone."
 	}
 	rec.ChatID, rec.SenderID, rec.SenderName, rec.FromMe = jid.String(), jid.String(), "", false
 	rec.ReplyToMessageID, rec.Quoted = "", nil

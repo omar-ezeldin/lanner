@@ -11,7 +11,7 @@ import {
   useState,
 } from 'react';
 import { hasWidePicture } from './LinkCard';
-import { Bubble, nameColour, type ClusterPosition, type GrownFrom } from '@/components/chat/Bubble';
+import { Bubble, type ClusterPosition, type GrownFrom } from '@/components/chat/Bubble';
 import { TYPING_BOX, TypingBubble, useTypingNow } from '@/components/chat/TypingBubble';
 import { formatDateSeparator, getDayKey } from '@/lib/format';
 import {
@@ -162,7 +162,6 @@ export const Timeline = memo(function Timeline({
   onNeedOlder,
 }: TimelineProps) {
   const slowMo = useLannerStore((s) => s.slowMo);
-  const dark = useLannerStore((s) => s.theme === 'obsidian');
   const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
 
@@ -261,7 +260,7 @@ export const Timeline = memo(function Timeline({
 
   // Deleted for me, or the whole chat cleared: they fade where they stand, then
   // the others close the gap
-  const typingSize = useRef({ width: TYPING_BOX.width.typing as number, height: TYPING_BOX.height as number });
+  const typingSize = useRef({ width: TYPING_BOX.width.typing as number, height: TYPING_BOX.height as number, x: 0 });
   const [seen, setSeen] = useState(all);
   const [leaving, setLeaving] = useState<Map<string, MessageRecord>>(() => new Map());
   if (seen !== all) {
@@ -311,12 +310,11 @@ export const Timeline = memo(function Timeline({
     getDayKey(lastMessage.createdAt) === getDayKey(new Date().toISOString()) &&
     Date.now() - Date.parse(lastMessage.createdAt) <= CLUSTER_WINDOW_MS;
   const typingGap = joined ? 3 : 12;
-  const typingNamed = showsTyping && isGroup && !joined && typing.people.some((p) => p.name);
-  const typingRoom = showsTyping ? typingGap + TYPING_BOX.height + (typingNamed ? TYPING_BOX.name : 0) : 0;
+  const typingRoom = showsTyping ? typingGap + TYPING_BOX.height : 0;
   const bottomInset = insetBelow + typingRoom;
   useLayoutEffect(() => {
     const box = typingRef.current?.querySelector<HTMLElement>('.bg-in');
-    if (box) typingSize.current = { width: box.offsetWidth, height: box.offsetHeight };
+    if (box) typingSize.current = { width: box.offsetWidth, height: box.offsetHeight, x: Number(box.dataset.room) };
   });
 
   // Read by callbacks that must stay the same function across new messages,
@@ -886,10 +884,10 @@ export const Timeline = memo(function Timeline({
             {showsTyping && (
               <div ref={typingRef} className="absolute inset-x-0" style={{ bottom: insetBelow }}>
                 <TypingBubble
+                  chatId={chatId}
                   now={typing}
                   joined={joined}
-                  named={typingNamed}
-                  colour={nameColour(typing.people[0]!.id, dark)}
+                  faces={isGroup}
                 />
               </div>
             )}

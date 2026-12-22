@@ -205,6 +205,9 @@ func (a *managedAccount) message(id string) (domain.MessageRecord, error) {
 		if p, e := a.store.Status(id); e == nil {
 			return p.MessageRecord, nil
 		}
+		if p, e := a.store.Post(id); e == nil {
+			return p.MessageRecord, nil
+		}
 	}
 	return msg, err
 }

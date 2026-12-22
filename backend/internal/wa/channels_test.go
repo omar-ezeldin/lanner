@@ -2,6 +2,7 @@ package wa
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,6 +78,17 @@ func TestChannels(t *testing.T) {
 	post("P5", 105, &waE2E.Message{ImageMessage: &waE2E.ImageMessage{Mimetype: proto.String("image/jpeg"), DirectPath: proto.String("/x")}})
 	if f, err := acc.store.MessageFile("P5"); err != nil || f.Mime != "image/jpeg" || len(f.Raw) == 0 {
 		t.Fatalf("file: %+v %v", f, err)
+	}
+	if got, err := acc.message("P5"); err != nil || got.ChatID != id {
+		t.Fatalf("a post's file is asked for by its message: %+v %v", got, err)
+	}
+	// Wrapped ones are read, unknown ones say so, and what is nothing to see stays out
+	post("P6", 106, &waE2E.Message{NewsletterAdminProfileMessage: &waE2E.FutureProofMessage{Message: says("From an admin")}})
+	post("P7", 107, &waE2E.Message{ProductMessage: &waE2E.ProductMessage{}})
+	post("P8", 108, &waE2E.Message{ReactionMessage: &waE2E.ReactionMessage{}})
+	all, err := acc.store.Posts(id, 0, 10)
+	if n := len(all); err != nil || n < 2 || all[n-2].Body != "From an admin" || all[n-1].ID != "P7" || !strings.Contains(all[n-1].Body, "productMessage") {
+		t.Fatalf("kinds: %+v %v", all, err)
 	}
 	// Not followed any more: its posts go
 	if err := acc.store.PutChannels(nil); err != nil {

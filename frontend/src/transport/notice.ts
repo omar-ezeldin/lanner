@@ -16,14 +16,15 @@ export interface NoticeCard {
 }
 
 export interface NoticeOrder {
-  do?: 'add' | 'clear';
+  do?: 'add' | 'clear' | 'drop';
+  /** With 'drop' only its account and chat. */
   card?: NoticeCard;
 }
 
 type Ask =
   | { do: 'next' | 'hide' | 'type' | 'preview' }
   | { do: 'size'; width: number; height: number }
-  | { do: 'open'; accountId: string; chatId: string };
+  | { do: 'open' | 'gone'; accountId: string; chatId: string };
 
 async function post(path: string, body: unknown): Promise<Response> {
   const answer = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -31,8 +32,11 @@ async function post(path: string, body: unknown): Promise<Response> {
   return answer;
 }
 
+/** Every screen has a window of its own; this is the name of this one. */
+const face = typeof location === 'undefined' ? '' : (new URLSearchParams(location.search).get('face') ?? '');
+
 export async function askNotice(ask: Ask): Promise<void> {
-  await post('/api/desktop/notice', ask);
+  await post('/api/desktop/notice', { ...ask, face });
 }
 
 /** Tells every order as it comes, until stopped. */
@@ -41,7 +45,7 @@ export function listenForNotices(tell: (order: NoticeOrder) => void): () => void
   void (async () => {
     while (on) {
       try {
-        const order = (await (await post('/api/desktop/notice', { do: 'next' })).json()) as NoticeOrder;
+        const order = (await (await post('/api/desktop/notice', { do: 'next', face })).json()) as NoticeOrder;
         if (on) tell(order);
       } catch {
         await new Promise((go) => setTimeout(go, 1000));

@@ -698,7 +698,7 @@ func (a *WhatsmeowAdapter) fetch(ctx context.Context, msg *waE2E.Message) ([]byt
 }
 
 func fileError(err error) error {
-	for _, bad := range []error{whatsmeow.ErrInvalidMediaEncSHA256, whatsmeow.ErrInvalidMediaSHA256, whatsmeow.ErrInvalidMediaHMAC, whatsmeow.ErrTooShortFile} {
+	for _, bad := range []error{whatsmeow.ErrInvalidMediaEncSHA256, whatsmeow.ErrInvalidMediaSHA256, whatsmeow.ErrInvalidMediaHMAC, whatsmeow.ErrInvalidUnencryptedMediaSHA256, whatsmeow.ErrTooShortFile} {
 		if errors.Is(err, bad) {
 			return domain.NewTransportError(domain.ErrCodeNotFound, "WhatsApp doesn’t have the right file for this message any more", false)
 		}
@@ -720,6 +720,9 @@ func (a *WhatsmeowAdapter) Download(ctx context.Context, m domain.MessageRecord,
 		return data, err
 	}
 	gone := domain.NewTransportError(domain.ErrCodeNotFound, "this file is no longer on your phone", false)
+	if strings.HasSuffix(m.ChatID, "@"+types.NewsletterServer) {
+		return nil, domain.NewTransportError(domain.ErrCodeNotFound, "this file is no longer in the channel", false) // the phone has no copy to give
+	}
 	var key []byte
 	var move func(path string)
 	switch {

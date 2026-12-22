@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
@@ -534,43 +536,83 @@ func (s *AccountStore) MoveChat(from string, to domain.ChatSummary) error {
 
 // PutGroups takes over names, members and rules of groups. The rest of the chat stays.
 func (s *AccountStore) PutGroups(groups []domain.ChatDetails) error {
-	return s.write(func(tx *sql.Tx) error {
-		for _, g := range groups {
-			now := nowISO()
-			created := normalizeTimestamp(g.CreatedAt)
-			if created == "" {
-				created = now
-			}
-			if _, err := tx.Exec(`
+	// All of them come with every connection: a few at a time, so that a message being sent gets in between
+	for part := range slices.Chunk(groups, 10) {
+		if err := s.write(func(tx *sql.Tx) error { return s.putGroups(tx, part) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *AccountStore) putGroups(tx *sql.Tx, groups []domain.ChatDetails) error {
+	for _, g := range groups {
+		now := nowISO()
+		created := normalizeTimestamp(g.CreatedAt)
+		if created == "" {
+			created = now
+		}
+		if _, err := tx.Exec(`
 INSERT INTO chats (id, account_id, title, is_group, avatar_color, avatar_url, last_activity_at, description, created_at, updated_at)
 VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET title = excluded.title, description = excluded.description, created_at = excluded.created_at,
 	is_group = 1, is_new = 0;`,
-				g.ID, s.accountID, g.Title, g.AvatarColor, g.AvatarURL, created, g.Description, created, now); err != nil {
+			g.ID, s.accountID, g.Title, g.AvatarColor, g.AvatarURL, created, g.Description, created, now); err != nil {
+			return err
+		}
+		var raw string
+		if err := tx.QueryRow("SELECT extra FROM chats WHERE id = ?;", g.ID).Scan(&raw); err != nil {
+			return err
+		}
+		var extra domain.ChatExtra
+		readExtra(raw, &extra)
+		extra.Community, extra.AdminsOnly, extra.Rules, extra.HasLeft = g.Community, g.AdminsOnly, g.Rules, false
+		if _, err := tx.Exec("UPDATE chats SET extra = ? WHERE id = ?;", writeExtra(extra), g.ID); err != nil {
+			return err
+		}
+		if same, err := sameMembers(tx, g); err != nil || same {
+			if err != nil {
 				return err
 			}
-			var raw string
-			if err := tx.QueryRow("SELECT extra FROM chats WHERE id = ?;", g.ID).Scan(&raw); err != nil {
-				return err
-			}
-			var extra domain.ChatExtra
-			readExtra(raw, &extra)
-			extra.Community, extra.AdminsOnly, extra.Rules, extra.HasLeft = g.Community, g.AdminsOnly, g.Rules, false
-			if _, err := tx.Exec("UPDATE chats SET extra = ? WHERE id = ?;", writeExtra(extra), g.ID); err != nil {
-				return err
-			}
-			if _, err := tx.Exec("DELETE FROM chat_participants WHERE chat_id = ?;", g.ID); err != nil {
-				return err
-			}
-			for _, p := range g.Participants {
-				if _, err := tx.Exec(`INSERT OR REPLACE INTO chat_participants (chat_id, id, display_name, phone_number, avatar_color, avatar_url, role)
+			continue
+		}
+		if _, err := tx.Exec("DELETE FROM chat_participants WHERE chat_id = ?;", g.ID); err != nil {
+			return err
+		}
+		for _, p := range g.Participants {
+			if _, err := tx.Exec(`INSERT OR REPLACE INTO chat_participants (chat_id, id, display_name, phone_number, avatar_color, avatar_url, role)
 					VALUES (?, ?, ?, ?, ?, ?, ?);`, g.ID, p.ID, p.DisplayName, p.PhoneNumber, p.AvatarColor, p.AvatarURL, p.Role); err != nil {
-					return err
-				}
+				return err
 			}
 		}
-		return nil
-	})
+	}
+	return nil
+}
+
+func sameMembers(tx *sql.Tx, g domain.ChatDetails) (bool, error) {
+	rows, err := tx.Query("SELECT id, display_name, phone_number, avatar_color, avatar_url, role FROM chat_participants WHERE chat_id = ?;", g.ID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	here := map[string][5]string{}
+	for rows.Next() {
+		var id string
+		var v [5]string
+		if err := rows.Scan(&id, &v[0], &v[1], &v[2], &v[3], &v[4]); err != nil {
+			return false, err
+		}
+		here[id] = v
+	}
+	if err := rows.Err(); err != nil || len(here) != len(g.Participants) {
+		return false, err
+	}
+	for _, p := range g.Participants {
+		if v, ok := here[p.ID]; !ok || v != [5]string{p.DisplayName, p.PhoneNumber, p.AvatarColor, p.AvatarURL, string(p.Role)} {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // ids runs a query that gives one text a row.
@@ -621,29 +663,67 @@ func (s *AccountStore) NameSelf(name, avatarURL string) ([]string, error) {
 
 // Rename takes over names: as chats, as senders and as members.
 func (s *AccountStore) Rename(names map[string]string) error {
-	return s.write(func(tx *sql.Tx) error {
-		for _, q := range []string{
-			"UPDATE chats SET title = ?1 WHERE id = ?2 AND is_group = 0 AND is_self_chat = 0 AND title != ?1;",
-			"UPDATE messages SET sender_name = ?1 WHERE sender_id = ?2 AND from_me = 0 AND sender_name != ?1;",
-			"UPDATE chat_participants SET display_name = ?1 WHERE id = ?2 AND display_name != ?1;",
-		} {
-			do, err := tx.Prepare(q)
+	const atOnce = 40
+	for _, t := range []struct{ now, change string }{
+		{"SELECT id, title FROM chats WHERE is_group = 0 AND is_self_chat = 0;",
+			"UPDATE chats SET title = ?1 WHERE id = ?2 AND is_group = 0 AND is_self_chat = 0 AND title != ?1;"},
+		{"SELECT DISTINCT sender_id, sender_name FROM messages WHERE from_me = 0;",
+			"UPDATE messages SET sender_name = ?1 WHERE sender_id = ?2 AND from_me = 0 AND sender_name != ?1;"},
+		{"SELECT DISTINCT id, display_name FROM chat_participants;",
+			"UPDATE chat_participants SET display_name = ?1 WHERE id = ?2 AND display_name != ?1;"},
+	} {
+		var ids []string
+		if len(names) <= atOnce {
+			for id := range names {
+				ids = append(ids, id)
+			}
+		} else {
+			// Thousands of names come with every connection, and hardly one is new. Looking doesn't hold up writing
+			old, err := s.renamed(t.now, names)
 			if err != nil {
 				return err
 			}
-			for id, name := range names {
-				if name == "" {
-					continue
-				}
-				if _, err := do.Exec(name, id); err != nil {
-					do.Close()
-					return err
-				}
-			}
-			do.Close()
+			ids = old
 		}
-		return nil
-	})
+		// A few at a time: a message that is being sent gets in between
+		for part := range slices.Chunk(ids, atOnce) {
+			err := s.write(func(tx *sql.Tx) error {
+				for _, id := range part {
+					if names[id] == "" {
+						continue
+					}
+					if _, err := tx.Exec(t.change, names[id], id); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// renamed are those whose name here isn't the one in names.
+func (s *AccountStore) renamed(query string, names map[string]string) ([]string, error) {
+	rows, err := s.db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	old := map[string]bool{}
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		if now := names[id]; now != "" && now != name {
+			old[id] = true
+		}
+	}
+	return slices.Collect(maps.Keys(old)), rows.Err()
 }
 
 // SetPlace takes over what another device set on a chat.

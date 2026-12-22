@@ -630,6 +630,10 @@ export interface DesktopSettings {
   notifyStyle: 'card' | 'pill' | 'windows';
   /** Empty: where the style usually is. */
   notifyPlace: '' | 'bottom-right' | 'top-right' | 'top' | 'bottom-left';
+  /** On every screen, or only on the main one. */
+  notifyScreens: 'all' | 'main';
+  /** How many screens there are now. */
+  screens: number;
   /** 0: until it is closed. */
   notifySeconds: number;
   /** Only in Lanner Canary: it notifies also for accounts that Lanner, running beside it, already notifies for. */

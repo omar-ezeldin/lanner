@@ -80,8 +80,8 @@ export function withDesktop(engine: Transport): Transport {
 
   const own: Partial<Transport> = {
     getDesktopSettings: async () => {
-      const { keepRunning, notify, notifyText, notifyStyle, notifyPlace, notifySeconds, alongside, canary } = await settings();
-      return { keepRunning, notify, notifyText, notifyStyle, notifyPlace, notifySeconds, ...(canary && { alongside }) };
+      const { keepRunning, notify, notifyText, notifyStyle, notifyPlace, notifyScreens, notifySeconds, alongside, canary, screens } = await settings();
+      return { keepRunning, notify, notifyText, notifyStyle, notifyPlace, notifyScreens, notifySeconds, screens, ...(canary && { alongside }) };
     },
     setDesktopSettings: async (change) => void (await settings(change)),
     previewNotification: () => askNotice({ do: 'preview' }),

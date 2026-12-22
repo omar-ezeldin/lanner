@@ -108,8 +108,9 @@ func (s *AccountStore) Close() error {
 	return err
 }
 
-// indexReactions came later. An older Lanner isn't hurt by it, so it is no new version.
-const indexReactions = "CREATE INDEX IF NOT EXISTS idx_reactions_time ON message_reactions (updated_at);"
+// laterIndexes came later. An older Lanner isn't hurt by them, so they are no new version.
+const laterIndexes = "CREATE INDEX IF NOT EXISTS idx_reactions_time ON message_reactions (updated_at);" +
+	"CREATE INDEX IF NOT EXISTS idx_participants_person ON chat_participants (id);"
 
 func (s *AccountStore) migrate() error {
 	s.writeMu.Lock()
@@ -120,7 +121,7 @@ func (s *AccountStore) migrate() error {
 		return fmt.Errorf("store: read user_version: %w", err)
 	}
 	if version >= currentSchemaVersion {
-		_, err := s.db.Exec(indexReactions + schemaStatus + schemaChannels)
+		_, err := s.db.Exec(laterIndexes + schemaStatus + schemaChannels)
 		return err
 	}
 
@@ -292,7 +293,7 @@ END;
 			return fmt.Errorf("store: put empty chats away: %w", err)
 		}
 	}
-	if _, err := tx.Exec(indexReactions + schemaStatus + schemaChannels); err != nil {
+	if _, err := tx.Exec(laterIndexes + schemaStatus + schemaChannels); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d;", currentSchemaVersion)); err != nil {

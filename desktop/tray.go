@@ -79,7 +79,7 @@ func (b *background) start() {
 		}
 		b.openChat(account, chat)
 	})
-	b.cards.b, b.cards.news = b, make(chan order, 32)
+	b.cards.b, b.cards.faces = b, map[string]*face{}
 	// Whoever looks at Lanner sees the messages there
 	b.window.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) { b.cards.clear() })
 
@@ -253,7 +253,7 @@ func (b *background) serveSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var ask struct {
 			KeepRunning, Notify, NotifyText, Alongside *bool
-			NotifyStyle, NotifyPlace                   *string
+			NotifyStyle, NotifyPlace, NotifyScreens    *string
 			NotifySeconds                              *int
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&ask); err != nil {
@@ -272,6 +272,9 @@ func (b *background) serveSettings(w http.ResponseWriter, r *http.Request) {
 			if ask.NotifyPlace != nil && slices.Contains([]string{"", "bottom-right", "top-right", "top", "bottom-left"}, *ask.NotifyPlace) {
 				s.NotifyPlace = *ask.NotifyPlace
 			}
+			if ask.NotifyScreens != nil && slices.Contains([]string{"all", "main"}, *ask.NotifyScreens) {
+				s.NotifyScreens = *ask.NotifyScreens
+			}
 			if ask.NotifySeconds != nil && *ask.NotifySeconds >= 0 && *ask.NotifySeconds <= 60 {
 				s.NotifySeconds = *ask.NotifySeconds
 			}
@@ -285,7 +288,8 @@ func (b *background) serveSettings(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(struct {
 		settings
-		Canary bool              `json:"canary,omitempty"`
-		Open   map[string]string `json:"open,omitempty"`
-	}{b.settings.get(), b.canary, b.opened()})
+		Canary  bool              `json:"canary,omitempty"`
+		Screens int               `json:"screens"`
+		Open    map[string]string `json:"open,omitempty"`
+	}{b.settings.get(), b.canary, len(b.app.Screen.GetAll()), b.opened()})
 }

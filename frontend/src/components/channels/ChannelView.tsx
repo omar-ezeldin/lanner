@@ -1,8 +1,10 @@
 import { ArrowLeft, BadgeCheck, Copy, Download, EllipsisVertical, Eye, FileText, SmilePlus, UserMinus, X } from 'lucide-react';
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, useIsPresent } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Voice } from '@/components/chat/Bubble';
+import { Gif, VideoMark } from '@/components/chat/Clip';
+import { VideoPlayer } from '@/components/modals/VideoPlayer';
 import { renderText } from '@/components/chat/text';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
 import { BigAvatar } from '@/components/ui/Avatar';
@@ -186,7 +188,7 @@ function Body({ channel, onBack }: { channel: Channel; onBack: () => void }) {
           ))}
           {posts.length === 0 && (
             <div className="content-in m-auto flex flex-col items-center gap-4 text-center text-[14px] text-ink2" role="status">
-              {state === 'loading' ? 'Loading the posts' : state === 'failed' ? 'Couldn’t load the posts' : 'Nothing was posted here yet'}
+              {state === 'loading' ? 'Loading the posts' : state === 'failed' ? 'Couldn’t load the posts' : 'WhatsApp has no posts to show from this channel'}
               {state === 'failed' && <Button onClick={load}>Try again</Button>}
             </div>
           )}
@@ -222,7 +224,14 @@ function Post({ post, onPicture }: { post: ChannelPost; onPicture: (media: Media
           </button>
         )}
         {media?.kind === 'video' && (
-          <video src={url} poster={media.thumbUrl ?? media.previewUrl} controls preload="none" playsInline loop={media.gif} className="block w-full rounded-xl bg-[#101513] object-contain" style={{ height: high }} />
+          media.gif ? (
+            <div className="overflow-hidden rounded-xl"><Gif media={media} /></div>
+          ) : (
+            <button type="button" aria-label="Play the video" onClick={() => onPicture(media)} className="press focus-ring relative block w-full overflow-hidden rounded-xl bg-inset" style={{ height: high }}>
+              <Still kind="video" thumbUrl={media.thumbUrl} previewUrl={media.previewUrl} />
+              <VideoMark durationMs={media.durationMs} />
+            </button>
+          )
         )}
         {media && !picture && media.kind !== 'video' && (
           <button
@@ -324,7 +333,14 @@ function Post({ post, onPicture }: { post: ChannelPost; onPicture: (media: Media
   );
 }
 
-/** One picture over everything. */
+/** It stops as soon as it is closed, not when it has faded away. */
+function Film({ media }: { media: MediaAttachment }) {
+  const here = useIsPresent();
+  const id = media.mediaId ?? '';
+  return <VideoPlayer video={{ ...media, mediaId: id, url: media.fullUrl, thumbUrl: media.thumbUrl ?? media.previewUrl, kind: 'video', category: 'media', messageId: id, chatId: '', createdAt: '' }} on={here} />;
+}
+
+/** One picture or video over everything. */
 function Picture({ media, onClose }: { media: MediaAttachment | null; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const open = media !== null;
@@ -348,10 +364,18 @@ function Picture({ media, onClose }: { media: MediaAttachment | null; onClose: (
     <AnimatePresence>
       {media && (
         <Pop key="picture" away="scale(0.96)" onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-[#080b0a] p-14 text-white">
-          <div ref={box} role="dialog" aria-modal="true" aria-label="Photo" tabIndex={-1} className="contents">
-            <img src={media.fullUrl} alt="Photo" draggable={false} onClick={(e) => e.stopPropagation()} className="max-h-full max-w-full object-contain" />
+          <div ref={box} role="dialog" aria-modal="true" aria-label={media.kind === 'video' ? 'Video' : 'Photo'} tabIndex={-1} className="contents">
+            {media.kind === 'video' ? (
+              <div className="grid h-full w-full place-items-center [container-type:size]">
+                <div onClick={(e) => e.stopPropagation()}>
+                  <Film media={media} />
+                </div>
+              </div>
+            ) : (
+              <img src={media.fullUrl} alt="Photo" draggable={false} onClick={(e) => e.stopPropagation()} className="max-h-full max-w-full object-contain" />
+            )}
             <div className="absolute top-2 right-2 flex gap-1">
-              <button type="button" aria-label="Save" title="Save" onClick={(e) => { e.stopPropagation(); if (media.fullUrl) saveFile(media.fullUrl, media.fileName ?? 'photo.jpg'); }} className="press flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
+              <button type="button" aria-label="Save" title="Save" onClick={(e) => { e.stopPropagation(); if (media.fullUrl) saveFile(media.fullUrl, media.fileName ?? (media.kind === 'video' ? 'video.mp4' : 'photo.jpg')); }} className="press flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
                 <Download size={20} strokeWidth={1.75} aria-hidden="true" />
               </button>
               <button type="button" aria-label="Close (Esc)" title="Close (Esc)" onClick={onClose} className="press flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">

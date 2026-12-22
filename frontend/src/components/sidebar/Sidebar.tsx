@@ -1,5 +1,5 @@
 import { ArrowLeft, Search, SquarePen, X } from 'lucide-react';
-import { StartBar } from '@/components/ui/StartBar';
+import { StartBar, StartWords } from '@/components/ui/StartBar';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ListPage } from '@/components/rail/Rail';
@@ -281,6 +281,11 @@ function Waiting({ bar }: { bar: boolean }) {
       <div className={cn('mb-1 h-[3px] overflow-hidden rounded-full', bar && 'bg-raised')}>
         {bar && <StartBar />}
       </div>
+      {bar && (
+        <p aria-hidden="true" className="pb-1 text-[13px] text-ink2">
+          <StartWords short />
+        </p>
+      )}
       {[62, 44, 70, 52, 38, 66, 48, 58, 42].map((width) => (
         <div key={width} className="flex items-center gap-3" style={{ height: ROW_STEP }}>
           <span className="h-11 w-11 shrink-0 rounded-full bg-raised" />
