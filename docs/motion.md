@@ -50,17 +50,7 @@ Use `scaleTransitionForSlowMo(transition, slowMo, factor)` when wiring slow-moti
 
 Every `layoutId` in the codebase **must** be registered in this table. Update this doc in the same PR whenever a `layoutId` is added, renamed, or removed.
 
-| `layoutId` | Component / Location | Visual Transition | Spring Token | Notes / Scoping |
-|---|---|---|---|---|
-| `chat-filter-pill` | `ChatSidebar.tsx` | Gliding active pill behind `All` / `Unread` / `Groups` / `Pinned` filter tabs | `SPRING_SNAPPY` | Single instance inside sidebar segmented track |
-| `drawer-tab-pill` | `RightDrawer.tsx` | Gliding active pill across `Info` / `Media` / `Backup` right drawer tabs | `SPRING_SNAPPY` | Mounted only while right drawer is open |
-
-> Removed `layoutId`s (intentional reliability upgrades):
-> - `rail-active-account` (`AccountRail.tsx`) — replaced with squircle morph + hairline ring (no clashing side-stripe).
-> - `chat-active-row` (`ChatSidebar.tsx`) — removed inside virtualized rows so highlights never fly from `y: 0` on scroll/filter; replaced with crisp tonal `bg-surface-active`.
-> - `composer-dock` (`ComposerDock.tsx`) — removed redundant shared element; the reply/edit strip slides out from behind the box.
-> - `photo-lightbox-${mediaId}` (`MessageBubble.tsx` ↔ `MediaLightbox.tsx`) — replaced `object-cover` ↔ `object-contain` warp with calm `scale: 0.96 → 1` + `opacity` lightbox transition.
-> - Voice-note progress sweep (`MessageBubble.tsx` `VoiceNoteCard`) — driven once per screen frame via `requestAnimationFrame`, writing `transform` directly on DOM refs (zero 10Hz Zustand snapping ticks).
+None at the moment. The filters, rows and panes move with `transform` instead, which needs no shared element.
 
 ---
 
@@ -69,16 +59,17 @@ Every `layoutId` in the codebase **must** be registered in this table. Update th
 > **Undo plays backwards.** What has an animation when you do it has the matching one when you undo it: it leaves the way it came, a little faster, and turns round from where it is if you change your mind halfway. Neither may hold up a click or a key.
 
 - **Send-flight:** The list is scrolled to its end in the layout phase, before the first paint, then the whole list glides from its old place to the new one (`transform` on the list's content, 260 ms) while the new bubble fades and grows in from its own corner (`message-arrive`). Only a message that arrives now moves: opening or switching chats is complete and still.
-- **Message toolbar:** Mounted only for the message being hovered (after 60 ms) or focused, never for every row. It comes 6 px out of the bubble's side and goes back there (`usePopPresence`); the quick reactions follow with an 18 ms stagger.
-- **Right-click menu:** Grows from the pointer in 110 ms and shrinks back into it in 90 ms.
-- **Command palette (`Cmd/Ctrl+K`):** Drops 6 px into place in 110 ms and goes back in 90 ms. The field has the focus in the same frame, so no letter is lost; on closing, the focus returns at once to where it was, so nothing typed goes into the leaving window.
 - **Chat list:** When one chat changes place, arrives or leaves (pin, archive, a new message), the rows travel to their new places and the chat fades in or out (`useListShift`). Another filter, a search or another account stays instant.
 - **Message you were taken to:** Bubble and tail change colour together (`bubble-lit`).
 - **Reply / edit strip:** Takes its full height in one step and slides up from behind the message box (`useSlidePresence`), while the message list glides by the same distance on the same frame. On its way out it no longer takes up room.
-- **Right drawer:** Slides its full width from the edge. The chat column changes width in one step and `usePaneShift` lets the messages, header and message box travel from their old place (FLIP), so it reads as one movement. The header and message box are the only two elements whose `width` is animated.
-- **Theme:** One cross-fade of the whole window (`document.startViewTransition`), with single colour transitions switched off meanwhile.
 - **Voice progress:** The played bars show through a window that slides over them; only `transform` changes per frame, the time text once a second.
-- **Update Pill:** When a verified update is available, a restrained floating Jade/Amber pill enters from the top or bottom rail with `SPRING_GENTLE` and opens the changelog modal on click.
+- **Message buttons:** two small ones beside the bubble that is pointed at, never on top of it.
+- **Menus and pickers:** grow out of what opened them and shrink back into it (`usePopPresence`).
+- **Windows and quick search:** fade in, rise 12 px and take the same way back (`ui/Dialog.tsx`). The focus is inside from the first frame and goes back at once on closing.
+- **List and details:** slide their full width from the edge. The conversation changes width in one step and `usePaneShift` lets its content travel from the old place (FLIP). The header and the message box are the only elements whose `width` is animated.
+- **Pages over the list** (settings, archive): slide over it and back.
+- **Theme:** a circle opens from the button that was pressed, and closes into it on the way back (`playReveal`).
+- **One icon for another** (play and pause, send and record): `ui/Swap.tsx`.
 
 ---
 
@@ -87,10 +78,10 @@ Every `layoutId` in the codebase **must** be registered in this table. Update th
 To catch subtle frame drops, overshoot, misaligned `layoutId` anchors, or clipping during development, Lanner includes a **`0.25x` Motion Inspector**:
 
 - **How to enable:**
-  - Navigate to `/slowmo` (dev route / query flag) **or** toggle the Motion Inspector button inside the app's dev tools / command palette.
+  - Settings > Slow animations, `/slowmo` in quick search, or open the app at `/slowmo`.
 - **What it does:**
   - Scales transition durations / spring time scale down to **`0.25x`** speed so micro-interactions can be inspected visually frame by frame.
-  - Displays optional overlay HUD showing current speed (`1x` / `0.5x` / `0.25x`), active spring preset, and reduced-motion simulation toggle.
+  - Shows a small note with a button that turns it off.
 - **Rules:**
   - Slow-motion mode must be strictly disabled or unobtrusive in default production user sessions unless explicitly invoked.
   - Use it alongside Playwright visual checks whenever tuning springs or adding a new `layoutId`.

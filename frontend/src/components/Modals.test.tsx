@@ -2,10 +2,10 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { MotionConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BackupModal } from '@/components/BackupModal';
-import { CommandPalette } from '@/components/CommandPalette';
+import { QuickSearch } from '@/components/command/QuickSearch';
+import { Backups } from '@/components/modals/Backups';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
-import { UpdateModal } from '@/components/UpdateModal';
+import { Updates } from '@/components/modals/Updates';
 import { initStore, resetStore, useLannerStore } from '@/store/useLannerStore';
 import { createTransport, type MediaItem } from '@/transport';
 
@@ -13,7 +13,7 @@ function wrapMotion(node: React.ReactElement) {
   return render(<MotionConfig reducedMotion="always">{node}</MotionConfig>);
 }
 
-describe('Milestone 4 & 5 Modals', () => {
+describe('Windows over the app', () => {
   beforeEach(async () => {
     resetStore();
     const transport = createTransport({
@@ -29,139 +29,88 @@ describe('Milestone 4 & 5 Modals', () => {
     vi.restoreAllMocks();
   });
 
-  describe('CommandPalette', () => {
-    it('renders all 4 default actions in the resting launcher', () => {
+  describe('QuickSearch', () => {
+    const openChat = vi.fn();
+    const openMessage = vi.fn();
+    const show = () => {
+      openChat.mockClear();
+      openMessage.mockClear();
       useLannerStore.setState({ commandPaletteOpen: true });
-      wrapMotion(<CommandPalette />);
+      wrapMotion(<QuickSearch onOpenChat={openChat} onOpenMessage={openMessage} />);
+      return screen.getByRole('combobox', { name: /find a chat, a message or an action/i });
+    };
+    const again = async () => {
+      act(() => useLannerStore.setState({ commandPaletteOpen: true }));
+      return screen.findByRole('combobox');
+    };
 
-      expect(
-        screen.getByRole('option', { name: /switch to light theme/i }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('option', { name: /backups/i }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('option', { name: /check for updates/i }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('option', { name: /show unread chats/i }),
-      ).toBeInTheDocument();
+    it('starts with the latest chats and the everyday actions, ready to type', () => {
+      const input = show();
+      expect(input).toHaveFocus();
+      for (const name of [/ziad hany/i, /switch to the light theme/i, /show unread chats/i, /backups/i, /updates/i]) {
+        expect(screen.getByRole('option', { name })).toBeInTheDocument();
+      }
     });
 
-    it('filters Arabic and English conversations using normalized fuzzy matching', async () => {
+    it('finds Arabic and English chats, however the letters are written', async () => {
       const user = userEvent.setup();
-      useLannerStore.setState({ commandPaletteOpen: true });
-      wrapMotion(<CommandPalette />);
-
-      const input = screen.getByRole('searchbox', {
-        name: /search conversations, messages, accounts, or commands/i,
-      });
-
-      // Normalize ة -> ه for Arabic fuzzy search against "العائلة — Family"
+      const input = show();
+      // ة typed as ه
       await user.type(input, 'العائله');
-      await waitFor(() => {
-        expect(
-          screen.getByRole('option', { name: /العائلة — Family/i }),
-        ).toBeInTheDocument();
-      });
-
-      // English chat search
+      expect(await screen.findByRole('option', { name: /العائلة/ })).toBeInTheDocument();
       await user.clear(input);
       await user.type(input, 'ziad');
-      await waitFor(() => {
-        expect(
-          screen.getByRole('option', { name: /ziad hany/i }),
-        ).toBeInTheDocument();
-      });
+      await user.keyboard('{Enter}');
+      expect(openChat).toHaveBeenCalledWith('chat-ziad');
+      expect(useLannerStore.getState().commandPaletteOpen).toBe(false);
     });
 
-    it('switches accounts cleanly via @work query', async () => {
+    it('finds messages and opens the one that is chosen', async () => {
       const user = userEvent.setup();
-      useLannerStore.setState({ commandPaletteOpen: true });
-      wrapMotion(<CommandPalette />);
+      await user.type(show(), 'printer closes');
+      await user.click(await screen.findByRole('option', { name: /winter event team/i }));
+      expect(openMessage).toHaveBeenCalledWith('chat-lanner-core', expect.any(String));
+    });
 
-      const input = screen.getByRole('searchbox');
-      await user.type(input, '@work');
-
-      const workOption = await screen.findByRole('option', { name: /work/i });
-      await user.click(workOption);
-
+    it('switches accounts with @', async () => {
+      const user = userEvent.setup();
+      await user.type(show(), '@work');
+      await user.click(await screen.findByRole('option', { name: /work/i }));
       await waitFor(() => {
         const state = useLannerStore.getState();
-        const active = state.accounts.find(
-          (a) => a.id === state.activeAccountId,
-        );
-        expect(active?.label.toLowerCase()).toBe('work');
+        expect(state.accounts.find((a) => a.id === state.activeAccountId)?.label).toBe('Work');
         expect(state.commandPaletteOpen).toBe(false);
       });
     });
 
-    it('executes /theme, /backup, and /slowmo slash commands', async () => {
+    it('runs actions, by their words or after a slash', async () => {
       const user = userEvent.setup();
-      useLannerStore.setState({ commandPaletteOpen: true });
-      wrapMotion(<CommandPalette />);
-
-      // /theme toggles obsidian -> alabaster
-      const input = screen.getByRole('searchbox');
-      await user.type(input, '/theme');
-      await user.click(
-        screen.getByRole('option', { name: /switch to light theme/i }),
-      );
+      await user.type(show(), '/theme');
+      await user.click(screen.getByRole('option', { name: /light theme/i }));
       expect(useLannerStore.getState().theme).toBe('alabaster');
-      expect(useLannerStore.getState().commandPaletteOpen).toBe(false);
 
-      // /backup opens backup modal
-      act(() => {
-        useLannerStore.setState({ commandPaletteOpen: true });
-      });
-      const input2 = await screen.findByRole('searchbox');
-      await user.type(input2, '/backup');
-      await user.click(
-        screen.getByRole('option', { name: /backups/i }),
-      );
+      await user.type(await again(), 'backup');
+      await user.click(await screen.findByRole('option', { name: /^backups$/i }));
       expect(useLannerStore.getState().backupModalOpen).toBe(true);
       expect(useLannerStore.getState().commandPaletteOpen).toBe(false);
 
-      // /slowmo toggles slowMo inspector
-      act(() => {
-        useLannerStore.setState({ commandPaletteOpen: true, backupModalOpen: false });
-      });
-      const input3 = await screen.findByRole('searchbox');
-      await user.type(input3, '/slowmo');
-      await user.click(
-        screen.getByRole('option', { name: /0\.25× motion inspector/i }),
-      );
+      await user.type(await again(), '/slowmo');
+      await user.click(screen.getByRole('option', { name: /slow animations on/i }));
       expect(useLannerStore.getState().slowMo).toBe(true);
     });
 
-    it('supports ArrowDown + Enter navigation and Escape close', async () => {
+    it('goes up and down with the arrows and closes with Escape', async () => {
       const user = userEvent.setup();
-      useLannerStore.setState({ commandPaletteOpen: true });
-      wrapMotion(<CommandPalette />);
-
-      const input = screen.getByRole('searchbox');
-      await user.type(input, '/');
+      await user.type(show(), '/');
       const options = screen.getAllByRole('option');
-      expect(options.length).toBeGreaterThanOrEqual(2);
       expect(options[0]).toHaveAttribute('aria-selected', 'true');
-
       await user.keyboard('{ArrowDown}');
       expect(options[1]).toHaveAttribute('aria-selected', 'true');
-
-      await user.keyboard('{Enter}');
-      await waitFor(() => {
-        expect(useLannerStore.getState().commandPaletteOpen).toBe(false);
-      });
-
-      // Reopen and verify Escape closes cleanly
-      act(() => {
-        useLannerStore.setState({ commandPaletteOpen: true });
-      });
-      await screen.findByRole('dialog', { name: /quick search and commands/i });
+      await user.keyboard('{ArrowUp}{ArrowUp}');
+      expect(options[options.length - 1]).toHaveAttribute('aria-selected', 'true');
       await user.keyboard('{Escape}');
-      await waitFor(() => {
-        expect(useLannerStore.getState().commandPaletteOpen).toBe(false);
-      });
+      expect(useLannerStore.getState().commandPaletteOpen).toBe(false);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     });
   });
 
@@ -259,8 +208,8 @@ describe('Milestone 4 & 5 Modals', () => {
     });
   });
 
-  describe('BackupModal', () => {
-    it('validates passphrase when AES-256-GCM encryption is enabled, creates snapshot, and exports JSON/HTML', async () => {
+  describe('Backups', () => {
+    it('asks for the password, makes the backup, and saves one chat as a page or as data', async () => {
       const user = userEvent.setup();
       const initialBackupCount = useLannerStore.getState().backups.length;
       useLannerStore.setState({ backupModalOpen: true });
@@ -281,10 +230,10 @@ describe('Milestone 4 & 5 Modals', () => {
         .spyOn(HTMLAnchorElement.prototype, 'click')
         .mockImplementation(() => {});
 
-      wrapMotion(<BackupModal />);
+      wrapMotion(<Backups />);
 
       const encryptSwitch = screen.getByRole('switch', {
-        name: /encrypt with a passphrase/i,
+        name: /lock it with a password/i,
       });
       expect(encryptSwitch).toHaveAttribute('aria-checked', 'true');
 
@@ -293,11 +242,11 @@ describe('Milestone 4 & 5 Modals', () => {
         screen.getByRole('button', { name: /back up now/i }),
       );
       expect(screen.getByRole('alert')).toHaveTextContent(
-        /enter a passphrase/i,
+        /type a password/i,
       );
 
       // Entering passphrase and creating snapshot updates history
-      const passphraseInput = screen.getByLabelText(/^passphrase$/i);
+      const passphraseInput = screen.getByLabelText('Password');
       await user.type(passphraseInput, 'correct-horse-battery');
       await user.click(
         screen.getByRole('button', { name: /back up now/i }),
@@ -311,66 +260,61 @@ describe('Milestone 4 & 5 Modals', () => {
       expect(screen.getByText(/backed up/i)).toBeInTheDocument();
 
       // Export JSON triggers Blob download cleanly
-      await user.click(screen.getByRole('button', { name: /export json/i }));
+      await user.click(screen.getByRole('button', { name: /save as data/i }));
       await waitFor(() => {
         expect(createObjectURLSpy).toHaveBeenCalledTimes(1);
       });
       expect(clickSpy).toHaveBeenCalledTimes(1);
 
       // Export HTML triggers Blob download cleanly
-      await user.click(screen.getByRole('button', { name: /export html/i }));
+      await user.click(screen.getByRole('button', { name: /save as a page/i }));
       await waitFor(() => {
         expect(createObjectURLSpy).toHaveBeenCalledTimes(2);
       });
       expect(clickSpy).toHaveBeenCalledTimes(2);
 
-      // Toggle encryption off hides passphrase input
+      // Without the lock there is no password to type
       await user.click(encryptSwitch);
       expect(encryptSwitch).toHaveAttribute('aria-checked', 'false');
-      expect(screen.queryByLabelText(/^passphrase$/i)).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Password')).toBeDisabled();
     });
   });
 
-  describe('UpdateModal', () => {
-    it('renders clean release notes and steps through download, verify, ready, and restart', async () => {
+  describe('Updates', () => {
+    it('shows what is new, downloads, checks and restarts', async () => {
       const user = userEvent.setup();
       await useLannerStore.getState().checkForUpdates();
       useLannerStore.setState({ updateModalOpen: true });
 
-      wrapMotion(<UpdateModal />);
+      wrapMotion(<Updates />);
 
       const dialog = screen.getByRole('dialog', {
-        name: /lanner software updates/i,
+        name: 'Updates',
       });
 
       // Raw markdown markers should not leak into visible text
       expect(dialog.textContent).not.toContain('###');
       expect(dialog.textContent).not.toContain('**');
       expect(
-        within(dialog).getByText(/highlights in v0\.2\.0-canary\.4/i),
+        within(dialog).getByText('New in 0.2.0-canary.4'),
       ).toBeInTheDocument();
-      expect(within(dialog).getByText(/^canary$/i)).toBeInTheDocument();
+      expect(within(dialog).getByText(/a test version/i)).toBeInTheDocument();
 
       // Start download -> verifying -> ready
       await user.click(
-        within(dialog).getByRole('button', { name: /download update/i }),
+        within(dialog).getByRole('button', { name: 'Download' }),
       );
 
       await waitFor(() => {
         expect(
-          within(dialog).getByRole('button', { name: /flush wal & restart/i }),
+          within(dialog).getByRole('button', { name: /restart to update/i }),
         ).toBeInTheDocument();
       });
-      expect(
-        within(dialog).getByText(/sha-256 verified/i),
-      ).toBeInTheDocument();
-      expect(
-        within(dialog).getByText(/ed25519 verified/i),
-      ).toBeInTheDocument();
+      expect(within(dialog).getByText('Downloaded and checked')).toBeInTheDocument();
 
       // Apply update -> up-to-date
       await user.click(
-        within(dialog).getByRole('button', { name: /flush wal & restart/i }),
+        within(dialog).getByRole('button', { name: /restart to update/i }),
       );
 
       await waitFor(() => {
@@ -396,7 +340,7 @@ describe('Milestone 4 & 5 Modals', () => {
         },
       });
 
-      wrapMotion(<UpdateModal />);
+      wrapMotion(<Updates />);
 
       expect(screen.getByRole('alert')).toHaveTextContent(
         /network timeout while fetching manifest/i,

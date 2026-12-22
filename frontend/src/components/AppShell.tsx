@@ -1,15 +1,15 @@
 import { Gauge } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackupModal } from '@/components/BackupModal';
-import { CommandPalette } from '@/components/CommandPalette';
+import { QuickSearch } from '@/components/command/QuickSearch';
 import { LannerMark } from '@/components/LannerMark';
-import { UpdateModal } from '@/components/UpdateModal';
 import { Header, HEADER_HEIGHT } from '@/components/chat/Header';
 import { Timeline } from '@/components/chat/Timeline';
 import { Composer } from '@/components/composer/Composer';
 import { Details } from '@/components/drawer/Details';
+import { Backups } from '@/components/modals/Backups';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
+import { Updates } from '@/components/modals/Updates';
 import { Rail, type ListPage } from '@/components/rail/Rail';
 import { Sidebar } from '@/components/sidebar/Sidebar';
 import { NoticeBar } from '@/components/ui/Notice';
@@ -232,9 +232,9 @@ export function AppShell() {
       </AnimatePresence>
 
       <PhotoViewer />
-      <CommandPalette onJumpToMessage={openMessage} />
-      <BackupModal />
-      <UpdateModal />
+      <QuickSearch onOpenChat={openChat} onOpenMessage={openMessage} />
+      <Backups />
+      <Updates />
       <NoticeBar />
     </div>
   );

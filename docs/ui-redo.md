@@ -2,7 +2,7 @@
 
 Written before the code; every screen is held to it. Colours and sizes live in `frontend/src/index.css`.
 
-- **Job**: Omar and Akram's daily WhatsApp on the desktop. First thing seen: who wrote, then the open conversation.
+- **Job**: The daily WhatsApp on the desktop. First thing seen: who wrote, then the open conversation.
 - **Layout**: a narrow rail with the accounts, one list pane, one conversation. Everything that belongs to the list (archive, new chat, settings) slides over the list, so the conversation never goes away.
 - **Genre**: quiet tool with WhatsApp's habits: green, bubbles, a drawn wallpaper, ticks.
 - **Colours**: green-tinted neutrals; one green, only for "do this", "new" and your own bubbles.

@@ -290,7 +290,7 @@ describe('AppShell', () => {
 
     expect(
       await screen.findByRole('dialog', {
-        name: /quick search and commands/i,
+        name: /quick search/i,
       }),
     ).toBeInTheDocument();
 
@@ -298,7 +298,7 @@ describe('AppShell', () => {
     await waitFor(() => {
       expect(
         screen.queryByRole('dialog', {
-          name: /quick search and commands/i,
+          name: /quick search/i,
         }),
       ).not.toBeInTheDocument();
     });
@@ -436,7 +436,7 @@ describe('AppShell', () => {
     await user.click(box);
     await user.keyboard('{Control>}k{/Control}');
     expect(document.activeElement).toBe(
-      screen.getByRole('searchbox', { name: /search conversations, messages/i }),
+      screen.getByRole('combobox', { name: /find a chat/i }),
     );
     await user.keyboard('{Escape}');
     expect(document.activeElement).toBe(box);

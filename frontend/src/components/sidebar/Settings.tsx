@@ -1,7 +1,7 @@
 import { ChevronRight, DownloadCloud, Gauge, HardDriveDownload, Moon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Avatar } from '@/components/ui/Avatar';
-import { cn } from '@/lib/cn';
+import { Switch } from '@/components/ui/Switch';
 import { useLannerStore } from '@/store/useLannerStore';
 
 const KEYS: Array<[string, string]> = [
@@ -111,15 +111,7 @@ function Row({
         {detail && <span className="block text-[12px] text-ink2">{detail}</span>}
       </span>
       {isSwitch ? (
-        <span
-          aria-hidden="true"
-          className={cn('relative h-6 w-10 rounded-full transition-colors', on ? 'bg-green' : 'bg-ink3/50')}
-        >
-          <span
-            className="travel absolute top-1 left-1 h-4 w-4 rounded-full bg-panel"
-            style={{ transform: on ? 'translateX(16px)' : 'none' }}
-          />
-        </span>
+        <Switch on={on} />
       ) : (
         <ChevronRight size={18} strokeWidth={1.75} aria-hidden="true" className="text-ink3" />
       )}
