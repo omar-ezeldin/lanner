@@ -52,6 +52,20 @@ Section
   System::Call 'kernel32::CreateMutexW(p 0, i 0, w "${ID}.installer") p .r9'
   System::Call 'kernel32::WaitForSingleObject(p r9, i 60000)'
 
+  ; Between the old window and the new one there would be nothing to see, and with a slow
+  ; virus scanner for long. Only for who pressed "Restart to update"
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/RESTART" $1
+  ${IfNot} ${Errors}
+    StrCpy $6 1
+    Banner::show /NOUNLOAD /set 76 "Updating ${NAME}" /set 1030 "It opens again by itself." "Updating ${NAME}"
+    Banner::getWindow
+    Pop $7
+    ; On top of the others (-1), and the keyboard stays where it is (0x13)
+    System::Call 'user32::SetWindowPos(p r7, p -1, i 0, i 0, i 0, i 0, i 0x13)'
+  ${EndIf}
+
   SetOutPath "$INSTDIR"
   ; The new one lies beside the old one until it is complete, and then takes its place in
   ; one step. Whatever goes wrong, there is always a whole program under the right name.
@@ -97,6 +111,9 @@ Section
     ${AndIf} ${FileExists} "$INSTDIR\${NAME}.exe"
       Exec '"$INSTDIR\${NAME}.exe"'
     ${EndIf}
+    ${If} $6 == 1
+      Banner::destroy
+    ${EndIf}
     MessageBox MB_OK|MB_ICONEXCLAMATION "$5" /SD IDOK
     SetErrorLevel 2
     Quit
@@ -122,6 +139,17 @@ Section
   ${IfNot} ${Errors}
   ${OrIf} $4 == 1 ; it was open and had to go: it comes back
     Exec '"$INSTDIR\${NAME}.exe"'
+  ${EndIf}
+  ${If} $6 == 1
+    ; Until the new window is there, but never for long
+    ${For} $1 1 40
+      FindWindow $2 "" "${NAME}"
+      ${If} $2 <> 0
+        ${ExitFor}
+      ${EndIf}
+      Sleep 200
+    ${Next}
+    Banner::destroy
   ${EndIf}
 SectionEnd
 
