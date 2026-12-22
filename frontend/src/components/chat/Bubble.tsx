@@ -5,7 +5,7 @@ import { MessageMenu } from '@/components/chat/MessageMenu';
 import { Poll } from '@/components/chat/Poll';
 import { Tail } from '@/components/chat/Tail';
 import { renderText } from '@/components/chat/text';
-import { TypingMarks } from '@/components/chat/TypingBubble';
+import { TYPING_BOX, TypingMarks } from '@/components/chat/TypingBubble';
 import { Gif, Sticker, VideoMark } from '@/components/chat/Clip';
 import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
 import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
@@ -345,7 +345,7 @@ export const Bubble = memo(function Bubble({
               className="pointer-events-none absolute top-0 left-0 z-10 flex items-end justify-start rounded-[10px] bg-in px-2.5"
               style={{ width: grownFrom.width, height: grownFrom.height }}
             >
-              <span className="flex h-[33px] w-[42px] items-center justify-center">
+              <span className="flex w-full items-center justify-center" style={{ height: TYPING_BOX.height }}>
                 <TypingMarks state={grownFrom.state} />
               </span>
             </span>

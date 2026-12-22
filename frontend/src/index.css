@@ -303,8 +303,10 @@
 }
 
 /* Somebody is writing, or recording. Still, they say it just as well. */
+/* Leapfrog: the last dot jumps over the other two, and they move up. All three do the same, a jump apart */
 .typing-dot {
-  opacity: 0.6;
+  opacity: 0.7;
+  transform: translateX(calc(var(--i, 0) * 8px));
 }
 
 .voice-slice {
@@ -312,8 +314,13 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .typing-dot {
-    animation: typing-dot calc(1200ms * var(--slow, 1)) ease-in-out calc(var(--i, 0) * 160ms * var(--slow, 1)) infinite backwards;
+  .typing-dot,
+  .typing-hop {
+    animation: typing-dot calc(1860ms * var(--slow, 1)) cubic-bezier(0.65, 0, 0.35, 1) calc(var(--began, 0ms) - var(--i, 0) * 620ms * var(--slow, 1)) infinite;
+  }
+
+  .typing-hop {
+    animation-name: typing-hop;
   }
 
   .voice-slice {
@@ -322,13 +329,39 @@
 }
 
 @keyframes typing-dot {
-  0%, 60%, 100% {
-    opacity: 0.4;
+  0% {
+    opacity: 0.6;
     transform: none;
   }
-  30% {
+  16% {
     opacity: 1;
-    transform: translateY(-4px);
+  }
+  33.333% {
+    opacity: 0.6;
+    transform: translateX(16px);
+  }
+  66.667% {
+    opacity: 0.6;
+    transform: translateX(8px);
+  }
+  100% {
+    opacity: 0.6;
+    transform: none;
+  }
+}
+
+/* The same jump upwards: fast off the ground, slow at the top */
+@keyframes typing-hop {
+  0% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.35, 0.6, 0.5, 1);
+  }
+  16.667% {
+    transform: translateY(-10px);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.65, 0.4);
+  }
+  33.333%, 100% {
+    transform: none;
   }
 }
 

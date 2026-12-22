@@ -259,7 +259,7 @@ export const Timeline = memo(function Timeline({
 
   // Deleted for me, or the whole chat cleared: they fade where they stand, then
   // the others close the gap
-  const typingSize = useRef({ width: TYPING_BOX.width as number, height: TYPING_BOX.height as number });
+  const typingSize = useRef({ width: TYPING_BOX.width.typing as number, height: TYPING_BOX.height as number });
   const [seen, setSeen] = useState(all);
   const [leaving, setLeaving] = useState<Map<string, MessageRecord>>(() => new Map());
   if (seen !== all) {

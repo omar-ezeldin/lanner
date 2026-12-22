@@ -1,13 +1,16 @@
 import { Mic } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Tail } from '@/components/chat/Tail';
 import { cn } from '@/lib/cn';
 import { shortNames } from '@/lib/reactions';
+import { playOpenFrom } from '@/motion/growFrom';
 import { SLOW_MO_FACTOR } from '@/motion/springs';
 import { useLannerStore, type Typist } from '@/store/useLannerStore';
 
-/** As high as a message of one line, so a short one takes its place without a step. */
-export const TYPING_BOX = { width: 62, height: 33, name: 20 } as const;
+/** Close around what is in it, with room for the jump. It never changes while the dots move. */
+export const TYPING_BOX = { width: { typing: 41, recording: 62 }, height: 28, name: 20 } as const;
+/** Three jumps, until every dot is back (index.css). */
+const ROUND_MS = 1860;
 /** "Stopped" often comes just before the message itself. */
 const STAYS_MS = 700;
 const LEAVES_MS = 150;
@@ -38,8 +41,10 @@ export function useTypingNow(chatId: string): [TypingNow | null, () => void] {
   return [now, () => setNow(null)];
 }
 
-/** Three dots, or a microphone with a voice that moves. */
+/** Three dots, the last one jumping over the others, or a microphone with a voice that moves. */
 export function TypingMarks({ state }: { state: Typist['state'] }) {
+  // By the clock: the dots that fade into the message go on where the bubble's were
+  const [began] = useState(() => -(performance.now() % (ROUND_MS * (useLannerStore.getState().slowMo ? SLOW_MO_FACTOR : 1))));
   return state === 'recording' ? (
     <span className="flex items-center gap-1.5 text-green-text">
       <Mic size={15} strokeWidth={2} />
@@ -50,9 +55,11 @@ export function TypingMarks({ state }: { state: Typist['state'] }) {
       </span>
     </span>
   ) : (
-    <span className="flex items-center gap-[5px] text-ink2">
+    <span className="relative block h-[5px] w-[21px] translate-y-[3px] text-ink2" style={{ '--began': `${began}ms` } as React.CSSProperties}>
       {[0, 1, 2].map((i) => (
-        <span key={i} className="typing-dot h-[7px] w-[7px] rounded-full bg-current" style={{ '--i': i } as React.CSSProperties} />
+        <span key={i} className="typing-dot absolute top-0 left-0" style={{ '--i': i } as React.CSSProperties}>
+          <span className="typing-hop block h-[5px] w-[5px] rounded-full bg-current" />
+        </span>
       ))}
     </span>
   );
@@ -70,6 +77,15 @@ interface TypingBubbleProps {
 export function TypingBubble({ now, joined, named, colour }: TypingBubbleProps) {
   const slowMo = useLannerStore((s) => s.slowMo);
   const state = now.people[0]!.state;
+  const width = TYPING_BOX.width[state];
+  const box = useRef<HTMLDivElement>(null);
+  const was = useRef({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const from = was.current;
+    was.current = { width: el.offsetWidth, height: el.offsetHeight };
+    if (from.width && from.width < el.offsetWidth) return playOpenFrom(el, from, useLannerStore.getState().slowMo);
+  }, [state]);
   return (
     <div
       aria-hidden="true"
@@ -78,8 +94,9 @@ export function TypingBubble({ now, joined, named, colour }: TypingBubbleProps) 
       style={{ '--slow': slowMo ? SLOW_MO_FACTOR : 1 } as React.CSSProperties}
     >
       <div
+        ref={box}
         className={cn('relative w-fit max-w-[min(75%,620px)] rounded-[10px] bg-in px-2.5', !joined && 'rounded-tl-none')}
-        style={{ minWidth: TYPING_BOX.width }}
+        style={{ minWidth: width }}
       >
         {!joined && <Tail fromMe={false} />}
         {named && (
@@ -87,7 +104,7 @@ export function TypingBubble({ now, joined, named, colour }: TypingBubbleProps) 
             <bdi>{shortNames(now.people.map((p) => p.name ?? ''))}</bdi>
           </p>
         )}
-        <span key={state} className="content-in flex items-center justify-center" style={{ height: TYPING_BOX.height - (named ? 5 : 0), width: TYPING_BOX.width - 20 }}>
+        <span key={state} className="content-in flex items-center justify-center" style={{ height: TYPING_BOX.height - (named ? 5 : 0), width: width - 20 }}>
           <TypingMarks state={state} />
         </span>
       </div>

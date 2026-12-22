@@ -10,6 +10,13 @@ function outline(w: number, h: number): string {
   return `path("M ${-TAIL_W} 0 H ${w - r} A ${r} ${r} 0 0 1 ${w} ${r} V ${h - r} A ${r} ${r} 0 0 1 ${w - r} ${h} H ${r} A ${r} ${r} 0 0 1 0 ${h - r} V ${TAIL_H} L ${-TAIL_W} 0 Z")`;
 }
 
+/** A box that became wider opens from the size it had, at the same corner. */
+export function playOpenFrom(box: HTMLElement, from: { width: number; height: number }, slowMo: boolean): (() => void) | undefined {
+  if (typeof box.animate !== 'function' || prefersReducedMotion()) return;
+  const open = playGlide(box, [{ clipPath: outline(from.width, from.height) }, { clipPath: outline(box.offsetWidth, box.offsetHeight) }], slowMo);
+  return () => open.cancel();
+}
+
 /**
  * The typing bubble becomes the message: the message opens from that size at the
  * same corner while the dots fade into its words. Something without a bubble of
