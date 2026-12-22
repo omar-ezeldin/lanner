@@ -37,24 +37,24 @@ Someone writes. You read it. On their phone it stays at “delivered”.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="site/shots/groups.webp" alt="A group chat in Lanner" /><br />
+      <img src="docs/readme/groups.webp" alt="A group chat in Lanner" /><br />
       <b>Groups and communities</b><br />
       Make one, join one with a link, change its name and its rules.
     </td>
     <td width="50%" valign="top">
-      <img src="site/shots/channels.webp" alt="The channels page in Lanner" /><br />
+      <img src="docs/readme/channels.webp" alt="The channels page in Lanner" /><br />
       <b>Channels</b><br />
       On a page of their own. They never sit between your chats.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="site/shots/status.webp" alt="A status in Lanner" /><br />
+      <img src="docs/readme/status.webp" alt="A status in Lanner" /><br />
       <b>Status</b><br />
       Watch, answer, or post your own.
     </td>
     <td width="50%" valign="top">
-      <img src="site/shots/day.webp" alt="Lanner in its light theme" /><br />
+      <img src="docs/readme/day.webp" alt="Lanner in its light theme" /><br />
       <b>By day</b><br />
       The same app with the light on.
     </td>
@@ -82,29 +82,21 @@ For now there is only **Lanner Canary**, the version that gets every change firs
 
 ## What it can’t do
 
-| | |
-|---|---|
-| **Calls** | Your phone still has to ring. |
-| **Photos to be seen once** | They open on your phone only. |
-| **Mac, Linux, phones** | Windows only for now. |
-| **Promise you anything** | It’s early, and WhatsApp doesn’t support apps like this one. **It may block a number that uses one.** |
+- **Calls.** Your phone still has to ring.
+- **Photos to be seen once.** They open on your phone only.
+- **Mac, Linux, phones.** Windows only for now.
+- **Promise you anything.** It’s early, and WhatsApp doesn’t support apps like this one. **It may block a number that uses one.**
 
 <br />
 
 ## How it’s built
 
-```mermaid
-flowchart LR
-  W([WhatsApp]) <--> E
-  subgraph computer [Your computer]
-    E["<b>Engine</b><br/>Go · whatsmeow"] <--> D[("<b>One database<br/>per account</b><br/>SQLite · FTS5")]
-    E <-->|"Transport<br/>one typed contract"| U["<b>Window</b><br/>React · motion"]
-    S["<b>Shell</b><br/>Wails · WebView2"] --- U
-    S --- E
-  end
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/built-night.svg" />
+  <img src="docs/readme/built-day.svg" alt="WhatsApp talks to the engine on your computer, written in Go. The engine keeps one SQLite database per account and speaks with the window, made with React, through one contract. A Wails shell holds the window, the tray, notifications and updates." width="100%" />
+</picture>
 
-There is no Lanner server in that picture, because there is none.
+There’s no Lanner server in that picture, because there is none.
 
 The window knows the engine only through [one contract](docs/contracts.md). Behind it can stand the real engine or a made-up one, so the whole app also runs in a browser, without a phone and without anybody’s chats:
 
@@ -156,10 +148,8 @@ The pictures at the top are made by [`docs/readme/make.mjs`](docs/readme/make.mj
 ---
 
 <div align="center">
-<sub>
+<sub>Lanner is independent. It isn’t made, approved or supported by WhatsApp or Meta.</sub>
 
-Lanner is independent. It isn’t made, approved or supported by WhatsApp or Meta.<br />
-[MIT](LICENSE) © 2026 Omar Ezzeldin
+<sub><a href="LICENSE">MIT</a> © 2026 Omar Ezzeldin</sub>
 
-</sub>
 </div>

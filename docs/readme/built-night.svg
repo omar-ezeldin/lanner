@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 520" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#25cf72"/></marker><clipPath id="r"><rect width="1280" height="520" rx="28"/></clipPath></defs>
+<g clip-path="url(#r)"><rect width="1280" height="520" fill="#0a1a12"/><path d="M0 470L160 430L330 478L520 420L700 466L900 412L1080 462L1280 424V520H0z" fill="#0f2418"/></g>
+<rect x="352" y="44" width="884" height="432" rx="24" fill="none" stroke="#25cf72" stroke-width="2" stroke-dasharray="2 9" stroke-linecap="round"/>
+<text x="384" y="88" font-size="20" font-weight="700" fill="#a3b8aa">Your computer</text>
+<rect x="44" y="150" width="220" height="120" rx="18" fill="#1a3526"/><text x="154.0" y="206.0" font-size="25" font-weight="700" fill="#e6efe8" text-anchor="middle">WhatsApp</text><text x="154.0" y="234.0" font-size="18" fill="#a3b8aa" text-anchor="middle">its servers</text>
+<line x1="276" y1="210" x2="388" y2="210" stroke="#25cf72" stroke-width="3" stroke-linecap="round" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="400" y="120" width="300" height="180" rx="18" fill="#25cf72"/><text x="550.0" y="196.0" font-size="25" font-weight="700" fill="#04200f" text-anchor="middle">Engine</text><text x="550.0" y="226.0" font-size="18" fill="#04200f" text-anchor="middle">Go, whatsmeow</text><text x="550.0" y="250.0" font-size="18" fill="#04200f" text-anchor="middle">talks, keeps, searches</text>
+<line x1="712" y1="210" x2="868" y2="210" stroke="#25cf72" stroke-width="3" stroke-linecap="round" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="790" y="188" font-size="18" font-weight="600" fill="#e6efe8" text-anchor="middle">one contract</text>
+<rect x="880" y="120" width="316" height="180" rx="18" fill="#1a3526"/><text x="1038.0" y="196.0" font-size="25" font-weight="700" fill="#e6efe8" text-anchor="middle">Window</text><text x="1038.0" y="226.0" font-size="18" fill="#a3b8aa" text-anchor="middle">React, motion</text><text x="1038.0" y="250.0" font-size="18" fill="#a3b8aa" text-anchor="middle">shows, and nothing else</text>
+<line x1="550" y1="312" x2="550" y2="350" stroke="#25cf72" stroke-width="3" stroke-linecap="round" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="400" y="362" width="300" height="88" rx="18" fill="#1a3526"/><text x="550.0" y="402.0" font-size="25" font-weight="700" fill="#e6efe8" text-anchor="middle">Database</text><text x="550.0" y="430.0" font-size="18" fill="#a3b8aa" text-anchor="middle">one per account, SQLite</text>
+<rect x="880" y="362" width="316" height="88" rx="18" fill="#1a3526"/><text x="1038.0" y="402.0" font-size="25" font-weight="700" fill="#e6efe8" text-anchor="middle">Shell</text><text x="1038.0" y="430.0" font-size="18" fill="#a3b8aa" text-anchor="middle">Wails: tray, notices, updates</text>
+<line x1="1038" y1="312" x2="1038" y2="350" stroke="#25cf72" stroke-width="3" stroke-linecap="round" marker-start="url(#a)" marker-end="url(#a)"/>
+</svg>
