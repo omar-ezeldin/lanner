@@ -39,10 +39,8 @@ function drawer(): ((emoji: string) => boolean) | null {
     const data = draw(emoji);
     // A flag that isn't known comes out as the black one
     if (emoji.startsWith('🏴') && data.join() === blackFlag) return false;
-    // The box for "not known" is black, a picture has a colour somewhere
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i + 3]! > 100 && Math.max(data[i]!, data[i + 1]!, data[i + 2]!) - Math.min(data[i]!, data[i + 1]!, data[i + 2]!) > 24) return true;
-    }
+    // The box for "not known" is drawn in the black of the text, a picture has something lighter somewhere (an orca is only grey)
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 100 && Math.max(data[i]!, data[i + 1]!, data[i + 2]!) > 40) return true;
     return false;
   };
 }
