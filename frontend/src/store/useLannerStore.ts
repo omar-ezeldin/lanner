@@ -200,6 +200,8 @@ export interface LannerState {
   backupModalOpen: boolean;
   updateModalOpen: boolean;
   lightboxMediaId: string | null;
+  /** A PDF that is read inside Lanner. */
+  reading: { url: string; name: string } | null;
   /** The chat list is folded away. */
   listHidden: boolean;
   /** Everything is made up: things only a demo can do are there too. */
@@ -372,6 +374,7 @@ export interface LannerState {
   setBackupModalOpen: (open: boolean) => void;
   setUpdateModalOpen: (open: boolean) => void;
   setLightboxMediaId: (mediaId: string | null) => void;
+  setReading: (file: { url: string; name: string } | null) => void;
 
   playVoiceNote: (messageId: string) => void;
   pauseVoiceNote: () => void;
@@ -446,6 +449,7 @@ function createInitialDataState() {
     backupModalOpen: false,
     updateModalOpen: false,
     lightboxMediaId: null as string | null,
+    reading: null as { url: string; name: string } | null,
     listHidden: false,
     demo: false,
     startError: null as string | null,
@@ -2508,6 +2512,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
     setBackupModalOpen: (backupModalOpen) => set({ backupModalOpen }),
     setUpdateModalOpen: (updateModalOpen) => set({ updateModalOpen }),
     setLightboxMediaId: (lightboxMediaId) => set({ lightboxMediaId }),
+    setReading: (reading) => set({ reading }),
 
     playVoiceNote: (messageId) => {
       const { voicePlayback, messagesByChat, activeChatId } = get();

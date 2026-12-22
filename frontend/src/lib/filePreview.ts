@@ -1,5 +1,6 @@
 import { getBidiProps } from '@/lib/bidi';
 import { formatBytes } from '@/lib/format';
+import { loadPdf } from '@/lib/pdf';
 import { zipPart } from '@/lib/zip';
 
 /** A picture of a file's first page, so that it can be recognised before it is opened. */
@@ -49,38 +50,9 @@ const asPicture = (canvas: HTMLCanvasElement, pageCount?: number): FilePreview =
   pageCount,
 });
 
-/** Scanned pages need these; they come along only when a page asks for one. */
-const decoders = import.meta.glob<string>('/node_modules/pdfjs-dist/wasm/{jbig2,openjpeg,qcms_bg}.wasm', {
-  query: '?url',
-  import: 'default',
-  eager: true,
-});
-
-class Decoders {
-  async fetch({ filename }: { filename: string }): Promise<Uint8Array> {
-    const url = Object.entries(decoders).find(([path]) => path.endsWith(`/${filename}`))?.[1];
-    if (!url) throw new Error(`No ${filename}`);
-    return new Uint8Array(await (await fetch(url)).arrayBuffer());
-  }
-}
-
-/**
- * Drawn on a canvas in this browser. The library is loaded with the first PDF. Nothing
- * in the file can run: its scripts need a part of the library that isn't here.
- */
+/** Drawn on a canvas in this browser. */
 async function pdfPreview(file: File): Promise<FilePreview | null> {
-  const [pdf, worker] = await Promise.all([
-    import('pdfjs-dist/legacy/build/pdf.mjs'),
-    import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
-  ]);
-  pdf.GlobalWorkerOptions.workerSrc = worker.default;
-  const task = pdf.getDocument({
-    data: new Uint8Array(await file.arrayBuffer()),
-    useWorkerFetch: false,
-    BinaryDataFactory: Decoders,
-    maxImageSize: 40_000_000,
-    verbosity: 0,
-  });
+  const task = await loadPdf(new Uint8Array(await file.arrayBuffer()));
   let limit = 0;
   const draw = async () => {
     const book = await task.promise;

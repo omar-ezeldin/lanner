@@ -24,6 +24,7 @@ import { cn } from '@/lib/cn';
 import { focusMessageBox } from '@/lib/focus';
 import { MenuLine } from '@/components/ui/SubMenu';
 import { copyPhoto, copyText, openFile, saveFile } from '@/lib/copy';
+import { isPdf } from '@/lib/pdf';
 import { canOpen } from '@/lib/openable';
 import { stickerShown } from '@/components/chat/Clip';
 import { canDeleteForEveryone, canEdit, canWriteIn, useLannerStore } from '@/store/useLannerStore';
@@ -114,7 +115,7 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
       </MenuItem>
       {file && !sticker && s.opensFiles && canOpen(media?.fileName, media?.mimeType) && (
         <MenuItem icon={ExternalLink} onSelect={act(() => openFile(file, media?.fileName ?? ''))}>
-          {media?.kind === 'document' ? 'Open' : 'Open in another program'}
+          {media?.kind === 'document' && !isPdf(media.fileName, media.mimeType) ? 'Open' : 'Open in another program'}
         </MenuItem>
       )}
       {file && !sticker && (

@@ -18,6 +18,7 @@ import { MessageInfo } from '@/components/modals/MessageInfo';
 import { PersonCard } from '@/components/modals/PersonCard';
 import { StickerCard } from '@/components/modals/StickerCard';
 import { Reacted } from '@/components/modals/Reacted';
+import { PdfViewer } from '@/components/modals/PdfViewer';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
 import { SendAgain } from '@/components/modals/SendAgain';
 import { Updates } from '@/components/modals/Updates';
@@ -345,6 +346,7 @@ export function AppShell() {
       />
       <VoiceSound />
       <PhotoViewer onJumpToMessage={jump} />
+      <PdfViewer />
       <CallWindow />
       <SendAgain />
       <MessageInfo />

@@ -18,6 +18,7 @@ import { focusMessageBox, focusNextMessage } from '@/lib/focus';
 import { fileFacts } from '@/lib/filePreview';
 import { fileTitle, formatMessageTime } from '@/lib/format';
 import { canOpen } from '@/lib/openable';
+import { isPdf } from '@/lib/pdf';
 import { shorten } from '@/lib/shorten';
 import { mentionsIn, pairOf } from '@/lib/suggest';
 import { messagePreview } from '@/lib/preview';
@@ -233,7 +234,14 @@ export const Bubble = memo(function Bubble({
   };
   // Pressed anywhere else than on the arrow a file opens, where Lanner can do that
   const opens = useLannerStore((s) => s.opensFiles) && Boolean(message.media) && canOpen(message.media?.fileName, message.media?.mimeType);
+  // A PDF is read right here
+  const reads = isPdf(message.media?.fileName, message.media?.mimeType);
   const press = (e: React.MouseEvent, url?: string, name?: string) => {
+    if (reads && url) {
+      e.preventDefault();
+      useLannerStore.getState().setReading({ url, name: name ?? 'PDF' });
+      return;
+    }
     if (!opens) return save(e, url, name);
     e.preventDefault();
     if (url) openFile(url, name ?? '');
@@ -493,7 +501,7 @@ export const Bubble = memo(function Bubble({
                   // The name under it is the same thing to press
                   tabIndex={-1}
                   aria-hidden="true"
-                  title={opens ? 'Open' : 'Save'}
+                  title={opens || reads ? 'Open' : 'Save'}
                   className={cn('relative block overflow-hidden border-b border-line bg-inset', !above && 'rounded-t-[10px]')}
                 >
                   <img
@@ -516,7 +524,7 @@ export const Bubble = memo(function Bubble({
                     download={page.fileName}
                     onClick={(e) => press(e, page.fullUrl, page.fileName)}
                     aria-busy={saving}
-                    title={opens ? 'Open' : 'Save'}
+                    title={opens || reads ? 'Open' : 'Save'}
                     className="focus-ring-in min-w-0 flex-1 rounded-[10px] py-2.5 pe-2.5"
                   >
                     <bdi className="line-clamp-2 text-[14px] leading-5 font-semibold break-words">{fileTitle(page.fileName, page.mimeType)}</bdi>
@@ -535,7 +543,7 @@ export const Bubble = memo(function Bubble({
                 download={file.fileName}
                 onClick={(e) => press(e, file.fullUrl, file.fileName)}
                 aria-busy={saving}
-                title={opens ? 'Open' : 'Save'}
+                title={opens || reads ? 'Open' : 'Save'}
                 className="focus-ring-in flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5"
               >
                 <FileText size={26} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-(--meta)" />
@@ -543,9 +551,9 @@ export const Bubble = memo(function Bubble({
                   <bdi className="block truncate text-[14px] font-semibold">{fileTitle(file.fileName, file.mimeType)}</bdi>
                   <span className="text-[12px] text-(--meta) tabular-nums">{fileFacts(file.fileName, file.sizeBytes, file.pageCount)}</span>
                 </span>
-                {!opens && <SaveMark busy={saving} label className="text-(--meta)" />}
+                {!opens && !reads && <SaveMark busy={saving} label className="text-(--meta)" />}
               </a>
-              {opens && <span className="flex pe-1.5">{saveButton(file.fullUrl, file.fileName)}</span>}
+              {(opens || reads) && <span className="flex pe-1.5">{saveButton(file.fullUrl, file.fileName)}</span>}
               </div>
             )}
 
