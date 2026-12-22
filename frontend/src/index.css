@@ -338,6 +338,11 @@
     opacity calc(160ms * var(--slow, 1)) ease;
 }
 
+/* From one photo to the next: a whole window's width, so a little longer */
+.photo-row {
+  transition: transform calc(320ms * var(--slow, 1)) var(--ease);
+}
+
 /* The text cursor (ui/Caret.tsx sets the time). Short: it must not lag behind the typing */
 .caret {
   transition: transform 0s cubic-bezier(0.22, 1, 0.36, 1);
@@ -360,6 +365,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .travel,
+  .photo-row,
   .caret,
   .wheel,
   .clip-travel {

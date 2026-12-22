@@ -24,7 +24,14 @@ export function PhotoViewer() {
   const media = useLannerStore((s) =>
     s.activeChatId ? (s.mediaByChat[s.activeChatId] ?? NOTHING) : NOTHING,
   );
-  const photos = useMemo(() => media.filter((m) => m.kind === 'image'), [media]);
+  // In the order of the chat: older to the left, newer to the right
+  const photos = useMemo(
+    () =>
+      media
+        .filter((m) => m.kind === 'image')
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    [media],
+  );
   const open = photos.some((p) => p.mediaId === id);
   return <AnimatePresence>{open && id && <Viewer key="viewer" id={id} photos={photos} />}</AnimatePresence>;
 }
@@ -84,7 +91,7 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
     };
     if (img.complete) play();
     else img.addEventListener('load', play, { once: true });
-    // Going to the next photo is its own, smaller movement
+    // Going to the next photo moves the row instead
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPresent]);
 
@@ -120,7 +127,7 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
       aria-modal="true"
       aria-label="Photo"
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex flex-col bg-[#080b0a] text-white outline-none"
+      className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#080b0a] text-white outline-none"
       style={{ pointerEvents: isPresent ? undefined : 'none' }}
     >
       <header className="flex h-[60px] shrink-0 items-center gap-1 px-3">
@@ -155,21 +162,41 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
           <X size={20} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </header>
-      <div
-        className="flex min-h-0 flex-1 items-center justify-center px-16 pb-4 max-[760px]:px-2"
-        onClick={(e) => e.target === e.currentTarget && setLightboxMediaId(null)}
-      >
-        <img
-          key={photo.mediaId}
-          ref={imgRef}
-          src={url}
-          alt={photo.caption ?? 'Photo'}
-          draggable={false}
-          onClick={() => setZoomed((z) => !z)}
-          className={`max-h-full max-w-full rounded-lg object-contain transition-[scale] duration-200 ease-(--ease) ${
-            zoomed ? 'scale-[2] cursor-zoom-out' : 'cursor-zoom-in'
-          }`}
-        />
+      {/* The photos lie side by side and the row moves, so a fast second press goes on from where it is */}
+      <div className="relative min-h-0 flex-1">
+        <div className="photo-row absolute inset-0" style={{ transform: `translateX(calc(${-index} * (100% + 32px)))` }}>
+          {photos.map((p, i) => {
+            if (Math.abs(i - index) > 2) return null;
+            const here = i === index;
+            return (
+              <figure
+                key={p.mediaId}
+                aria-hidden={!here}
+                className="absolute inset-0 flex flex-col"
+                style={{ transform: `translateX(calc(${i} * (100% + 32px)))` }}
+              >
+                <div
+                  className="flex min-h-0 flex-1 items-center justify-center px-16 pb-4 max-[760px]:px-2"
+                  onClick={(e) => e.target === e.currentTarget && setLightboxMediaId(null)}
+                >
+                  <img
+                    ref={here ? imgRef : undefined}
+                    src={p.url ?? p.thumbUrl ?? ''}
+                    alt={here ? (p.caption ?? 'Photo') : ''}
+                    draggable={false}
+                    onClick={() => setZoomed((z) => !z)}
+                    className={`max-h-full max-w-full rounded-lg object-contain transition-[scale] duration-200 ease-(--ease) ${
+                      here && zoomed ? 'scale-[2] cursor-zoom-out' : 'cursor-zoom-in'
+                    }`}
+                  />
+                </div>
+                <figcaption {...getBidiProps(p.caption ?? '')} className="min-h-12 px-6 pb-5 text-center text-[15px]">
+                  {p.caption}
+                </figcaption>
+              </figure>
+            );
+          })}
+        </div>
       </div>
       {index > 0 && (
         <button type="button" aria-label="Photo before" onClick={() => step(-1)} className={`${button} absolute top-1/2 left-3`}>
@@ -181,9 +208,6 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
           <ChevronRight size={24} strokeWidth={1.75} aria-hidden="true" />
         </button>
       )}
-      <p {...getBidiProps(photo.caption ?? '')} className="min-h-12 px-6 pb-5 text-center text-[15px]">
-        {photo.caption}
-      </p>
     </div>
   );
 }
