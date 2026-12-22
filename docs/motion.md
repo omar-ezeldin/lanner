@@ -70,7 +70,7 @@ None at the moment. The filters, rows and panes move with `transform` instead, w
 - **Drawing on a photo:** the photo grows out of its small picture and goes back into it. The pen writes straight into the picture; undo and redo fade a mark out and in.
 - **Voice progress:** The played bars show through a window that slides over them. The line is one long browser animation (`motion/useVoiceProgress.ts`), so it glides between pixels; a click makes it slide there. Pausing keeps the place.
 - **Text cursor:** slides to its next place in 90 ms and blinks softly (`ui/Caret.tsx`), in every text field. A password that is hidden keeps the browser's own.
-- **Message buttons:** two small ones beside the bubble that is pointed at, never on top of it.
+- **Message buttons:** React and Forward beside the bubble that is pointed at, never on top of it.
 - **Menus and pickers:** grow out of what opened them and shrink back into it (`usePopPresence`).
 - **Menus beside a menu** (Mute, Labels): grow out of their item, on the side with room (`ui/SubMenu.tsx`).
 - **Deleted for me, chat cleared:** the messages shrink and fade where they stand (150 ms), then the others close the gap. Undo brings them in like new ones and the others make room.

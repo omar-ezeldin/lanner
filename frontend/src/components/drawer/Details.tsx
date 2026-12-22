@@ -1,7 +1,28 @@
-import { Archive, ArchiveRestore, Bell, BellOff, ChevronRight, FileText, FolderDown, Link2, Mic, X } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  Ban,
+  Bell,
+  BellOff,
+  ChevronRight,
+  Copy,
+  Eraser,
+  FileText,
+  FolderDown,
+  Gauge,
+  Link2,
+  LogOut,
+  Mic,
+  Tag,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { ArrowLeft } from 'lucide-react';
+import { LabelChoices } from '@/components/chat/ChatMenu';
+import { MenuChoice } from '@/components/ui/SubMenu';
+import { askClear, askLeaveOrDelete, canLeave, copyNumber, toggleBlock } from '@/lib/chatActions';
 import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu';
@@ -11,7 +32,7 @@ import { formatBytes, formatCount, formatDuration, formatSidebarTime } from '@/l
 import { saveChat } from '@/lib/saveChat';
 import { Member } from '@/components/drawer/Member';
 import { useSlidePresence } from '@/motion/useSlidePresence';
-import { useLannerStore } from '@/store/useLannerStore';
+import { useLannerStore, VOICE_SPEEDS } from '@/store/useLannerStore';
 import type { ChatDetails, ChatSummary, MediaItem } from '@/transport';
 
 const NOTHING: MediaItem[] = [];
@@ -35,7 +56,14 @@ export function Details({
   const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
   const toggleMute = useLannerStore((s) => s.toggleMute);
   const toggleArchive = useLannerStore((s) => s.toggleArchive);
+  const updateChat = useLannerStore((s) => s.updateChat);
   const [exportAt, setExportAt] = useState<MenuPoint | null>(null);
+  const [labelsAt, setLabelsAt] = useState<MenuPoint | null>(null);
+  const [speedAt, setSpeedAt] = useState<MenuPoint | null>(null);
+  const setSpeed = (voiceSpeed: number | null) => {
+    setSpeedAt(null);
+    void updateChat(chat.id, { voiceSpeed });
+  };
 
   const photos = media.filter((m) => m.kind === 'image' || m.kind === 'video');
   const close = () => {
@@ -77,9 +105,16 @@ export function Details({
             <bdi>{chat.title}</bdi>
           </h3>
           {details?.phoneNumber && (
-            <p dir="ltr" className="text-[14px] text-ink2 tabular-nums select-text">
-              {details.phoneNumber}
-            </p>
+            <button
+              type="button"
+              onClick={() => void copyNumber(chat)}
+              aria-label={`Copy the number ${details.phoneNumber}`}
+              title="Copy the number"
+              className="press focus-ring-in mt-0.5 flex h-8 items-center gap-2 rounded-lg px-2.5 text-[14px] text-ink2 tabular-nums hover:bg-hover hover:text-ink"
+            >
+              <span dir="ltr">{details.phoneNumber}</span>
+              <Copy size={14} strokeWidth={1.75} aria-hidden="true" />
+            </button>
           )}
           {details?.description && (
             <p dir="auto" className="mt-2 text-[14px] text-ink2">
@@ -120,7 +155,37 @@ export function Details({
         >
           {chat.isMuted ? 'Unmute' : 'Mute'}
         </Action>
-        <Action icon={FolderDown} onClick={(e) => setExportAt(pointBelow(e.currentTarget, e.detail === 0))}>
+        <Action icon={Tag} menu onClick={(e) => setLabelsAt(pointBelow(e.currentTarget, e.detail === 0))}>
+          Labels
+        </Action>
+        <Menu at={labelsAt} label="Labels" onClose={() => setLabelsAt(null)}>
+          <LabelChoices
+            chat={chat}
+            act={(action) => () => {
+              setLabelsAt(null);
+              void action();
+            }}
+          />
+        </Menu>
+        <Action
+          icon={Gauge}
+          menu
+          value={chat.voiceSpeed ? `${chat.voiceSpeed}×` : undefined}
+          onClick={(e) => setSpeedAt(pointBelow(e.currentTarget, e.detail === 0))}
+        >
+          Voice message speed
+        </Action>
+        <Menu at={speedAt} label="Voice message speed" onClose={() => setSpeedAt(null)}>
+          <MenuChoice one on={!chat.voiceSpeed} onSelect={() => setSpeed(null)}>
+            Same as other chats
+          </MenuChoice>
+          {VOICE_SPEEDS.map((speed) => (
+            <MenuChoice key={speed} one on={chat.voiceSpeed === speed} onSelect={() => setSpeed(speed)}>
+              {speed}×
+            </MenuChoice>
+          ))}
+        </Menu>
+        <Action icon={FolderDown} menu onClick={(e) => setExportAt(pointBelow(e.currentTarget, e.detail === 0))}>
           Save a copy of this chat
         </Action>
         <Action icon={chat.isArchived ? ArchiveRestore : Archive} onClick={() => void toggleArchive(chat.id)}>
@@ -147,6 +212,20 @@ export function Details({
             </ul>
           </>
         )}
+
+        <div className="mt-3 border-t border-line pt-3">
+          {!chat.isGroup && !chat.isSelfChat && (
+            <Action icon={Ban} danger={!chat.isBlocked} onClick={() => void toggleBlock(chat)}>
+              {chat.isBlocked ? 'Unblock' : 'Block'}
+            </Action>
+          )}
+          <Action icon={Eraser} danger onClick={() => askClear(chat)}>
+            Clear chat…
+          </Action>
+          <Action icon={canLeave(chat) ? LogOut : Trash2} danger onClick={() => askLeaveOrDelete(chat)}>
+            {canLeave(chat) ? 'Leave group…' : 'Delete chat…'}
+          </Action>
+        </div>
       </div>
 
       <AnimatePresence initial={false}>
@@ -167,9 +246,17 @@ export function Details({
 function Action({
   icon: Icon,
   onClick,
+  danger,
+  menu,
+  value,
   children,
 }: {
   icon: typeof Bell;
+  danger?: boolean;
+  /** It opens a menu. */
+  menu?: boolean;
+  /** What it is set to. */
+  value?: string;
   onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
   children: string;
 }) {
@@ -177,10 +264,15 @@ function Action({
     <button
       type="button"
       onClick={onClick}
-      className="focus-ring-in flex h-11 w-full items-center gap-3.5 rounded-xl px-3 text-start text-[14px] hover:bg-hover"
+      aria-haspopup={menu ? 'menu' : undefined}
+      className={cn(
+        'focus-ring-in flex h-11 w-full items-center gap-3.5 rounded-xl px-3 text-start text-[14px] hover:bg-hover',
+        danger && 'text-danger',
+      )}
     >
-      <Icon size={19} strokeWidth={1.75} aria-hidden="true" className="text-ink2" />
-      {children}
+      <Icon size={19} strokeWidth={1.75} aria-hidden="true" className={danger ? '' : 'text-ink2'} />
+      <span className="flex-1">{children}</span>
+      {value && <span className="content-in text-ink2 tabular-nums">{value}</span>}
     </button>
   );
 }

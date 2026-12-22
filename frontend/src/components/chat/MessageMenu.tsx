@@ -1,12 +1,9 @@
 import {
-  Brush,
   Copy,
   Download,
   Forward,
   Heart,
   HeartOff,
-  ImageIcon,
-  Info,
   Link2,
   ListChecks,
   Pencil,
@@ -24,7 +21,7 @@ import { EmojiGrid } from '@/components/composer/EmojiGrid';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { cn } from '@/lib/cn';
 import { focusMessageBox } from '@/lib/focus';
-import { MenuLine } from '@/components/ui/SubMenu';
+import { MenuLine, SubMenu } from '@/components/ui/SubMenu';
 import { copyPhoto, copyText, saveFile } from '@/lib/copy';
 import { isFavoriteSticker, setFavoriteSticker, stickerFrom } from '@/lib/stickers';
 import { canWriteIn, useLannerStore } from '@/store/useLannerStore';
@@ -60,17 +57,18 @@ export function MessageMenu({ message, at, reactOnly, link, onClose }: MessageMe
   );
 }
 
-const LINK = /https?:\/\/[^\s<>)"']+/gi;
-
+/**
+ * At most nine, in the order they are needed: answer it, take it along, keep it,
+ * remove it. "Copy" is one item that means what was pointed at. Who read it is
+ * behind the ticks, drawing on a photo is in the viewer, and both info and the
+ * star are in the bar that "Select" opens.
+ */
 function Items({ message, link, onClose }: { message: MessageRecord; link?: string; onClose: () => void }) {
   const s = useLannerStore.getState();
   const isGroup = useLannerStore((state) => state.chatDetailsById[message.chatId]?.isGroup ?? false);
+  const isNotes = useLannerStore((state) => state.chatDetailsById[message.chatId]?.isSelfChat ?? false);
   const { chatId, id, fromMe, media } = message;
   const text = message.body || media?.caption || '';
-  const links = text.match(LINK) ?? [];
-  // The one under the pointer, or the only one there is
-  const url = link ?? (links.length === 1 ? links[0] : undefined);
-  const photo = media?.kind === 'image' ? media : undefined;
   const sticker = media?.kind === 'sticker' ? stickerFrom(media) : undefined;
   const favorite = sticker && isFavoriteSticker(s.activeAccountId, sticker.url);
   const file = media?.fullUrl;
@@ -79,10 +77,22 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
     onClose();
     void action();
   };
+  const remove = (scope: 'me' | 'everyone') =>
+    act(() => {
+      focusMessageBox();
+      return s.deleteMessage(chatId, id, scope);
+    });
+  const copy: [string, () => unknown] | null = link
+    ? ['Copy link', () => copyText(link, 'Link copied')]
+    : media?.kind === 'image' && file
+      ? ['Copy photo', () => copyPhoto(file)]
+      : text && !sticker
+        ? ['Copy', () => copyText(text)]
+        : null;
   return (
     <div className="mt-1 border-t border-line pt-1">
       {canWrite && (
-        <MenuItem icon={Reply} hint="double click" onSelect={act(() => s.setComposerMode('reply', message))}>
+        <MenuItem icon={Reply} onSelect={act(() => s.setComposerMode('reply', message))}>
           Reply
         </MenuItem>
       )}
@@ -91,47 +101,26 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
           Reply privately
         </MenuItem>
       )}
-      <MenuItem icon={Forward} onSelect={act(() => s.setForwarding([message]))}>
-        Forward
-      </MenuItem>
       {fromMe && message.kind === 'text' && canWrite && (
         <MenuItem icon={Pencil} onSelect={act(() => s.setComposerMode('edit', message))}>
           Edit
         </MenuItem>
       )}
-      {text && !sticker && (
-        <MenuItem icon={Copy} onSelect={act(() => copyText(text))}>
-          Copy
+      {copy && (
+        <MenuItem icon={link ? Link2 : Copy} onSelect={act(copy[1])}>
+          {copy[0]}
         </MenuItem>
       )}
-      {url && (
-        <MenuItem icon={Link2} onSelect={act(() => copyText(url, 'Link copied'))}>
-          Copy link
+      <MenuItem icon={Forward} onSelect={act(() => s.setForwarding([message]))}>
+        Forward
+      </MenuItem>
+      {file && !sticker && (
+        <MenuItem icon={Download} onSelect={act(() => saveFile(file, media?.fileName ?? 'photo'))}>
+          Save
         </MenuItem>
       )}
-      {photo && file && (
-        <>
-          <MenuItem icon={ImageIcon} onSelect={act(() => copyPhoto(file))}>
-            Copy photo
-          </MenuItem>
-          <MenuItem
-            icon={Brush}
-            onSelect={act(() =>
-              s.setEditingPhoto({
-                mediaId: photo.mediaId,
-                chatId,
-                url: file,
-                mimeType: photo.mimeType,
-                fileName: photo.fileName ?? 'photo.jpg',
-                sizeBytes: photo.sizeBytes,
-              }),
-            )}
-          >
-            Draw on it and send
-          </MenuItem>
-        </>
-      )}
-      {sticker && (
+      <MenuLine />
+      {sticker ? (
         <MenuItem
           icon={favorite ? HeartOff : Heart}
           onSelect={act(() => {
@@ -141,48 +130,30 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
         >
           {favorite ? 'Remove from favorites' : 'Add to favorites'}
         </MenuItem>
-      )}
-      {file && (
-        <MenuItem icon={Download} onSelect={act(() => saveFile(file, media?.fileName ?? 'photo'))}>
-          Save to this computer
+      ) : (
+        <MenuItem icon={message.isStarred ? StarOff : Star} onSelect={act(() => s.starMessage(chatId, id, !message.isStarred))}>
+          {message.isStarred ? 'Remove star' : 'Star'}
         </MenuItem>
       )}
-      <MenuLine />
-      <MenuItem icon={message.isStarred ? StarOff : Star} onSelect={act(() => s.starMessage(chatId, id, !message.isStarred))}>
-        {message.isStarred ? 'Remove star' : 'Star'}
-      </MenuItem>
       <MenuItem icon={message.isPinned ? PinOff : Pin} onSelect={act(() => s.pinMessage(chatId, id, !message.isPinned))}>
         {message.isPinned ? 'Unpin' : 'Pin'}
       </MenuItem>
       <MenuItem icon={ListChecks} onSelect={act(() => s.setSelected([id]))}>
         Select
       </MenuItem>
-      {fromMe && (
-        <MenuItem icon={Info} onSelect={act(() => s.setInfoFor(message))}>
-          Info
-        </MenuItem>
-      )}
       <MenuLine />
-      <MenuItem
-        icon={Trash2}
-        danger
-        onSelect={act(() => {
-          focusMessageBox();
-          return s.deleteMessage(chatId, id, 'me');
-        })}
-      >
-        Delete for me
-      </MenuItem>
-      {fromMe && (
-        <MenuItem
-          icon={Trash2}
-          danger
-          onSelect={act(() => {
-            focusMessageBox();
-            return s.deleteMessage(chatId, id, 'everyone');
-          })}
-        >
-          Delete for everyone
+      {fromMe && !isNotes ? (
+        <SubMenu icon={Trash2} label="Delete" danger>
+          <MenuItem icon={Trash2} danger onSelect={remove('me')}>
+            For me
+          </MenuItem>
+          <MenuItem icon={Trash2} danger onSelect={remove('everyone')}>
+            For everyone
+          </MenuItem>
+        </SubMenu>
+      ) : (
+        <MenuItem icon={Trash2} danger onSelect={remove('me')}>
+          {isNotes ? 'Delete' : 'Delete for me'}
         </MenuItem>
       )}
     </div>

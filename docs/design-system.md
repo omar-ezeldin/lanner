@@ -107,3 +107,19 @@ Lanner is designed for natural **English + Arabic** conversations (including mix
 - **Corners:** `12px` rows and fields, `16px` windows, round buttons and pictures.
 - **Elevation:** space first, then a change of surface, then a hairline. Shadows only under what floats.
 - **Focus:** a visible 2px green ring (`focus-ring`, `focus-ring-in`).
+
+## 6. Menus
+
+A right-click menu is a short way to what is likely now. It is not a list of everything the app can do.
+
+1. **Likely now, or it stays out.** A setting (voice message speed) or something done once a year (block, clear) belongs in the details.
+2. **At most nine items**, usually six to eight, in **three groups or fewer** (a message has one more line, under the reactions).
+3. **Order:** answer it, take it along, keep it, remove it. What is used most comes first, what removes something last and in red.
+4. **What does not apply is left out**, never grey.
+5. **One item for one wish.** "Copy" copies what was pointed at: the link, the photo or the text. "Delete" asks for whom in a submenu.
+6. **One level of submenus**, only for choices of one kind (how long, which label, for whom). About five items; the labels are the person's own list.
+7. **Never the only way.** Everything in a menu can be reached with something that is visible: the details, the bar that "Select messages" opens, the viewer, or the ticks (message info). Without a mouse, Alt M goes to the messages, the arrows move and Enter opens the menu.
+8. **Wording:** a verb, no "the" or "this", and "…" when something is asked first. No shortcuts in the menu; they are in Settings.
+9. **What the two chat menus are about:** in the list it is the chat's place there; at the top of an open chat it is what is in it.
+
+Sources: [Apple, context menus](https://developer.apple.com/design/human-interface-guidelines/context-menus) and [menus](https://developer.apple.com/design/human-interface-guidelines/menus) (relevance, few items, about three groups, one level, hide what doesn't apply, no shortcuts); [Microsoft](https://learn.microsoft.com/en-us/windows/win32/uxguide/cmd-menus) (never the only way, "…", groups of seven or fewer); [GNOME](https://developer.gnome.org/hig/patterns/controls/menus.html) (3 to 12 items, submenus 3 to 6); [NN/g](https://www.nngroup.com/articles/contextual-menus-guidelines/) (secondary actions, a visible trigger, no mixing of unrelated things). Signal Desktop's own message menu was read for comparison: it also has a single Delete.

@@ -1,4 +1,4 @@
-import { Copy, Forward, Pin, Star, StarOff, Trash2, X } from 'lucide-react';
+import { Copy, Forward, Info, Pin, PinOff, Star, StarOff, Trash2, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { IconButton } from '@/components/ui/IconButton';
@@ -94,9 +94,10 @@ function Bar({ children }: { children: ReactNode }) {
 }
 
 function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageRecord[] }) {
-  const { setSelected, starMessage, setForwarding, deleteMessages } = useLannerStore.getState();
+  const { setSelected, starMessage, pinMessage, setInfoFor, setForwarding, deleteMessages } = useLannerStore.getState();
   const [deleteAt, setDeleteAt] = useState<MenuPoint | null>(null);
   const none = messages.length === 0;
+  const only = messages.length === 1 ? messages[0] : undefined;
   const starred = !none && messages.every((m) => m.isStarred);
   const texts = messages.map((m) => m.body || m.media?.caption).filter(Boolean);
   const remove = (scope: 'me' | 'everyone') => {
@@ -110,8 +111,37 @@ function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageReco
         <X size={20} strokeWidth={1.75} aria-hidden="true" />
       </IconButton>
       <p role="status" className="min-w-0 flex-1 truncate px-1 text-[14px] tabular-nums">
-        {none ? 'Click the messages you want' : `${messages.length} selected`}
+        {none ? 'Click the messages you want' : messages.length}
+        {!none && <span className="max-[560px]:sr-only"> selected</span>}
       </p>
+      {only?.fromMe && (
+        <IconButton
+          label="Message info"
+          className="content-in"
+          onClick={() => {
+            setSelected(null);
+            setInfoFor(only);
+          }}
+        >
+          <Info size={20} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
+      )}
+      {only && (
+        <IconButton
+          label={only.isPinned ? 'Unpin' : 'Pin'}
+          className="content-in"
+          onClick={() => {
+            setSelected(null);
+            void pinMessage(chat.id, only.id, !only.isPinned);
+          }}
+        >
+          {only.isPinned ? (
+            <PinOff size={20} strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Pin size={20} strokeWidth={1.75} aria-hidden="true" />
+          )}
+        </IconButton>
+      )}
       <IconButton
         label={starred ? 'Remove the stars' : 'Star'}
         disabled={none}
@@ -154,9 +184,9 @@ function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageReco
       </IconButton>
       <Menu at={deleteAt} label="Delete" onClose={() => setDeleteAt(null)}>
         <MenuItem icon={Trash2} danger onSelect={() => remove('me')}>
-          Delete for me
+          {chat.isSelfChat ? 'Delete' : 'Delete for me'}
         </MenuItem>
-        {messages.every((m) => m.fromMe) && (
+        {!chat.isSelfChat && messages.every((m) => m.fromMe) && (
           <MenuItem icon={Trash2} danger onSelect={() => remove('everyone')}>
             Delete for everyone
           </MenuItem>

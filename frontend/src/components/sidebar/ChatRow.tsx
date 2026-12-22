@@ -151,7 +151,7 @@ export const ChatRow = memo(function ChatRow({
         />
       </button>
 
-      <ChatMenu chat={chat} at={menuAt} onClose={closeMenu} onOpen={onOpen} />
+      <ChatMenu chat={chat} at={menuAt} onClose={closeMenu} />
     </div>
   );
 });

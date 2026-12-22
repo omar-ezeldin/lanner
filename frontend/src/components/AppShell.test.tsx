@@ -254,11 +254,10 @@ describe('AppShell', () => {
     const timeline = screen.getByRole('log', { name: /message history/i });
     const bubbles = within(timeline).getAllByRole('article');
     // The buttons exist only for the message being pointed at
-    expect(screen.queryByRole('button', { name: /more for this message/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /forward message/i })).not.toBeInTheDocument();
     await user.hover(bubbles[bubbles.length - 1]!);
-    // fireEvent, because user.click moves the pointer without a relatedTarget
-    // and React reads that as leaving the message
-    fireEvent.click(await screen.findByRole('button', { name: /more for this message/i }));
+    expect(await screen.findByRole('button', { name: /forward message/i })).toBeInTheDocument();
+    fireEvent.contextMenu(bubbles[bubbles.length - 1]!);
     fireEvent.click(await screen.findByRole('menuitem', { name: /^reply/i }));
     expect(screen.getByText(/^reply to /i)).toBeInTheDocument();
 

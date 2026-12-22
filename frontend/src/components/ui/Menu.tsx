@@ -160,12 +160,11 @@ function MenuBody({ at, label, onClose, children }: MenuProps & { at: MenuPoint 
 interface MenuItemProps {
   icon: LucideIcon;
   children: ReactNode;
-  hint?: string;
   danger?: boolean;
   onSelect: () => void;
 }
 
-export function MenuItem({ icon: Icon, children, hint, danger, onSelect }: MenuItemProps) {
+export function MenuItem({ icon: Icon, children, danger, onSelect }: MenuItemProps) {
   return (
     <button
       type="button"
@@ -178,7 +177,6 @@ export function MenuItem({ icon: Icon, children, hint, danger, onSelect }: MenuI
     >
       <Icon size={17} strokeWidth={1.75} aria-hidden="true" className={danger ? '' : 'text-ink2'} />
       <span className="flex-1">{children}</span>
-      {hint && <kbd className="font-sans text-[12px] text-ink3">{hint}</kbd>}
     </button>
   );
 }

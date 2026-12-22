@@ -8,7 +8,17 @@ const OPEN_AFTER = 90;
 const CLOSE_AFTER = 220;
 
 /** An item with its own small menu beside it. Rest on it, click it, or press the right arrow. */
-export function SubMenu({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
+export function SubMenu({
+  icon: Icon,
+  label,
+  danger,
+  children,
+}: {
+  icon: LucideIcon;
+  label: string;
+  danger?: boolean;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState<false | 'pointer' | 'key'>(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const timer = useRef(0);
@@ -36,11 +46,12 @@ export function SubMenu({ icon: Icon, label, children }: { icon: LucideIcon; lab
           else setOpen((now) => (now ? false : 'key'));
         }}
         className={cn(
-          'flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-start text-[14px] text-ink outline-none hover:bg-hover focus:bg-hover',
+          'flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-start text-[14px] outline-none hover:bg-hover focus:bg-hover',
+          danger ? 'text-danger' : 'text-ink',
           open && 'bg-hover',
         )}
       >
-        <Icon size={17} strokeWidth={1.75} aria-hidden="true" className="text-ink2" />
+        <Icon size={17} strokeWidth={1.75} aria-hidden="true" className={danger ? '' : 'text-ink2'} />
         <span className="flex-1">{label}</span>
         <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" className="-me-1 text-ink3" />
       </button>

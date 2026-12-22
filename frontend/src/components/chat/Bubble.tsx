@@ -1,4 +1,4 @@
-import { Ban, Check, ChevronDown, Download, FileText, Forward, Pin, SmilePlus, Star } from 'lucide-react';
+import { Ban, Check, Download, FileText, Forward, Pin, SmilePlus, Star } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageMenu } from '@/components/chat/MessageMenu';
@@ -7,9 +7,10 @@ import { renderText } from '@/components/chat/text';
 import { Gif, Sticker, VideoMark } from '@/components/chat/Clip';
 import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
 import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
-import { Ticks } from '@/components/ui/Ticks';
+import { TICK_WORDS, Ticks } from '@/components/ui/Ticks';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
+import { focusMessageBox, focusNextMessage } from '@/lib/focus';
 import { formatBytes, formatMessageTime } from '@/lib/format';
 import { messagePreview } from '@/lib/preview';
 import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
@@ -155,7 +156,20 @@ export const Bubble = memo(function Bubble({
       <StarMark on={message.isStarred && !deleted} live={touched.current} />
       {message.editedAt && !deleted && <span>edited</span>}
       <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
-      {fromMe && !deleted && <Ticks status={message.status} />}
+      {fromMe && !deleted && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`${TICK_WORDS[message.status]}. Message info`}
+          title="Who read it"
+          onClick={() => useLannerStore.getState().setInfoFor(message)}
+          onDoubleClick={(e) => e.stopPropagation()}
+          // Easier to hit than it looks
+          className="press pointer-events-auto relative inline-flex cursor-pointer after:absolute after:-inset-x-2 after:-inset-y-2.5"
+        >
+          <Ticks status={message.status} />
+        </button>
+      )}
     </span>
   );
 
@@ -171,6 +185,18 @@ export const Bubble = memo(function Bubble({
     <article
       data-message-id={message.id}
       onContextMenu={openMenu}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        const box = e.currentTarget;
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') focusNextMessage(box, e.key === 'ArrowUp' ? -1 : 1);
+        else if (e.key === 'Enter' && !deleted && !selecting) {
+          const bubble = box.querySelector('.bubble') ?? box;
+          setMenu({ at: pointBelow(bubble, true), reactOnly: false });
+        } else if (e.key === 'Escape') focusMessageBox();
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       aria-label={`${fromMe ? 'You' : (message.senderName ?? 'Contact')}, ${formatMessageTime(message.createdAt)}`}
       onPointerEnter={(e) => {
         if (deleted || e.pointerType === 'touch') return;
@@ -190,7 +216,7 @@ export const Bubble = memo(function Bubble({
         if (deleted || (e.target as HTMLElement).closest('button, a, [role="slider"], [data-text]')) return;
         if (canWriteIn(message.chatId)) setComposerMode('reply', message);
       }}
-      className={cn('relative flex w-full', leaving && 'message-leave', fromMe ? 'items-end justify-end' : 'justify-start')}
+      className={cn('relative flex w-full rounded-lg outline-none focus-visible:bg-ink/5', leaving && 'message-leave', fromMe ? 'items-end justify-end' : 'justify-start')}
     >
       <div
         className={cn(
@@ -284,6 +310,7 @@ export const Bubble = memo(function Bubble({
             )}
 
             {image && (
+              <div className="relative">
               <button
                 type="button"
                 data-photo-id={image.mediaId}
@@ -299,6 +326,7 @@ export const Bubble = memo(function Bubble({
                   className="h-full w-full object-cover"
                 />
                 {video && <VideoMark durationMs={image.durationMs} />}
+              </button>
                 {!text && (
                   <span
                     className="pointer-events-none absolute right-1.5 bottom-1.5 flex rounded-full bg-black/60 px-1.5 py-[3px]"
@@ -307,7 +335,7 @@ export const Bubble = memo(function Bubble({
                     {meta}
                   </span>
                 )}
-              </button>
+              </div>
             )}
 
             {gif && (
@@ -378,13 +406,12 @@ export const Bubble = memo(function Bubble({
 
           {touched.current ? (
             <AnimatePresence>
-              {(near || menu) && (
+              {(near || menu) && !selecting && (
                 <SideButtons
                   key="side"
                   fromMe={fromMe}
-                  open={menu !== null}
                   onReact={(e) => setMenu({ at: pointBelow(e.currentTarget, e.detail === 0), reactOnly: true })}
-                  onMore={(e) => setMenu({ at: pointBelow(e.currentTarget, e.detail === 0), reactOnly: false })}
+                  onForward={() => useLannerStore.getState().setForwarding([message])}
                 />
               )}
             </AnimatePresence>
@@ -490,14 +517,12 @@ function TextWithTime({
 /** Beside the bubble, never on it: two small buttons that come out from behind its edge. */
 function SideButtons({
   fromMe,
-  open,
   onReact,
-  onMore,
+  onForward,
 }: {
   fromMe: boolean;
-  open: boolean;
   onReact: (e: React.MouseEvent<HTMLButtonElement>) => void;
-  onMore: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  onForward: () => void;
 }) {
   const { ref } = usePopPresence<HTMLDivElement>(`translateX(${fromMe ? 14 : -14}px) scale(0.9)`);
   const button =
@@ -513,22 +538,8 @@ function SideButtons({
         <button type="button" aria-label="React to message" title="React" onClick={onReact} className={button}>
           <SmilePlus size={17} strokeWidth={1.75} aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          aria-label="More for this message"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          title="More"
-          onClick={onMore}
-          className={button}
-        >
-          <ChevronDown
-            size={18}
-            strokeWidth={1.75}
-            aria-hidden="true"
-            className="travel"
-            style={{ transform: open ? 'rotate(180deg)' : 'none' }}
-          />
+        <button type="button" aria-label="Forward message" title="Forward" onClick={onForward} className={button}>
+          <Forward size={18} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
     </div>

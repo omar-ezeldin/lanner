@@ -19,7 +19,7 @@ import { Rail, type ListPage } from '@/components/rail/Rail';
 import { Sidebar } from '@/components/sidebar/Sidebar';
 import { NoticeBar } from '@/components/ui/Notice';
 import { cn } from '@/lib/cn';
-import { focusMessageBox, isTypingTarget } from '@/lib/focus';
+import { focusLastMessage, focusMessageBox, isTypingTarget } from '@/lib/focus';
 import { normalizeSearchText } from '@/lib/format';
 import { QUICK_SEARCH_KEYS } from '@/lib/platform';
 import { Pop } from '@/motion/Pop';
@@ -147,6 +147,9 @@ export function AppShell() {
         } else if (e.code === 'KeyN') {
           e.preventDefault();
           newChat();
+        } else if (e.code === 'KeyM' && s.activeChatId) {
+          e.preventDefault();
+          focusLastMessage();
         } else if (e.code === 'KeyR' && s.activeChatId) {
           const last = [...(s.messagesByChat[s.activeChatId] ?? [])]
             .reverse()

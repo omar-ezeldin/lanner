@@ -2,7 +2,7 @@ import { AlertCircle, Clock } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { MessageStatus } from '@/transport';
 
-const WORDS: Record<MessageStatus, string> = {
+export const TICK_WORDS: Record<MessageStatus, string> = {
   sending: 'Sending',
   sent: 'Sent',
   delivered: 'Delivered',
@@ -17,7 +17,7 @@ export function Ticks({ status, className }: { status: MessageStatus; className?
     return (
       <span className={cn('inline-flex', status === 'failed' && 'text-danger', className)}>
         <Icon size={13} strokeWidth={2} aria-hidden="true" />
-        <span className="sr-only">{WORDS[status]}</span>
+        <span className="sr-only">{TICK_WORDS[status]}</span>
       </span>
     );
   }
@@ -42,7 +42,7 @@ export function Ticks({ status, className }: { status: MessageStatus; className?
           d="M7.800 9 8.300 9.500 14.800 2.500"
         />
       </svg>
-      <span className="sr-only">{WORDS[status]}</span>
+      <span className="sr-only">{TICK_WORDS[status]}</span>
     </span>
   );
 }

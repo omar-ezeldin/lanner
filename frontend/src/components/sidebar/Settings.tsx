@@ -13,6 +13,8 @@ const KEYS: Array<[string, string]> = [
   ['Next or previous chat', 'Alt ↓ ↑'],
   ['Reply to the last message', 'Alt R'],
   ['Edit your last message', '↑'],
+  ['Go to the messages', 'Alt M'],
+  ['Move, and open the menu', '↑ ↓ Enter'],
   ['Hide the chat list', 'Ctrl B'],
   ['Close, one thing at a time', 'Esc'],
 ];

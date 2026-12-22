@@ -213,7 +213,7 @@ function Viewer({
               Copy photo
             </MenuItem>
             <MenuItem icon={Pencil} onSelect={() => { closeMenu(); setEditingPhoto(photoToEdit(photo)); }}>
-              Draw on it and send
+              Draw and send
             </MenuItem>
           </>
         )}
@@ -223,7 +223,7 @@ function Viewer({
           </MenuItem>
         )}
         <MenuItem icon={Download} onSelect={() => { closeMenu(); saveFile(url, photo.fileName ?? (isVideo ? 'video' : 'photo')); }}>
-          Save to this computer
+          Save
         </MenuItem>
         <MenuItem
           icon={MessageCircle}
