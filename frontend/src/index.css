@@ -228,6 +228,10 @@
   }
 }
 
+.list-edge {
+  left: calc(60px + var(--list) - 5px);
+}
+
 .shapes-in {
   animation: fade-in 200ms var(--ease) 300ms backwards;
 }

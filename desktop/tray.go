@@ -40,6 +40,7 @@ type background struct {
 	group    notify.Group
 	queue    chan func()
 	unread   atomic.Int64
+	counting atomic.Bool
 
 	// A chat asked for before the page was there
 	mu   sync.Mutex
@@ -140,8 +141,12 @@ func (b *background) watch(chats *engine.Engine) {
 			b.later(func() { b.group.Add(notify.Note{Account: n.AccountID, Chat: n.ChatID, Title: n.Title, Text: n.Text}) })
 		},
 		func(total int) {
-			if b.unread.Swap(int64(total)) != int64(total) {
-				b.later(b.count)
+			// Many come at once after a start. The icon is drawn by the window's own thread, so once is enough
+			if b.unread.Swap(int64(total)) != int64(total) && !b.counting.Swap(true) {
+				time.AfterFunc(400*time.Millisecond, func() {
+					b.counting.Store(false)
+					b.count()
+				})
 			}
 		})
 }

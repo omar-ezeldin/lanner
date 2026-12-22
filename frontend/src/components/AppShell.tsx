@@ -22,9 +22,11 @@ import { PhotoViewer } from '@/components/modals/PhotoViewer';
 import { SendAgain } from '@/components/modals/SendAgain';
 import { Updates } from '@/components/modals/Updates';
 import { Rail, type ListPage } from '@/components/rail/Rail';
+import { ListEdge } from '@/components/sidebar/ListEdge';
 import { Sidebar } from '@/components/sidebar/Sidebar';
 import { NoticeBar } from '@/components/ui/Notice';
 import { cn } from '@/lib/cn';
+import { listWidthCss, savedListWidth } from '@/lib/listWidth';
 import { focusLastMessage, focusMessageBox, isTypingTarget } from '@/lib/focus';
 import { normalizeSearchText } from '@/lib/format';
 import { QUICK_SEARCH_KEYS } from '@/lib/platform';
@@ -207,6 +209,8 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [newChat, openChat]);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [listWidth, setListWidth] = useState(savedListWidth);
   const mainRef = useRef<HTMLElement>(null);
   const playerShown = useVoicePlayerShown(chatInFront || !narrow());
   const barTop = (chat ? HEADER_HEIGHT + (pinned ? PINNED_HEIGHT : 0) : 0) + 8;
@@ -215,8 +219,9 @@ export function AppShell() {
 
   return (
     <div
+      ref={rootRef}
       className="relative flex h-full w-full overflow-hidden bg-bg text-ink select-none"
-      style={{ '--slow': slowMo ? SLOW_MO_FACTOR : 1 } as React.CSSProperties}
+      style={{ '--slow': slowMo ? SLOW_MO_FACTOR : 1, '--list': listWidthCss(listWidth) } as React.CSSProperties}
     >
       <Rail page={page} onPage={setPage} />
       <AnimatePresence initial={false}>
@@ -230,6 +235,7 @@ export function AppShell() {
           />
         )}
       </AnimatePresence>
+      {!listHidden && <ListEdge rootRef={rootRef} width={listWidth} onWidth={setListWidth} />}
 
       <main
         ref={mainRef}

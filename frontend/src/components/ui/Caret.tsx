@@ -7,6 +7,8 @@ type Field = HTMLInputElement | HTMLTextAreaElement;
 const WIDTH = 2;
 /** Takes no room, but gives an empty field or line a place to measure. */
 const NOTHING = '\u200b';
+/** Laying out a longer text a second time takes longer than a letter may. The browser's own cursor does then. */
+const TOO_LONG = 5000;
 const COPIED = [
   'fontFamily',
   'fontSize',
@@ -66,7 +68,7 @@ export function Caret() {
     const place = (slide: boolean) => {
       const from = field.selectionStart;
       // A password's dots can't be measured, a selection has no cursor
-      const mine = field.type !== 'password';
+      const mine = field.type !== 'password' && field.value.length <= TOO_LONG;
       field.style.caretColor = mine ? 'transparent' : '';
       const show = mine && document.activeElement === field && from !== null && from === field.selectionEnd;
       if (!show) {
@@ -74,6 +76,7 @@ export function Caret() {
         last = '';
         caret.style.opacity = '0';
         blink?.cancel();
+        if (field.value.length > TOO_LONG && text.data) text.data = '';
         return;
       }
 

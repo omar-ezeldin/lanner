@@ -33,7 +33,7 @@ export const ChatRow = memo(function ChatRow({
 }) {
   const typing = useLannerStore((s) => s.typingByChat[chat.id]);
   const draft = useLannerStore((s) =>
-    active ? undefined : s.composer.draftByChat[chat.id] || chat.draftText,
+    active ? undefined : (s.composer.draftByChat[chat.id] || chat.draftText)?.slice(0, 300),
   );
   const [menuAt, setMenuAt] = useState<MenuPoint | null>(null);
   const closeMenu = useCallback(() => setMenuAt(null), []);

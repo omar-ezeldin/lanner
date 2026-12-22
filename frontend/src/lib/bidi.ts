@@ -51,7 +51,7 @@ export function detectTextDirection(text: string): BidiDirection {
     return 'ltr';
   }
 
-  const candidate = stripLeadingPrefixes(text);
+  const candidate = stripLeadingPrefixes(text.slice(0, DECIDES));
 
   for (const ch of candidate) {
     if (!LETTER_REGEX.test(ch)) {
@@ -63,6 +63,9 @@ export function detectTextDirection(text: string): BidiDirection {
   return 'ltr';
 }
 
+/** The beginning decides. A giant message must not be read to its end for it. */
+const DECIDES = 1000;
+
 /**
  * Returns true if the text contains any Arabic script character.
  */
@@ -70,7 +73,7 @@ export function containsArabic(text: string): boolean {
   if (!text) {
     return false;
   }
-  return ARABIC_CHAR_REGEX.test(text);
+  return ARABIC_CHAR_REGEX.test(text.slice(0, DECIDES));
 }
 
 /**

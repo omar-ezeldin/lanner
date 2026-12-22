@@ -22,7 +22,7 @@ export function plain(text: string): string {
 
 /** Not in an email address (a@b), a time (10:30), or an address (https:). */
 export function typedAt(text: string, cursor: number): Typed | null {
-  const before = text.slice(0, cursor);
+  const before = text.slice(Math.max(0, cursor - 80), cursor);
   // Alone it opens the list; stuck to a word (like this:) it is a colon
   const emoji = /(?:^|[\s(])(:([\p{L}\p{N}_+-]{0,30}))$/u.exec(before);
   if (emoji) return { kind: 'emoji', start: cursor - emoji[1]!.length, query: emoji[2]! };

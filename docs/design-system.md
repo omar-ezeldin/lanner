@@ -96,11 +96,17 @@ Lanner is designed for natural **English + Arabic** conversations (including mix
 ## 4. Layout
 
 - **Rail (`60px`):** the logo, chats, archive; below them hide list, theme, settings and the accounts.
-- **List (`340px`):** search (chats and messages), filters, rows of `70px`. Archive and settings slide over it. It can be hidden (Ctrl+B).
+- **List (`340px`, 260 to 520 by dragging its edge):** search (chats and messages), filters, rows of `70px`. Archive and settings slide over it. It can be hidden (Ctrl+B).
 - **Conversation:** header `60px`, messages, and the message box floating over the wallpaper. A photo is `340px` wide.
 - **Details (`320px`):** slides in from the right.
 - **Windows** (quick search, backups, updates) all use `components/ui/Dialog.tsx`.
 - Under `760px` the list and the conversation take turns.
+
+### Long texts
+A message can have 65,000 characters, and anybody can send one. Ten of them once stopped the window for 14 seconds.
+So a text is cut (`lib/shorten.ts`: 700 characters or 24 lines) **before** anything reads it: direction, marks, links,
+names, layout. "Read more" adds 3,000 characters at a time. One-line previews and notifications use the first 300.
+In the message box, over 5,000 characters, the browser draws its own cursor.
 
 ## 5. Surfaces and focus
 

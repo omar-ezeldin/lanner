@@ -12,7 +12,8 @@ export function messagePreview(message: MessageRecord): string {
     if (message.media?.gif) return 'GIF';
     if (message.media?.kind === 'sticker') return 'Sticker';
   }
-  const text = message.body.trim() || message.media?.caption?.trim();
+  // One line shows far less than this
+  const text = message.body.trimStart().slice(0, 300).trim() || message.media?.caption?.trimStart().slice(0, 300).trim();
   if (message.kind === 'poll') return message.poll?.question ?? text ?? 'Poll';
   if (text) return withoutMarks(text);
   if (message.voiceNote) return `Voice message, ${formatDuration(message.voiceNote.durationMs)}`;

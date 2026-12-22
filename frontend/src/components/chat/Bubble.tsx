@@ -17,6 +17,7 @@ import { focusMessageBox, focusNextMessage } from '@/lib/focus';
 import { fileFacts } from '@/lib/filePreview';
 import { fileTitle, formatMessageTime } from '@/lib/format';
 import { canOpen } from '@/lib/openable';
+import { shorten } from '@/lib/shorten';
 import { mentionsIn, pairOf } from '@/lib/suggest';
 import { messagePreview } from '@/lib/preview';
 import { groupReactions, shortNames, shownReactions } from '@/lib/reactions';
@@ -69,6 +70,9 @@ function Heard({ fromMe, on }: { fromMe: boolean; on: boolean }) {
     </span>
   );
 }
+
+/** How far long messages were opened, also after they were scrolled away. */
+const readOn = new Map<string, number>();
 
 interface BubbleProps {
   message: MessageRecord;
@@ -161,7 +165,14 @@ export const Bubble = memo(function Bubble({
   const wide = photo || Boolean(page);
   const voice = !deleted ? message.voiceNote : undefined;
   const poll = !deleted && message.poll;
-  const text = deleted || poll ? '' : message.body.trim();
+  const whole = deleted || poll ? '' : message.body.trim();
+  const [more, setMore] = useState(() => readOn.get(message.id) ?? 0);
+  const cut = useMemo(() => shorten(whole, more), [whole, more]);
+  const text = cut ?? whole;
+  const readMore = cut === null ? undefined : () => {
+    readOn.set(message.id, more + 1);
+    setMore(more + 1);
+  };
   const dir = getBidiProps(message.body);
   const bigEmoji = Boolean(text) && !media && !quotedMessage && ONLY_EMOJI.test(text);
   const quote = !deleted && quotedMessage ? quotedMessage : null;
@@ -204,9 +215,9 @@ export const Bubble = memo(function Bubble({
   );
 
   // In a chat of two a name after @ comes as plain text
-  const pair = useLannerStore((s) => (message.mentions?.length || !message.body.includes('@') ? undefined : s.chats.find((c) => c.id === message.chatId)));
+  const pair = useLannerStore((s) => (message.mentions?.length || !text.includes('@') ? undefined : s.chats.find((c) => c.id === message.chatId)));
   const me = useLannerStore((s) => s.accounts.find((a) => a.id === s.activeAccountId)?.displayName ?? '');
-  const mentions = pair ? mentionsIn(message.body, pairOf(pair, me), [], true) : message.mentions;
+  const mentions = pair ? mentionsIn(text, pairOf(pair, me), [], true) : message.mentions;
 
   // The phone may have to send it first, or doesn't have it any more
   const saving = useLannerStore((s) => !!message.media?.fullUrl && s.savingFiles.includes(message.media.fullUrl));
@@ -563,6 +574,7 @@ export const Bubble = memo(function Bubble({
             ) : text ? (
               <TextWithTime
                 text={text}
+                onReadMore={readMore}
                 mentions={mentions}
                 dir={dir}
                 big={bigEmoji}
@@ -660,6 +672,7 @@ export const Bubble = memo(function Bubble({
  */
 function TextWithTime({
   text,
+  onReadMore,
   mentions,
   dir,
   big,
@@ -671,6 +684,8 @@ function TextWithTime({
   fromMe,
 }: {
   text: string;
+  /** There is more of it than this. */
+  onReadMore?: () => void;
   mentions?: MessageRecord['mentions'];
   dir: ReturnType<typeof getBidiProps>;
   big: boolean;
@@ -703,6 +718,22 @@ function TextWithTime({
         )}
       >
         <span data-text>{renderText(text, mentions)}</span>
+        {onReadMore && (
+          <>
+            {'… '}
+            <button
+              type="button"
+              dir="ltr"
+              onClick={(e) => {
+                e.stopPropagation();
+                onReadMore();
+              }}
+              className="focus-ring rounded-sm font-semibold text-(--c-link) select-none hover:underline"
+            >
+              Read more
+            </button>
+          </>
+        )}
         {!rtl && <span aria-hidden="true" className="inline-block h-3" style={{ width }} />}
       </p>
       <span className={rtl ? 'mb-px translate-y-px' : cn('absolute', inset === 'photo' ? 'right-2.5 bottom-[5px]' : inset ? 'right-1.5 bottom-0' : 'right-0 -bottom-0.5')}>

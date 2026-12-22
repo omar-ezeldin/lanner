@@ -82,6 +82,10 @@ func oneLine(msg *domain.MessageRecord) string {
 	if text == "" && msg.Media != nil {
 		text = strings.TrimSpace(msg.Media.Caption)
 	}
+	// Before anything reads it: a message can have 65,000 characters
+	if r := []rune(text); len(r) > 300 {
+		text = strings.TrimSpace(string(r[:300])) + "…"
+	}
 	if msg.Poll != nil && msg.Poll.Question != "" {
 		return "Poll: " + msg.Poll.Question
 	}

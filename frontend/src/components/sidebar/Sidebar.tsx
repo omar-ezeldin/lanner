@@ -100,7 +100,7 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
       ref={ref}
       aria-label="Chats"
       className={cn(
-        'relative z-20 flex w-[340px] shrink-0 flex-col overflow-hidden border-e border-line bg-panel max-[1000px]:w-[300px] max-[760px]:w-auto max-[760px]:flex-1',
+        'relative z-20 flex w-(--list) shrink-0 flex-col overflow-hidden border-e border-line bg-panel max-[760px]:w-auto max-[760px]:flex-1',
         !isPresent && 'absolute inset-y-0 left-[60px]',
       )}
     >

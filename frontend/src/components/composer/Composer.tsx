@@ -259,8 +259,10 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   useLayoutEffect(() => {
     const input = textareaRef.current;
     if (input) {
-      input.style.height = 'auto';
-      input.style.height = `${Math.min(input.scrollHeight, MAX_INPUT_HEIGHT)}px`;
+      // Surely higher than the most. Finding out would lay all of it out twice for every letter
+      const full = draft.length > 5000;
+      if (!full) input.style.height = 'auto';
+      input.style.height = `${full ? MAX_INPUT_HEIGHT : Math.min(input.scrollHeight, MAX_INPUT_HEIGHT)}px`;
     }
     const el = containerRef.current;
     if (el) onHeightChange(Math.ceil(el.getBoundingClientRect().height));
@@ -472,6 +474,25 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     const next = own[at + step];
     if (next) {
       setComposerMode('edit', next);
+      onShowMessage(next.id);
+    } else if (step === 1) {
+      clearComposerTarget();
+    }
+    return true;
+  };
+
+  // Shift+Up in an empty box answers the newest message, whoever wrote it. The
+  // arrows then choose an older or a newer one until something is typed.
+  const stepThroughReplies = (step: -1 | 1): boolean => {
+    const answering = composer.mode === 'reply' ? target : null;
+    if ((!answering && composer.mode !== 'idle') || draft || attached.length > 0 || !canWriteIn(chatId)) return false;
+    if (!answering && step === 1) return false;
+    const all = (useLannerStore.getState().messagesByChat[chatId] ?? []).filter((m) => m.kind !== 'system' && !m.deleted);
+    const at = answering ? all.findIndex((m) => m.id === answering.id) : all.length;
+    if (at === -1) return false;
+    const next = all[at + step];
+    if (next) {
+      setComposerMode('reply', next);
       onShowMessage(next.id);
     } else if (step === 1) {
       clearComposerTarget();
@@ -911,11 +932,10 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                 }
                 if (
                   (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
-                  !e.shiftKey &&
                   !e.ctrlKey &&
                   !e.altKey &&
                   !e.metaKey &&
-                  stepThroughOwnMessages(e.key === 'ArrowUp' ? -1 : 1)
+                  (e.shiftKey || composer.mode === 'reply' ? stepThroughReplies : stepThroughOwnMessages)(e.key === 'ArrowUp' ? -1 : 1)
                 ) {
                   e.preventDefault();
                 } else if (e.key === 'Enter' && !e.shiftKey) {
