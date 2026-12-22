@@ -1,5 +1,5 @@
 import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual';
-import { ArrowDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   memo,
@@ -10,10 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  MessageBubble,
-  type ClusterPosition,
-} from '@/components/MessageBubble';
+import { Bubble, type ClusterPosition } from '@/components/chat/Bubble';
 import { formatDateSeparator, getDayKey } from '@/lib/format';
 import {
   EXIT,
@@ -30,6 +27,8 @@ const CLUSTER_WINDOW_MS = 5 * 60 * 1000;
 /** How long after a wheel, touch, key or press a scroll still counts as the user's */
 const USER_SCROLL_WINDOW_MS = 400;
 const INITIAL_VIEWPORT_HEIGHT = 640;
+const DAY_CHIP =
+  'rounded-lg bg-in px-3 py-1.5 text-[12px] leading-none font-semibold text-ink2 tabular-nums';
 
 type TimelineRow =
   | {
@@ -85,7 +84,7 @@ function buildTimelineRows(messages: MessageRecord[]): TimelineRow[] {
       clusterPosition = 'last';
     }
 
-    const topGapPx = groupedWithPrev ? 6 : 15;
+    const topGapPx = groupedWithPrev ? 3 : 12;
     rows.push({
       type: 'message',
       key: msg.id,
@@ -100,13 +99,13 @@ function buildTimelineRows(messages: MessageRecord[]): TimelineRow[] {
 
 function estimateRowSize(row: TimelineRow | undefined): number {
   if (!row) return 68;
-  if (row.type === 'date') return 46;
+  if (row.type === 'date') return 50;
   const msg = row.message;
-  if (msg.media?.kind === 'image') return 296;
+  if (msg.media?.kind === 'image') return 340;
   if (msg.poll) return 224;
-  if (msg.voiceNote) return 104;
-  if (msg.replyToMessageId) return 118;
-  return 68;
+  if (msg.voiceNote) return 68;
+  if (msg.replyToMessageId) return 104;
+  return 48;
 }
 
 /**
@@ -115,7 +114,7 @@ function estimateRowSize(row: TimelineRow | undefined): number {
  */
 const measuredRows = new Map<string, { width: number; rows: VirtualItem[] }>();
 
-interface MessageTimelineProps {
+interface TimelineProps {
   chatId: string;
   isGroup: boolean;
   messages: MessageRecord[];
@@ -134,7 +133,7 @@ interface MessageTimelineProps {
  * Mounted with `key={chatId}`: every chat gets a fresh list that starts at its
  * end, so nothing here has to handle one chat turning into another.
  */
-export const MessageTimeline = memo(function MessageTimeline({
+export const Timeline = memo(function Timeline({
   chatId,
   isGroup,
   messages,
@@ -144,7 +143,7 @@ export const MessageTimeline = memo(function MessageTimeline({
   topInset = 68,
   bottomInset = 92,
   widthKey = '',
-}: MessageTimelineProps) {
+}: TimelineProps) {
   const slowMo = useLannerStore((s) => s.slowMo);
   const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
@@ -481,6 +480,55 @@ export const MessageTimeline = memo(function MessageTimeline({
     return () => window.clearTimeout(id);
   }, [rows.length]);
 
+  // A message changed its height where it stands (deleted and brought back, a
+  // reaction, an edit): the others travel to their new places instead of jumping
+  const shape = useMemo(
+    () =>
+      messages
+        .map((m) => (m.deleted ? 'd' : `${m.reactions.length > 0 ? 'r' : ''}${m.editedAt ?? ''}`))
+        .join('|'),
+    [messages],
+  );
+  const placesRef = useRef<{ shape: string; count: number; tops: Map<string, number> }>({
+    shape,
+    count: messages.length,
+    tops: new Map(),
+  });
+  const shapeMovesUntil = useRef(0);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const content = contentRef.current;
+    if (!el || !content) return;
+    const last = placesRef.current;
+    if (last.shape !== shape && last.count === messages.length) {
+      shapeMovesUntil.current = performance.now() + 120;
+      content
+        .querySelectorAll<HTMLElement>('[data-index]')
+        .forEach((node) => virtualizer.measureElement(node));
+    }
+    const moves =
+      performance.now() < shapeMovesUntil.current &&
+      typeof el.animate === 'function' &&
+      !prefersReducedMotion();
+    const tops = new Map<string, number>();
+    for (const item of virtualizer.getVirtualItems()) {
+      const key = String(item.key);
+      const top = item.start - el.scrollTop;
+      tops.set(key, top);
+      const before = last.tops.get(key);
+      if (!moves || before === undefined || Math.abs(before - top) < 1) continue;
+      const inner = content.querySelector(`[data-index="${item.index}"]`)?.firstElementChild;
+      if (inner) {
+        playGlide(
+          inner,
+          [{ transform: `translateY(${before - top}px)` }, { transform: 'none' }],
+          useLannerStore.getState().slowMo,
+        );
+      }
+    }
+    placesRef.current = { shape, count: messages.length, tops };
+  });
+
   const jumpToMessage = useCallback(
     (messageId: string, still = false) => {
       const idx = rowsRef.current.findIndex(
@@ -577,21 +625,21 @@ export const MessageTimeline = memo(function MessageTimeline({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {/* Subtle floating sticky date marker — visible only while actively scrolling */}
+      {/* The day, while scrolling */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 z-[25] flex h-7 items-center justify-center"
-        style={{ top: `${topInset - 2}px` }}
+        className="pointer-events-none absolute inset-x-0 z-[25] flex h-8 items-center justify-center"
+        style={{ top: `${topInset - 4}px` }}
       >
         <AnimatePresence mode="wait">
           {isScrolling && stickyDateLabel && (
             <motion.span
               key={stickyDateLabel}
-              initial={{ opacity: 0, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4, transition: leave }}
+              initial={{ opacity: 0, y: -8, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.94, transition: leave }}
               transition={snappy}
-              className="rounded-full border border-glass-border bg-glass px-3 py-1 font-serif text-[12.5px] italic leading-none tracking-[0.01em] text-secondary shadow-[inset_0_1px_0_var(--color-glass-specular)] tabular-nums"
+              className={DAY_CHIP}
             >
               {stickyDateLabel}
             </motion.span>
@@ -609,22 +657,20 @@ export const MessageTimeline = memo(function MessageTimeline({
         role="log"
         aria-label="Message history"
         aria-live="polite"
-        className="@container min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4"
+        className="@container min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-[clamp(14px,4cqw,56px)] outline-none"
+        tabIndex={-1}
       >
         {rows.length === 0 && loading ? null : rows.length === 0 ? (
-          <div className="flex h-full min-h-[280px] flex-col items-center justify-center px-6 text-center">
-            <p className="text-balance font-serif text-[18px] italic text-secondary">
-              No messages yet
-            </p>
-            <p className="mt-1 text-[12.5px] text-muted">
-              Write the first one below.
+          <div className="flex h-full items-center justify-center">
+            <p className="rounded-xl bg-in px-4 py-2.5 text-[14px] text-ink2">
+              No messages yet. Write the first one below.
             </p>
           </div>
         ) : (
           // The outer box clips, so gliding content never counts as extra
           // scroll height (which would move the end while pinning to it)
           <div
-            className="relative mx-auto w-full max-w-[920px] overflow-y-clip"
+            className="relative mx-auto w-full max-w-[1000px] overflow-y-clip"
             style={{ height: `${totalSize}px` }}
           >
           <div ref={contentRef} className="absolute inset-0">
@@ -643,26 +689,12 @@ export const MessageTimeline = memo(function MessageTimeline({
                   }}
                 >
                   {row.type === 'date' ? (
-                    <div
-                      role="separator"
-                      aria-label={row.label}
-                      className="flex items-center gap-4 py-4"
-                    >
-                      <span
-                        className="h-px flex-1 bg-hairline"
-                        aria-hidden="true"
-                      />
-                      <span className="shrink-0 font-serif text-[16px] italic leading-none tracking-[0.01em] text-secondary tabular-nums">
-                        {row.label}
-                      </span>
-                      <span
-                        className="h-px flex-1 bg-hairline"
-                        aria-hidden="true"
-                      />
+                    <div role="separator" aria-label={row.label} className="flex justify-center pt-5 pb-1.5">
+                      <span className={DAY_CHIP}>{row.label}</span>
                     </div>
                   ) : (
                     <div style={{ paddingTop: `${row.topGapPx}px` }}>
-                      <MessageBubble
+                      <Bubble
                         message={row.message}
                         isGroup={isGroup}
                         clusterPosition={row.clusterPosition}
@@ -687,23 +719,21 @@ export const MessageTimeline = memo(function MessageTimeline({
         )}
       </div>
 
-      {/* Floating Jump to Latest button — dynamically anchored above ComposerDock */}
       <AnimatePresence>
         {showJumpButton && (
           <motion.button
             type="button"
-            initial={{ opacity: 0, y: 8, scale: 0.94 }}
+            initial={{ opacity: 0, y: 12, scale: 0.7 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.94, transition: leave }}
-            whileTap={{ scale: 0.94 }}
+            exit={{ opacity: 0, y: 12, scale: 0.7, transition: leave }}
             transition={snappy}
             onClick={() => scrollToLatest('smooth')}
-            aria-label="Jump to latest messages"
-            style={{ bottom: `${bottomInset + 8}px` }}
-            className="absolute right-6 z-30 inline-flex items-center gap-1.5 rounded-full border border-glass-border bg-glass px-3 py-1.5 text-[12.5px] font-semibold leading-none text-primary shadow-[inset_0_1px_0_var(--color-glass-specular)] transition-colors hover:border-hairline-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+            aria-label="Go to the newest message"
+            title="Go to the newest message"
+            style={{ bottom: `${bottomInset + 6}px` }}
+            className="press focus-ring absolute right-5 z-30 flex h-10 w-10 items-center justify-center rounded-full bg-raised text-ink2 shadow-(--c-shadow) hover:text-ink"
           >
-            <ArrowDown size={14} strokeWidth={1.65} aria-hidden="true" />
-            <span className="leading-none">Latest</span>
+            <ChevronDown size={22} strokeWidth={1.75} aria-hidden="true" />
           </motion.button>
         )}
       </AnimatePresence>

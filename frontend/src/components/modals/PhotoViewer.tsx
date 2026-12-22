@@ -1,0 +1,189 @@
+import { ChevronLeft, ChevronRight, Download, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { AnimatePresence, usePresence } from 'motion/react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Swap } from '@/components/ui/Swap';
+import { getBidiProps } from '@/lib/bidi';
+import { formatSidebarTime } from '@/lib/format';
+import { playGlide, prefersReducedMotion } from '@/motion/springs';
+import { useLannerStore } from '@/store/useLannerStore';
+import type { MediaItem } from '@/transport';
+
+const NOTHING: MediaItem[] = [];
+
+/** Where the same photo is on the page now, if it is in view. */
+function placeOf(mediaId: string): DOMRect | null {
+  for (const el of document.querySelectorAll(`[data-photo-id="${CSS.escape(mediaId)}"]`)) {
+    const box = el.getBoundingClientRect();
+    if (box.width > 0 && box.bottom > 0 && box.top < window.innerHeight) return box;
+  }
+  return null;
+}
+
+export function PhotoViewer() {
+  const id = useLannerStore((s) => s.lightboxMediaId);
+  const media = useLannerStore((s) =>
+    s.activeChatId ? (s.mediaByChat[s.activeChatId] ?? NOTHING) : NOTHING,
+  );
+  const photos = useMemo(() => media.filter((m) => m.kind === 'image'), [media]);
+  const open = photos.some((p) => p.mediaId === id);
+  return <AnimatePresence>{open && id && <Viewer key="viewer" id={id} photos={photos} />}</AnimatePresence>;
+}
+
+/** The photo flies out of its message, and back into it. */
+function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
+  const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
+  const [isPresent, safeToRemove] = usePresence();
+  const backRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const running = useRef<Animation[]>([]);
+  const returnTo = useRef<Element | null>(null);
+  const [zoomed, setZoomed] = useState(false);
+
+  const index = photos.findIndex((p) => p.mediaId === id);
+  const photo = photos[index]!;
+  const url = photo.url ?? photo.thumbUrl ?? '';
+  const step = (by: number) => {
+    const next = photos[index + by];
+    if (next) {
+      setZoomed(false);
+      setLightboxMediaId(next.mediaId);
+    }
+  };
+
+  useLayoutEffect(() => {
+    const back = backRef.current;
+    const img = imgRef.current;
+    if (!back || !img || typeof img.animate !== 'function') {
+      if (!isPresent) queueMicrotask(safeToRemove);
+      return;
+    }
+    const { slowMo } = useLannerStore.getState();
+    const play = () => {
+      // Turned round halfway: go on from where it is
+      const midway = running.current.some((a) => a.playState === 'running');
+      const now = { transform: getComputedStyle(img).transform, opacity: getComputedStyle(back).opacity };
+      for (const a of running.current) a.cancel();
+      const box = img.getBoundingClientRect();
+      const from = prefersReducedMotion() ? null : placeOf(id);
+      const away = from
+        ? `translate(${from.left + from.width / 2 - box.left - box.width / 2}px, ${
+            from.top + from.height / 2 - box.top - box.height / 2
+          }px) scale(${Math.max(from.width / box.width, from.height / box.height)})`
+        : 'scale(0.94)';
+      const start = midway ? now.transform : isPresent ? away : 'none';
+      const fade = midway ? now.opacity : isPresent ? '0' : '1';
+      running.current = [
+        playGlide(img, [{ transform: start }, { transform: isPresent ? 'none' : away }], slowMo),
+        playGlide(back, [{ opacity: fade }, { opacity: isPresent ? 1 : 0 }], slowMo),
+      ];
+      running.current[1]!.onfinish = () => {
+        if (isPresent) return;
+        back.style.visibility = 'hidden';
+        safeToRemove();
+      };
+    };
+    if (img.complete) play();
+    else img.addEventListener('load', play, { once: true });
+    // Going to the next photo is its own, smaller movement
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPresent]);
+
+  useEffect(() => {
+    returnTo.current = document.activeElement;
+    backRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (returnTo.current instanceof HTMLElement) returnTo.current.focus({ preventScroll: true });
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isPresent) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxMediaId(null);
+      else if (e.key === 'ArrowLeft') step(-1);
+      else if (e.key === 'ArrowRight') step(1);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  });
+
+  const button =
+    'press flex h-10 w-10 items-center justify-center rounded-full text-white/85 outline-none hover:bg-white/10 hover:text-white focus-visible:bg-white/20';
+
+  return (
+    <div
+      ref={backRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Photo"
+      tabIndex={-1}
+      className="fixed inset-0 z-50 flex flex-col bg-[#080b0a] text-white outline-none"
+      style={{ pointerEvents: isPresent ? undefined : 'none' }}
+    >
+      <header className="flex h-[60px] shrink-0 items-center gap-1 px-3">
+        <p className="min-w-0 flex-1 truncate ps-2 text-[14px]">
+          <bdi className="font-semibold">{photo.senderName}</bdi>
+          <span className="ms-2 text-white/70 tabular-nums">{formatSidebarTime(photo.createdAt)}</span>
+        </p>
+        {photos.length > 1 && (
+          <span className="px-2 text-[14px] text-white/70 tabular-nums">
+            {index + 1} of {photos.length}
+          </span>
+        )}
+        <button
+          type="button"
+          aria-label={zoomed ? 'Zoom out' : 'Zoom in'}
+          aria-pressed={zoomed}
+          onClick={() => setZoomed((z) => !z)}
+          className={button}
+        >
+          <Swap id={zoomed ? 'out' : 'in'}>
+            {zoomed ? (
+              <ZoomOut size={20} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <ZoomIn size={20} strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </Swap>
+        </button>
+        <a href={url} download={photo.fileName ?? 'photo'} aria-label="Save photo" title="Save photo" className={button}>
+          <Download size={20} strokeWidth={1.75} aria-hidden="true" />
+        </a>
+        <button type="button" aria-label="Close photo" title="Close (Esc)" onClick={() => setLightboxMediaId(null)} className={button}>
+          <X size={20} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </header>
+      <div
+        className="flex min-h-0 flex-1 items-center justify-center px-16 pb-4 max-[760px]:px-2"
+        onClick={(e) => e.target === e.currentTarget && setLightboxMediaId(null)}
+      >
+        <img
+          key={photo.mediaId}
+          ref={imgRef}
+          src={url}
+          alt={photo.caption ?? 'Photo'}
+          draggable={false}
+          onClick={() => setZoomed((z) => !z)}
+          className={`max-h-full max-w-full rounded-lg object-contain transition-[scale] duration-200 ease-(--ease) ${
+            zoomed ? 'scale-[2] cursor-zoom-out' : 'cursor-zoom-in'
+          }`}
+        />
+      </div>
+      {index > 0 && (
+        <button type="button" aria-label="Photo before" onClick={() => step(-1)} className={`${button} absolute top-1/2 left-3`}>
+          <ChevronLeft size={24} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      )}
+      {index < photos.length - 1 && (
+        <button type="button" aria-label="Next photo" onClick={() => step(1)} className={`${button} absolute top-1/2 right-3`}>
+          <ChevronRight size={24} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      )}
+      <p {...getBidiProps(photo.caption ?? '')} className="min-h-12 px-6 pb-5 text-center text-[15px]">
+        {photo.caption}
+      </p>
+    </div>
+  );
+}

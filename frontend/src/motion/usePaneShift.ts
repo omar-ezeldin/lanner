@@ -11,7 +11,7 @@ interface Place {
 const FLIP_TARGETS = '[data-flip="box"], [role="log"] article, [role="log"] [role="separator"]';
 
 /**
- * Opening the drawer makes the chat column narrower in one step. This lets what
+ * Opening the drawer or the list makes the chat column narrower in one step. This lets what
  * is in it travel from its old place to the new one while the drawer slides, so
  * both read as one movement (FLIP: measure before, measure after, play the
  * difference).
@@ -80,7 +80,12 @@ export function usePaneShift(
 
     // Runs inside `set()`, before React has drawn anything: the old layout
     const unsubscribe = useLannerStore.subscribe((state, prev) => {
-      if ((state.rightDrawer === null) === (prev.rightDrawer === null)) return;
+      if (
+        (state.rightDrawer === null) === (prev.rightDrawer === null) &&
+        state.listHidden === prev.listHidden
+      ) {
+        return;
+      }
       if (prefersReducedMotion() || !('animate' in Element.prototype)) return;
       before = measure();
     });

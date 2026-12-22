@@ -11,7 +11,11 @@ import { useLannerStore } from '@/store/useLannerStore';
  * like the message list's glide, so both begin on the same frame. Turning round
  * halfway goes on from wherever the element is.
  */
-export function useSlidePresence<T extends HTMLElement>(axis: 'x' | 'y') {
+export function useSlidePresence<T extends HTMLElement>(
+  axis: 'x' | 'y',
+  /** -1: from the left or the top edge instead of the right or the bottom one. */
+  side: 1 | -1 = 1,
+) {
   const ref = useRef<T>(null);
   const [isPresent, safeToRemove] = usePresence();
   const running = useRef<Animation | null>(null);
@@ -31,7 +35,7 @@ export function useSlidePresence<T extends HTMLElement>(axis: 'x' | 'y') {
 
     const at = (px: number) =>
       `translate${axis.toUpperCase()}(${Math.round(px * 100) / 100}px)`;
-    const away = axis === 'x' ? el.offsetWidth : el.offsetHeight;
+    const away = side * (axis === 'x' ? el.offsetWidth : el.offsetHeight);
     let from = isPresent ? away : 0;
     if (running.current) {
       const now = new DOMMatrixReadOnly(getComputedStyle(el).transform);
@@ -53,7 +57,7 @@ export function useSlidePresence<T extends HTMLElement>(axis: 'x' | 'y') {
         safeToRemove();
       }
     };
-  }, [axis, isPresent, safeToRemove]);
+  }, [axis, isPresent, safeToRemove, side]);
 
   return { ref, isPresent };
 }

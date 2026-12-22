@@ -5,137 +5,125 @@
 @import "@fontsource/ibm-plex-sans-arabic/400.css";
 @import "@fontsource/ibm-plex-sans-arabic/500.css";
 @import "@fontsource/ibm-plex-sans-arabic/600.css";
-@import "@fontsource/instrument-serif/400.css";
-@import "@fontsource/instrument-serif/400-italic.css";
 @import "tailwindcss";
 
+/* Colours: green-tinted neutrals and one green. See docs/ui-redo.md */
 :root,
-[data-theme="obsidian"] {
+[data-theme='obsidian'] {
   color-scheme: dark;
-
-  --color-canvas: #0f0f0e;
-  --color-rail: #1b1b18;
-  --color-sidebar: #1d1d1a;
-  --color-surface: #262622;
-  --color-surface-active: #2b2b26;
-  --color-surface-elevated: #2f2f2a;
-  --color-surface-hover: rgba(255, 255, 255, 0.06);
-  --color-quote-inset: rgba(0, 0, 0, 0.26);
-  --color-hairline: rgba(255, 255, 255, 0.08);
-  --color-hairline-strong: rgba(255, 255, 255, 0.14);
-  --color-text-primary: #f5f3ee;
-  --color-text-secondary: #b3aea5;
-  --color-text-muted: #a19b92;
-  --color-accent: #10b981;
-  --color-accent-solid: #047857;
-  --color-accent-bright: #34d399;
-  --color-accent-text: #34d399;
-  --color-accent-soft: rgba(16, 185, 129, 0.15);
-  --color-ochre: #d4a359;
-  --color-bubble-out: #153429;
-  --color-bubble-out-border: rgba(52, 211, 153, 0.2);
-  --color-bubble-out-meta: #89c7ad;
-  --color-bubble-in: #252521;
-  --color-bubble-in-specular: rgba(255, 255, 255, 0.045);
-  --color-bubble-out-lit: #1a503e;
-  --color-bubble-in-lit: #20392e;
-  --color-warning: #fbbf24;
-  --color-danger: #f87171;
-  --color-glass: #1d1d1a;
-  --color-glass-border: rgba(255, 255, 255, 0.09);
-  --color-glass-specular: rgba(255, 255, 255, 0.06);
-  --color-canvas-ambient: radial-gradient(
-    ellipse 80% 50% at 50% 0%,
-    rgba(212, 163, 89, 0.04),
-    transparent 60%
-  );
-  --color-scrollbar-thumb: rgba(255, 255, 255, 0.14);
-  --color-scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
-
-  --font-sans: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
-  --font-arabic: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-serif: "Instrument Serif", Georgia, serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --c-bg: #0b0f0d;
+  --c-rail: #0f1412;
+  --c-panel: #141a17;
+  --c-raised: #1f2824;
+  --c-active: #24302a;
+  --c-hover: rgba(226, 255, 240, 0.055);
+  --c-line: rgba(226, 255, 240, 0.085);
+  --c-ink: #ecf2ee;
+  --c-ink2: #afbbb4;
+  --c-ink3: #92a098;
+  --c-green: #25cf72;
+  --c-green-ink: #04200f;
+  --c-green-text: #3ddc84;
+  --c-green-soft: rgba(37, 207, 114, 0.16);
+  --c-in: #1f2824;
+  --c-in-lit: #2c4438;
+  --c-out: #11503a;
+  --c-out-lit: #1a5f46;
+  --c-out-meta: #a5d3bd;
+  --c-inset: rgba(0, 0, 0, 0.22);
+  --c-read: #6fc8f7;
+  --c-link: #7fd6ff;
+  --c-star: #e3b45e;
+  --c-danger: #ff8a80;
+  --c-doodle: rgba(214, 255, 233, 0.045);
+  --c-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --c-scroll: rgba(226, 255, 240, 0.16);
 }
 
-[data-theme="alabaster"] {
+[data-theme='alabaster'] {
   color-scheme: light;
+  --c-bg: #e9ede4;
+  --c-rail: #f0f3ed;
+  --c-panel: #ffffff;
+  --c-raised: #f0f4ee;
+  --c-active: #e4ece4;
+  --c-hover: rgba(12, 48, 28, 0.05);
+  --c-line: #dfe5dd;
+  --c-ink: #101814;
+  --c-ink2: #48564e;
+  --c-ink3: #58665e;
+  --c-green: #0d8044;
+  --c-green-ink: #ffffff;
+  --c-green-text: #0a6b38;
+  --c-green-soft: rgba(13, 128, 68, 0.12);
+  --c-in: #ffffff;
+  --c-in-lit: #d3eedd;
+  --c-out: #d2f3cd;
+  --c-out-lit: #aee6b4;
+  --c-out-meta: #35603f;
+  --c-inset: rgba(12, 48, 28, 0.065);
+  --c-read: #0b6ea8;
+  --c-link: #0a5f94;
+  --c-star: #8a5a0c;
+  --c-danger: #b3261e;
+  --c-doodle: rgba(24, 74, 46, 0.075);
+  --c-shadow: 0 8px 28px rgba(20, 44, 30, 0.18);
+  --c-scroll: rgba(12, 48, 28, 0.2);
+}
 
-  --color-canvas: #eeebe3;
-  --color-rail: #ddd8cc;
-  --color-sidebar: #f9f8f5;
-  --color-surface: #ffffff;
-  --color-surface-active: #eae6dc;
-  --color-surface-elevated: #ffffff;
-  --color-surface-hover: rgba(17, 17, 16, 0.045);
-  --color-quote-inset: rgba(26, 25, 23, 0.05);
-  --color-hairline: #dfdacf;
-  --color-hairline-strong: #cfc9bc;
-  --color-text-primary: #1a1917;
-  --color-text-secondary: #524e47;
-  --color-text-muted: #5b564e;
-  --color-accent: #10b981;
-  --color-accent-solid: #047857;
-  --color-accent-bright: #34d399;
-  --color-accent-text: #045e44;
-  --color-accent-soft: rgba(16, 185, 129, 0.13);
-  --color-ochre: #774c13;
-  --color-bubble-out: #d2e5da;
-  --color-bubble-out-border: #b6d2c2;
-  --color-bubble-out-meta: #21543f;
-  --color-bubble-in: #ffffff;
-  --color-bubble-in-specular: rgba(255, 255, 255, 0.85);
-  --color-bubble-out-lit: #a5d6be;
-  --color-bubble-in-lit: #c3e6d5;
-  --color-warning: #92400e;
-  --color-danger: #b91c1c;
-  --color-glass: rgb(249, 248, 245);
-  --color-glass-border: rgba(26, 25, 23, 0.09);
-  --color-glass-specular: rgba(255, 255, 255, 0.72);
-  --color-canvas-ambient: radial-gradient(
-    ellipse 85% 55% at 50% 0%,
-    rgba(212, 163, 89, 0.065),
-    transparent 62%
-  );
-  --color-scrollbar-thumb: rgba(26, 25, 23, 0.16);
-  --color-scrollbar-thumb-hover: rgba(26, 25, 23, 0.28);
+:root {
+  --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-arabic: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @theme inline {
-  --color-canvas: var(--color-canvas);
-  --color-rail: var(--color-rail);
-  --color-sidebar: var(--color-sidebar);
-  --color-surface: var(--color-surface);
-  --color-surface-active: var(--color-surface-active);
-  --color-surface-elevated: var(--color-surface-elevated);
-  --color-surface-hover: var(--color-surface-hover);
-  --color-quote-inset: var(--color-quote-inset);
-  --color-hairline: var(--color-hairline);
-  --color-hairline-strong: var(--color-hairline-strong);
-  --color-primary: var(--color-text-primary);
-  --color-secondary: var(--color-text-secondary);
-  --color-muted: var(--color-text-muted);
-  --color-text-primary: var(--color-text-primary);
-  --color-text-secondary: var(--color-text-secondary);
-  --color-text-muted: var(--color-text-muted);
-  --color-accent: var(--color-accent);
-  --color-accent-solid: var(--color-accent-solid);
-  --color-accent-bright: var(--color-accent-bright);
-  --color-accent-text: var(--color-accent-text);
-  --color-accent-soft: var(--color-accent-soft);
-  --color-ochre: var(--color-ochre);
-  --color-bubble-out: var(--color-bubble-out);
-  --color-bubble-out-border: var(--color-bubble-out-border);
-  --color-bubble-out-meta: var(--color-bubble-out-meta);
-  --color-bubble-in: var(--color-bubble-in);
-  --color-warning: var(--color-warning);
-  --color-danger: var(--color-danger);
-  --color-glass: var(--color-glass);
-  --color-glass-border: var(--color-glass-border);
-
+  --color-bg: var(--c-bg);
+  --color-rail: var(--c-rail);
+  --color-panel: var(--c-panel);
+  --color-raised: var(--c-raised);
+  --color-active: var(--c-active);
+  --color-hover: var(--c-hover);
+  --color-line: var(--c-line);
+  --color-ink: var(--c-ink);
+  --color-ink2: var(--c-ink2);
+  --color-ink3: var(--c-ink3);
+  --color-green: var(--c-green);
+  --color-green-ink: var(--c-green-ink);
+  --color-green-text: var(--c-green-text);
+  --color-green-soft: var(--c-green-soft);
+  --color-in: var(--c-in);
+  --color-out: var(--c-out);
+  --color-out-meta: var(--c-out-meta);
+  --color-inset: var(--c-inset);
+  --color-star: var(--c-star);
+  --color-danger: var(--c-danger);
+  /* The three old dialogs, until they are redone */
+  --color-canvas: var(--c-bg);
+  --color-surface: var(--c-panel);
+  --color-surface-hover: var(--c-raised);
+  --color-surface-active: var(--c-active);
+  --color-surface-elevated: var(--c-raised);
+  --color-sidebar: var(--c-panel);
+  --color-glass: var(--c-panel);
+  --color-glass-border: var(--c-line);
+  --color-glass-specular: var(--c-line);
+  --color-hairline: var(--c-line);
+  --color-hairline-strong: var(--c-line);
+  --color-primary: var(--c-ink);
+  --color-secondary: var(--c-ink2);
+  --color-muted: var(--c-ink3);
+  --color-accent: var(--c-green);
+  --color-accent-bright: var(--c-green-text);
+  --color-accent-solid: var(--c-green);
+  --color-accent-text: var(--c-green-text);
+  --color-accent-soft: var(--c-green-soft);
+  --color-quote-inset: var(--c-inset);
+  --color-ochre: var(--c-star);
+  --color-warning: var(--c-star);
   --font-sans: var(--font-sans);
   --font-arabic: var(--font-arabic);
-  --font-serif: var(--font-serif);
   --font-mono: var(--font-mono);
 }
 
@@ -152,9 +140,9 @@
     /* This font's space is only 0.17 of the text size (about 0.25 is usual), so
        words ran together at small sizes. The Arabic and mono fonts are fine. */
     word-spacing: 0.07rem;
-    background-color: var(--color-canvas);
-    color: var(--color-text-primary);
-    caret-color: var(--color-accent-text);
+    background-color: var(--c-bg);
+    color: var(--c-ink);
+    caret-color: var(--c-green-text);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
@@ -177,14 +165,13 @@
   code,
   kbd,
   pre,
-  .font-mono,
-  .font-serif {
+  .font-mono {
     word-spacing: normal;
   }
 
   ::selection {
-    background-color: var(--color-accent-soft);
-    color: var(--color-text-primary);
+    background-color: var(--c-green-soft);
+    color: var(--c-ink);
   }
 
   button,
@@ -199,9 +186,9 @@
   }
 
   * {
-    border-color: var(--color-hairline);
+    border-color: var(--c-line);
     scrollbar-width: thin;
-    scrollbar-color: var(--color-scrollbar-thumb) transparent;
+    scrollbar-color: var(--c-scroll) transparent;
   }
 
   /* Our search fields have their own clear button */
@@ -219,12 +206,30 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background-color: var(--color-scrollbar-thumb);
+    background-color: var(--c-scroll);
     border-radius: 9999px;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background-color: var(--color-scrollbar-thumb-hover);
+    background-color: var(--c-ink3);
+  }
+}
+
+/* Deleted, and brought back: the new content comes in from where it changed */
+@keyframes content-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.content-in {
+  animation: content-in calc(200ms * var(--slow, 1)) var(--ease) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content-in {
+    animation-name: fade-in;
   }
 }
 
@@ -252,7 +257,7 @@
 @keyframes message-arrive {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    transform: translateY(14px) scale(0.9);
   }
 }
 
@@ -281,15 +286,17 @@
 
 /* The message you were taken to. Bubble and tail share these colours. */
 .bubble-lit {
-  --color-bubble-out: var(--color-bubble-out-lit);
-  --color-bubble-in: var(--color-bubble-in-lit);
-  --color-bubble-in-specular: transparent;
+  --c-out: var(--c-out-lit);
+  --c-in: var(--c-in-lit);
+}
+
+.bubble {
+  transition: background-color 200ms var(--ease);
 }
 
 .bubble-tail path {
   transition:
-    fill 150ms cubic-bezier(0.4, 0, 0.2, 1),
-    stroke 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    fill 200ms var(--ease);
 }
 
 /* A press gives way at once. Unlayered, so it wins over `transition-colors`. */
@@ -312,9 +319,60 @@
   transition: none !important;
 }
 
+/* Theme: a circle opens from the button, and closes into it on the way back.
+   store/theme.ts draws it. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 200ms;
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+[data-theme-back]::view-transition-old(root) {
+  z-index: 1;
+}
+
+[data-theme-back]::view-transition-new(root) {
+  z-index: 0;
+}
+
+/* Lanner's wallpaper: feathers, nests, eggs, paper planes. One drawing, coloured
+   by the theme, on its own layer so scrolling never paints it again. */
+.wallpaper {
+  background-color: var(--c-doodle);
+  -webkit-mask: url('/wallpaper.svg') 0 0 / 420px 420px;
+  mask: url('/wallpaper.svg') 0 0 / 420px 420px;
+}
+
+.focus-ring:focus-visible,
+.focus-ring-in:focus-visible {
+  outline: 2px solid var(--c-green-text);
+  outline-offset: 2px;
+}
+
+.focus-ring-in:focus-visible {
+  outline-offset: -2px;
+}
+
+/* What moves by a class: the mark on the chosen chat, chevrons, switches */
+.travel {
+  transition:
+    transform 220ms var(--ease),
+    opacity 160ms ease;
+}
+
+.clip-travel {
+  transition: clip-path 220ms var(--ease);
+}
+
+.fade {
+  transition: opacity 130ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .travel,
+  .clip-travel {
+    transition: none;
+  }
 }
 
 @keyframes row-swap-in {

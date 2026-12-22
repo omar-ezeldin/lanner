@@ -27,7 +27,7 @@ export function LannerMark({ className, size = 22 }: LannerMarkProps) {
       {/* Secondary inner feather plane in restrained Jade */}
       <path
         d="M5.4 13.6L12.7 6.3C13.15 5.85 13.92 6.17 13.88 6.81L13.5 10.65C13.45 11.15 13.14 11.58 12.68 11.79L5.4 15.05V13.6Z"
-        fill="var(--color-accent)"
+        fill="#10b981"
       />
     </svg>
   );

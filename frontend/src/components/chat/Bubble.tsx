@@ -1,0 +1,528 @@
+import { Ban, ChevronDown, Download, FileText, SmilePlus, Star } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MessageMenu } from '@/components/chat/MessageMenu';
+import { Poll } from '@/components/chat/Poll';
+import { renderText } from '@/components/chat/text';
+import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
+import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
+import { Ticks } from '@/components/ui/Ticks';
+import { getBidiProps } from '@/lib/bidi';
+import { cn } from '@/lib/cn';
+import { formatBytes, formatMessageTime } from '@/lib/format';
+import { messagePreview } from '@/lib/preview';
+import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
+import { usePopPresence } from '@/motion/usePopPresence';
+import { useLannerStore } from '@/store/useLannerStore';
+import type { MessageRecord, Reaction } from '@/transport';
+
+export type ClusterPosition = 'single' | 'first' | 'middle' | 'last';
+
+const HOVER_DELAY_MS = 70;
+const ONLY_EMOJI = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Emoji_Modifier}|\p{Extended_Pictographic})*\s*){1,3}$/u;
+
+/** Names in a group, on the incoming bubble. Each is 4.5:1 or more there. */
+const NAMES_DARK = ['#f0a08a', '#e2bb74', '#74cfa8', '#bfa9e0', '#86bdf0', '#6fc7cf'] as const;
+const NAMES_LIGHT = ['#a0452c', '#7d5712', '#1f7050', '#674a94', '#23609c', '#1c6670'] as const;
+
+function nameColour(seed: string, dark: boolean): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  const list = dark ? NAMES_DARK : NAMES_LIGHT;
+  return list[hash % list.length]!;
+}
+
+function groupReactions(reactions: Reaction[]) {
+  const map = new Map<string, { emoji: string; count: number; fromMe: boolean; names: string[] }>();
+  for (const r of reactions) {
+    const one = map.get(r.emoji) ?? { emoji: r.emoji, count: 0, fromMe: false, names: [] };
+    one.count += 1;
+    one.fromMe ||= r.fromMe;
+    one.names.push(r.fromMe ? 'You' : (r.senderName ?? 'Someone'));
+    map.set(r.emoji, one);
+  }
+  return [...map.values()];
+}
+
+/** At the top corner of the first message in a group. */
+function Tail({ fromMe }: { fromMe: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="9"
+      height="13"
+      viewBox="0 0 9 13"
+      className={cn('bubble-tail absolute top-0', fromMe ? 'left-full -ms-px' : 'right-full -me-px -scale-x-100')}
+    >
+      <path d="M0 0h7.200c1.500 0 2.200 1.700 1.200 2.800L0 12.500Z" fill={fromMe ? 'var(--c-out)' : 'var(--c-in)'} />
+    </svg>
+  );
+}
+
+interface BubbleProps {
+  message: MessageRecord;
+  isGroup: boolean;
+  clusterPosition: ClusterPosition;
+  quotedMessage?: MessageRecord | null;
+  highlighted?: boolean;
+  animateEntrance?: boolean;
+  onEntranceComplete?: (messageId: string) => void;
+  onJumpToMessage?: (messageId: string) => void;
+}
+
+export const Bubble = memo(function Bubble({
+  message,
+  isGroup,
+  clusterPosition,
+  quotedMessage,
+  highlighted = false,
+  animateEntrance = false,
+  onEntranceComplete,
+  onJumpToMessage,
+}: BubbleProps) {
+  const dark = useLannerStore((s) => s.theme === 'obsidian');
+  const slowMo = useLannerStore((s) => s.slowMo);
+  const setComposerMode = useLannerStore((s) => s.setComposerMode);
+  const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
+
+  const [near, setNear] = useState(false);
+  const [menu, setMenu] = useState<{ at: MenuPoint; reactOnly: boolean } | null>(null);
+  const lastMenu = useRef(false);
+  if (menu) lastMenu.current = menu.reactOnly;
+  const closeMenu = useCallback(() => setMenu(null), []);
+  // Most messages are never pointed at; those that were keep what lets their
+  // buttons and menu leave as they came
+  const touched = useRef(false);
+  if (near || menu) touched.current = true;
+
+  // A short wait, so messages passing under a resting pointer build nothing
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  // Deleted, or brought back: only then does the content come in again
+  const wasDeleted = useRef(message.deleted);
+  const changed = useRef(false);
+  if (wasDeleted.current !== message.deleted) {
+    wasDeleted.current = message.deleted;
+    changed.current = true;
+  }
+
+  const { fromMe, deleted } = message;
+  if (message.kind === 'system') {
+    return (
+      <div className="flex justify-center py-1.5">
+        <span className="rounded-lg bg-in px-3 py-1.5 text-[12px] text-ink2">{message.body}</span>
+      </div>
+    );
+  }
+
+  const first = clusterPosition === 'single' || clusterPosition === 'first';
+  const image = !deleted && message.media?.kind === 'image' ? message.media : null;
+  const file = !deleted && message.media && message.media.kind !== 'image' ? message.media : null;
+  const voice = !deleted ? message.voiceNote : undefined;
+  const poll = !deleted && message.poll;
+  const text = deleted || poll ? '' : message.body.trim();
+  const dir = getBidiProps(message.body);
+  const bigEmoji = Boolean(text) && !image && !quotedMessage && ONLY_EMOJI.test(text);
+  const quote = !deleted && quotedMessage ? quotedMessage : null;
+  const quoteText = quote ? messagePreview(quote) : '';
+  const quoteDir = getBidiProps(quoteText);
+
+  const meta = (
+    <span
+      dir="ltr"
+      className="inline-flex shrink-0 items-center gap-1 text-[11px] leading-none whitespace-nowrap text-(--meta) tabular-nums"
+    >
+      <StarMark on={message.isStarred && !deleted} live={touched.current} />
+      {message.editedAt && !deleted && <span>edited</span>}
+      <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
+      {fromMe && !deleted && <Ticks status={message.status} />}
+    </span>
+  );
+
+  const openMenu = (e: React.MouseEvent) => {
+    if (deleted) return;
+    e.preventDefault();
+    setMenu({ at: { x: e.clientX, y: e.clientY }, reactOnly: false });
+  };
+
+  return (
+    <article
+      data-message-id={message.id}
+      onContextMenu={openMenu}
+      aria-label={`${fromMe ? 'You' : (message.senderName ?? 'Contact')}, ${formatMessageTime(message.createdAt)}`}
+      onPointerEnter={(e) => {
+        if (deleted || e.pointerType === 'touch') return;
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setNear(true), HOVER_DELAY_MS);
+      }}
+      onPointerLeave={() => {
+        window.clearTimeout(timer.current);
+        setNear(false);
+      }}
+      onFocus={() => !deleted && setNear(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setNear(false);
+      }}
+      onDoubleClick={(e) => {
+        // On the empty side as well as on the bubble; a double click on a word selects it
+        if (deleted || (e.target as HTMLElement).closest('button, a, [role="slider"], [data-text]')) return;
+        setComposerMode('reply', message);
+      }}
+      className={cn('flex w-full', fromMe ? 'items-end justify-end' : 'justify-start')}
+    >
+      <div
+        className={cn(
+          'relative flex max-w-[min(75%,620px)] flex-col max-[760px]:max-w-[86%]',
+          fromMe ? 'items-end' : 'items-start',
+          animateEntrance && 'message-arrive',
+          fromMe ? 'origin-bottom-right' : 'origin-bottom-left',
+        )}
+        style={{ '--slow': slowMo ? SLOW_MO_FACTOR : 1 } as React.CSSProperties}
+        onAnimationEnd={(e) => {
+          if (e.target === e.currentTarget && e.animationName !== 'content-in') {
+            onEntranceComplete?.(message.id);
+          }
+        }}
+      >
+        <div
+          style={
+            {
+              '--meta': fromMe ? 'var(--c-out-meta)' : 'var(--c-ink2)',
+              backgroundColor: fromMe ? 'var(--c-out)' : 'var(--c-in)',
+            } as React.CSSProperties
+          }
+          className={cn(
+            'bubble relative max-w-full min-w-0 rounded-[10px] text-ink',
+            highlighted && 'bubble-lit',
+            first && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
+            image || quote ? 'p-1' : 'px-2.5 py-1.5',
+          )}
+        >
+          {first && <Tail fromMe={fromMe} />}
+          <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', image && 'w-[340px] max-w-full')}>
+            {isGroup && !fromMe && first && message.senderName && (
+              <p
+                className={cn('truncate text-[14px] leading-5 font-semibold', (image || quote) && 'px-1.5')}
+                style={{ color: nameColour(message.senderId, dark) }}
+              >
+                <bdi>{message.senderName}</bdi>
+              </p>
+            )}
+
+            {quote && (
+              <button
+                type="button"
+                onClick={() => onJumpToMessage?.(quote.id)}
+                aria-label={`Go to the message this answers: ${quoteText}`}
+                className="focus-ring-in mb-1 flex w-full min-w-[160px] items-center gap-2 overflow-hidden rounded-lg bg-inset text-start"
+              >
+                <span className="min-w-0 flex-1 px-2.5 py-1.5">
+                  <span
+                    className="block truncate text-[12px] font-semibold"
+                    style={{ color: quote.fromMe ? 'var(--c-green-text)' : nameColour(quote.senderId, dark) }}
+                  >
+                    {quote.fromMe ? 'You' : quote.senderName}
+                  </span>
+                  <bdi
+                    dir={quoteDir.dir}
+                    lang={quoteDir.lang}
+                    className="block truncate text-left text-[14px] leading-5 text-(--meta)"
+                  >
+                    {quoteText}
+                  </bdi>
+                </span>
+                {!quote.deleted && quote.media?.thumbUrl && quote.media.kind === 'image' && (
+                  <img src={quote.media.thumbUrl} alt="" className="h-12 w-12 object-cover" />
+                )}
+              </button>
+            )}
+
+            {image && (
+              <button
+                type="button"
+                data-photo-id={image.mediaId}
+                onClick={() => setLightboxMediaId(image.mediaId)}
+                aria-label={`Open photo${image.caption ? `: ${image.caption}` : ''}`}
+                className="focus-ring-in relative block w-full overflow-hidden rounded-lg bg-inset"
+                style={{ aspectRatio: `${image.width || 4} / ${image.height || 3}`, maxHeight: 420 }}
+              >
+                <img
+                  src={image.thumbUrl ?? image.fullUrl}
+                  alt={image.caption ?? ''}
+                  draggable={false}
+                  className="h-full w-full object-cover"
+                />
+                {!text && (
+                  <span
+                    className="absolute right-1.5 bottom-1.5 rounded-full bg-black/60 px-2 py-1"
+                    style={{ '--meta': '#fff' } as React.CSSProperties}
+                  >
+                    {meta}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {file && (
+              <a
+                href={file.fullUrl}
+                download={file.fileName}
+                className="focus-ring-in -mx-1 flex w-[300px] max-w-[calc(100%+8px)] items-center gap-3 rounded-lg bg-inset px-3 py-2.5"
+              >
+                <FileText size={26} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-(--meta)" />
+                <span className="min-w-0 flex-1">
+                  <bdi className="block truncate text-[14px] font-semibold">{file.fileName ?? 'File'}</bdi>
+                  <span className="text-[12px] text-(--meta) tabular-nums">{formatBytes(file.sizeBytes)}</span>
+                </span>
+                <Download size={18} strokeWidth={1.75} aria-label="Save" className="shrink-0 text-(--meta)" />
+              </a>
+            )}
+
+            {voice && <Voice message={message} meta={text ? undefined : meta} />}
+            {poll && <Poll message={message} />}
+
+            {deleted ? (
+              <p className="flex items-end gap-2 text-[14px] leading-[21px] text-(--meta)">
+                <Ban size={15} strokeWidth={1.75} aria-hidden="true" className="mb-[3px] shrink-0" />
+                <span className="flex-1 italic">{messagePreview(message)}</span>
+                {meta}
+              </p>
+            ) : text ? (
+              <TextWithTime
+                text={text}
+                dir={dir}
+                big={bigEmoji}
+                inset={Boolean(image || quote)}
+                meta={meta}
+                edited={Boolean(message.editedAt)}
+                starred={message.isStarred}
+                fromMe={fromMe}
+              />
+            ) : (
+              (file || poll) && <p className="mt-1.5 flex justify-end">{meta}</p>
+            )}
+          </div>
+
+          {touched.current ? (
+            <AnimatePresence>
+              {(near || menu) && (
+                <SideButtons
+                  key="side"
+                  fromMe={fromMe}
+                  open={menu !== null}
+                  onReact={(e) => setMenu({ at: pointBelow(e.currentTarget, e.detail === 0), reactOnly: true })}
+                  onMore={(e) => setMenu({ at: pointBelow(e.currentTarget, e.detail === 0), reactOnly: false })}
+                />
+              )}
+            </AnimatePresence>
+          ) : null}
+        </div>
+
+        <Reactions message={message} hidden={Boolean(deleted)} />
+        {touched.current && (
+          <MessageMenu
+            message={message}
+            at={menu?.at ?? null}
+            reactOnly={menu?.reactOnly ?? lastMenu.current}
+            onClose={closeMenu}
+          />
+        )}
+      </div>
+    </article>
+  );
+});
+
+/**
+ * The time sits at the end of the last line when there is room for it. Left to
+ * right, an invisible copy of its width keeps the words out of its corner; right
+ * to left, the last line ends on the other side, so the time gets its own.
+ */
+function TextWithTime({
+  text,
+  dir,
+  big,
+  inset,
+  meta,
+  edited,
+  starred,
+  fromMe,
+}: {
+  text: string;
+  dir: ReturnType<typeof getBidiProps>;
+  big: boolean;
+  inset: boolean;
+  meta: React.ReactNode;
+  edited: boolean;
+  starred: boolean;
+  fromMe: boolean;
+}) {
+  const rtl = dir.dir === 'rtl';
+  const width = 38 + (fromMe ? 21 : 0) + (edited ? 38 : 0) + (starred ? 16 : 0);
+  return (
+    <div
+      className={cn(
+        'relative',
+        inset && 'px-1.5 pt-0.5 pb-0.5',
+        rtl && 'flex flex-wrap items-end justify-end gap-x-2.5',
+      )}
+    >
+      <p
+        dir={dir.dir}
+        lang={dir.lang}
+        className={cn(
+          'min-w-0 break-words whitespace-pre-wrap select-text',
+          big ? 'text-[34px] leading-[44px]' : 'text-[15px] leading-[21px]',
+          rtl ? 'flex-auto text-right' : 'text-left',
+        )}
+      >
+        <span data-text>{renderText(text)}</span>
+        {!rtl && <span aria-hidden="true" className="inline-block h-3" style={{ width }} />}
+      </p>
+      <span className={rtl ? 'pb-0.5' : cn('absolute bottom-px', inset ? 'right-1.5' : 'right-0')}>
+        {meta}
+      </span>
+    </div>
+  );
+}
+
+/** Beside the bubble, never on it: two small buttons that come out from behind its edge. */
+function SideButtons({
+  fromMe,
+  open,
+  onReact,
+  onMore,
+}: {
+  fromMe: boolean;
+  open: boolean;
+  onReact: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  onMore: (e: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const { ref } = usePopPresence<HTMLDivElement>(`translateX(${fromMe ? 14 : -14}px) scale(0.9)`);
+  const button =
+    'press focus-ring flex h-8 w-8 items-center justify-center rounded-full bg-in text-ink2 hover:text-ink';
+  return (
+    <div
+      className={cn(
+        'absolute inset-y-0 z-10 flex items-center',
+        fromMe ? 'right-full pe-3' : 'left-full ps-3',
+      )}
+    >
+      <div ref={ref} className={cn('flex gap-1', fromMe && 'flex-row-reverse')}>
+        <button type="button" aria-label="React to message" title="React" onClick={onReact} className={button}>
+          <SmilePlus size={17} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-label="More for this message"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          title="More"
+          onClick={onMore}
+          className={button}
+        >
+          <ChevronDown
+            size={18}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="travel"
+            style={{ transform: open ? 'rotate(180deg)' : 'none' }}
+          />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function StarMark({ on, live }: { on: boolean; live: boolean }) {
+  const slowMo = useLannerStore((s) => s.slowMo);
+  const star = on && (
+    <motion.span
+      key="star"
+      initial={live ? { opacity: 0, scale: 0.2, rotate: -70 } : false}
+      animate={{ opacity: 1, scale: 1, rotate: 0 }}
+      exit={{ opacity: 0, scale: 0.2, rotate: -70, transition: scaleTransitionForSlowMo(EXIT, slowMo) }}
+      transition={scaleTransitionForSlowMo(SPRING_BOUNCE, slowMo)}
+      className="inline-flex text-star"
+    >
+      <Star size={11} strokeWidth={2} fill="currentColor" aria-hidden="true" />
+      <span className="sr-only">Starred</span>
+    </motion.span>
+  );
+  return live ? <AnimatePresence initial={false}>{star}</AnimatePresence> : star || null;
+}
+
+/** Half on the bubble, half below it. */
+function Reactions({ message, hidden }: { message: MessageRecord; hidden: boolean }) {
+  const toggleReaction = useLannerStore((s) => s.toggleReaction);
+  const slowMo = useLannerStore((s) => s.slowMo);
+  const groups = useMemo(() => groupReactions(message.reactions), [message.reactions]);
+  const had = useRef(false);
+  const show = !hidden && groups.length > 0;
+  if (show) had.current = true;
+  if (!had.current) return null;
+  return (
+    <div className={cn('relative z-[5] flex gap-1 px-2', show && '-mt-1.5 pb-0.5')}>
+      <AnimatePresence initial={false} mode="popLayout">
+        {show &&
+          groups.map(({ emoji, count, fromMe, names }) => (
+            <motion.button
+              key={emoji}
+              type="button"
+              initial={{ opacity: 0, scale: 0.3 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.3, transition: scaleTransitionForSlowMo(EXIT, slowMo) }}
+              transition={scaleTransitionForSlowMo(SPRING_BOUNCE, slowMo)}
+              onClick={() => void toggleReaction(message.chatId, message.id, emoji)}
+              aria-pressed={fromMe}
+              aria-label={`${emoji} from ${names.join(', ')}${fromMe ? '. Remove yours' : ''}`}
+              title={names.join(', ')}
+              className="focus-ring flex h-6 items-center gap-1 rounded-full border-2 border-bg bg-in px-1.5 text-[14px] leading-none text-ink2"
+            >
+              <span>{emoji}</span>
+              {count > 1 && <span className="text-[12px] font-semibold tabular-nums">{count}</span>}
+            </motion.button>
+          ))}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function Voice({ message, meta }: { message: MessageRecord; meta?: React.ReactNode }) {
+  // Plain values for this message: another note playing must not render it
+  const active = useLannerStore((s) => s.voicePlayback.activeMessageId === message.id);
+  const playing = useLannerStore(
+    (s) => s.voicePlayback.activeMessageId === message.id && s.voicePlayback.isPlaying,
+  );
+  const progress = useLannerStore((s) =>
+    s.voicePlayback.activeMessageId === message.id ? s.voicePlayback.progress : 0,
+  );
+  const speed = useLannerStore((s) => s.voicePlayback.speed);
+  const { toggleVoicePlayback, playVoiceNote, pauseVoiceNote, seekVoiceNote, cycleVoiceSpeed } =
+    useLannerStore.getState();
+  const voice = message.voiceNote!;
+  const bars = useMemo(() => resampleWaveform(voice.waveform, 34), [voice.waveform]);
+  const finish = useCallback(() => {
+    seekVoiceNote(0);
+    pauseVoiceNote();
+  }, [pauseVoiceNote, seekVoiceNote]);
+  return (
+    <VoiceNote
+      fromMe={message.fromMe}
+      durationMs={voice.durationMs}
+      waveformBars={bars}
+      isActive={active}
+      isPlaying={playing}
+      storeProgress={progress}
+      speed={speed}
+      metadata={meta}
+      onTogglePlay={() => toggleVoicePlayback(message.id)}
+      onSeek={(ratio) => {
+        if (!active) playVoiceNote(message.id);
+        seekVoiceNote(ratio);
+      }}
+      onCycleSpeed={cycleVoiceSpeed}
+      onFinished={finish}
+    />
+  );
+}

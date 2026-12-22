@@ -1,0 +1,64 @@
+import { AnimatePresence } from 'motion/react';
+import { useEffect, useRef } from 'react';
+import { focusMessageBox } from '@/lib/focus';
+import { usePopPresence } from '@/motion/usePopPresence';
+import { DELETE_UNDO_MS, useLannerStore, type Notice } from '@/store/useLannerStore';
+
+/** What just happened, and the way back. Rises from the bottom and sinks again. */
+export function NoticeBar() {
+  const notice = useLannerStore((s) => s.notice);
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none fixed inset-x-0 bottom-24 z-40 flex justify-center"
+    >
+      <AnimatePresence>
+        {notice && <NoticeBody key={notice.id} notice={notice} />}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function NoticeBody({ notice }: { notice: Notice }) {
+  const { ref } = usePopPresence<HTMLDivElement>('translateY(28px) scale(0.96)');
+  const hideNotice = useLannerStore((s) => s.hideNotice);
+  const held = useRef(false);
+
+  useEffect(() => {
+    let timer = 0;
+    const wait = (ms: number) => {
+      timer = window.setTimeout(() => {
+        if (held.current && !notice.undo) wait(1000);
+        else if (useLannerStore.getState().notice?.id === notice.id) hideNotice();
+      }, ms);
+    };
+    // Never longer than the undo behind it works
+    wait(DELETE_UNDO_MS - 300);
+    return () => window.clearTimeout(timer);
+  }, [hideNotice, notice]);
+
+  return (
+    <div
+      ref={ref}
+      onPointerEnter={() => (held.current = true)}
+      onPointerLeave={() => (held.current = false)}
+      className="pointer-events-auto absolute bottom-0 flex h-11 items-center gap-2 rounded-xl bg-ink ps-4 pe-1.5 text-[14px] whitespace-nowrap text-bg shadow-(--c-shadow)"
+    >
+      <span className={notice.undo ? '' : 'pe-2.5'}>{notice.text}</span>
+      {notice.undo && (
+        <button
+          type="button"
+          onClick={() => {
+            notice.undo?.();
+            hideNotice();
+            focusMessageBox();
+          }}
+          className="press h-8 rounded-lg px-3 font-semibold underline underline-offset-4 outline-none hover:bg-bg/10 focus-visible:bg-bg/15"
+        >
+          Undo
+        </button>
+      )}
+    </div>
+  );
+}

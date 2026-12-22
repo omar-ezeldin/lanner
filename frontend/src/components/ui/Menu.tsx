@@ -1,0 +1,150 @@
+import type { LucideIcon } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { cn } from '@/lib/cn';
+import { focusMessageBox } from '@/lib/focus';
+import { usePopPresence } from '@/motion/usePopPresence';
+
+export interface MenuPoint {
+  x: number;
+  y: number;
+  /** Opened with the keyboard: the first item takes the focus. */
+  byKey?: boolean;
+}
+
+/** Where a menu opened from a button hangs: under it, from the side it is near. */
+export function pointBelow(el: Element, byKey = false): MenuPoint {
+  const box = el.getBoundingClientRect();
+  const right = box.left + box.width / 2 > window.innerWidth / 2;
+  return { x: right ? box.right : box.left, y: box.bottom + 4, byKey };
+}
+
+interface MenuProps {
+  at: MenuPoint | null;
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+}
+
+/** Grows out of the point it was opened from, and shrinks back into it. */
+export function Menu({ at, ...props }: MenuProps) {
+  return createPortal(
+    <AnimatePresence>
+      {at && <MenuBody key={`${at.x}:${at.y}`} at={at} {...props} />}
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
+function MenuBody({ at, label, onClose, children }: MenuProps & { at: MenuPoint }) {
+  const { ref, isPresent } = usePopPresence<HTMLDivElement>('scale(0.86)');
+  const cameFrom = useRef<Element | null>(null);
+
+  // Before the first paint: keep it inside the window
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const { offsetWidth: w, offsetHeight: h } = el;
+    const fitsRight = at.x + w + 8 <= window.innerWidth;
+    const x = Math.max(8, fitsRight ? at.x : at.x - w);
+    const fitsDown = at.y + h + 8 <= window.innerHeight;
+    const y = Math.max(8, fitsDown ? at.y : Math.min(at.y - h, window.innerHeight - h - 8));
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.style.transformOrigin = `${at.x - x}px ${at.y - y}px`;
+  }, [at, ref]);
+
+  useEffect(() => {
+    cameFrom.current = document.activeElement;
+    const el = ref.current;
+    if (at.byKey) el?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
+    else el?.focus();
+    return () => {
+      // Only if nothing else has taken the focus since
+      const now = document.activeElement;
+      if (now && now !== document.body && !el?.contains(now)) return;
+      if (cameFrom.current instanceof HTMLElement && cameFrom.current.isConnected) {
+        cameFrom.current.focus({ preventScroll: true });
+      } else {
+        // What it was opened from is gone, an archived chat for one
+        focusMessageBox();
+      }
+    };
+  }, [at, ref]);
+
+  useEffect(() => {
+    if (!isPresent) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const items = [
+        ...(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []),
+      ];
+      const i = items.indexOf(document.activeElement as HTMLElement);
+      let next = -1;
+      if (e.key === 'Escape' || e.key === 'Tab') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (e.key === 'ArrowDown') next = (i + 1) % items.length;
+      else if (e.key === 'ArrowUp') next = (i <= 0 ? items.length : i) - 1;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = items.length - 1;
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+      items[next]?.focus();
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('blur', onClose);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('blur', onClose);
+    };
+  }, [isPresent, onClose, ref]);
+
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      aria-label={label}
+      tabIndex={-1}
+      onContextMenu={(e) => e.preventDefault()}
+      className="fixed z-50 min-w-[196px] rounded-xl bg-raised p-1.5 shadow-(--c-shadow) outline-none"
+    >
+      {children}
+    </div>
+  );
+}
+
+interface MenuItemProps {
+  icon: LucideIcon;
+  children: ReactNode;
+  hint?: string;
+  danger?: boolean;
+  onSelect: () => void;
+}
+
+export function MenuItem({ icon: Icon, children, hint, danger, onSelect }: MenuItemProps) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onSelect}
+      className={cn(
+        'flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-start text-[14px] outline-none hover:bg-hover focus:bg-hover',
+        danger ? 'text-danger' : 'text-ink',
+      )}
+    >
+      <Icon size={17} strokeWidth={1.75} aria-hidden="true" className={danger ? '' : 'text-ink2'} />
+      <span className="flex-1">{children}</span>
+      {hint && <kbd className="font-sans text-[12px] text-ink3">{hint}</kbd>}
+    </button>
+  );
+}

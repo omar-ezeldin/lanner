@@ -22,7 +22,7 @@ import {
   type UpdateInfo,
   type UpdateState,
 } from '@/transport';
-import { prefersReducedMotion } from '@/motion/springs';
+import { playReveal, prefersReducedMotion } from '@/motion/springs';
 
 export type ThemeMode = 'obsidian' | 'alabaster';
 export type RightDrawerTab = null | 'info' | 'media' | 'backup';
@@ -45,6 +45,13 @@ export interface VoicePlaybackState {
 export interface TypingIndicator {
   participantName?: string;
   state: 'typing' | 'recording';
+}
+
+/** A short message with a way back. A new one takes the place of the old one. */
+export interface Notice {
+  id: number;
+  text: string;
+  undo?: () => void;
 }
 
 export interface LannerState {
@@ -70,6 +77,9 @@ export interface LannerState {
   backupModalOpen: boolean;
   updateModalOpen: boolean;
   lightboxMediaId: string | null;
+  /** The chat list is folded away. */
+  listHidden: boolean;
+  notice: Notice | null;
   composer: ComposerState;
   voicePlayback: VoicePlaybackState;
 
@@ -112,7 +122,11 @@ export interface LannerState {
   sendPresence: (chatId: ChatId, state: OutboundPresenceState) => Promise<void>;
 
   setTheme: (theme: ThemeMode) => void;
-  toggleTheme: () => void;
+  /** `origin`: where the circle of the new theme opens, or closes on the way back. */
+  toggleTheme: (origin?: { x: number; y: number }) => void;
+  setListHidden: (hidden: boolean) => void;
+  showNotice: (text: string, undo?: () => void) => void;
+  hideNotice: () => void;
   setSlowMo: (slowMo: boolean) => void;
   toggleSlowMo: () => void;
   setRightDrawer: (drawer: RightDrawerTab) => void;
@@ -179,6 +193,8 @@ function createInitialDataState() {
     backupModalOpen: false,
     updateModalOpen: false,
     lightboxMediaId: null as string | null,
+    listHidden: false,
+    notice: null as Notice | null,
     composer: {
       mode: 'idle' as ComposerMode,
       targetMessage: null as MessageRecord | null,
@@ -264,6 +280,45 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', flushDraftSave);
 }
 
+/** How long a deleted message can still be taken back. */
+export const DELETE_UNDO_MS = 6000;
+
+interface PendingDelete {
+  accountId: AccountId;
+  chatId: ChatId;
+  original: MessageRecord;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+/**
+ * Deleted on screen, not told to WhatsApp yet: "delete for everyone" can't be
+ * taken back once it is sent, so undo has to come before it.
+ */
+const pendingDeletes = new Map<MessageId, PendingDelete>();
+
+async function commitDelete(messageId: MessageId): Promise<void> {
+  const pending = pendingDeletes.get(messageId);
+  if (!pending || !activeTransport) return;
+  clearTimeout(pending.timer);
+  pendingDeletes.delete(messageId);
+  await activeTransport.deleteMessage({
+    accountId: pending.accountId,
+    chatId: pending.chatId,
+    messageId,
+    scope: 'everyone',
+  });
+}
+
+function commitAllDeletes(): void {
+  for (const id of [...pendingDeletes.keys()]) void commitDelete(id).catch(() => {});
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', commitAllDeletes);
+}
+
+let noticeSeq = 0;
+
 function editDraftKey(accountId: AccountId, chatId: ChatId): string {
   return `${accountId}:${chatId}`;
 }
@@ -292,10 +347,13 @@ function restoreSavedEditDraft(
 }
 
 /**
- * Changes the theme as one cross-fade of the whole window. Without this every
- * element with a colour transition fades by itself: hundreds at once.
+ * Changes the theme as one picture of the whole window: dark opens as a circle
+ * from the button that was pressed, light is what's left when it closes again.
  */
-function switchThemeOnDocument(theme: ThemeMode): void {
+function switchThemeOnDocument(
+  theme: ThemeMode,
+  origin?: { x: number; y: number },
+): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const change = () => {
@@ -306,16 +364,30 @@ function switchThemeOnDocument(theme: ThemeMode): void {
     setTimeout(() => delete root.dataset.switchingTheme, 60);
   };
   if (
-    typeof document.startViewTransition === 'function' &&
-    !prefersReducedMotion()
+    typeof document.startViewTransition !== 'function' ||
+    prefersReducedMotion()
   ) {
-    const transition = document.startViewTransition(change);
-    // Switching again before it is done skips the first one, which is fine
-    transition.ready.catch(() => {});
-    transition.finished.catch(() => {});
-  } else {
     change();
+    return;
   }
+  const back = theme === 'obsidian';
+  root.toggleAttribute('data-theme-back', back);
+  const transition = document.startViewTransition(change);
+  transition.ready
+    .then(() => {
+      const x = origin?.x ?? 0;
+      const y = origin?.y ?? window.innerHeight;
+      const reach = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y),
+      );
+      const small = `circle(0px at ${x}px ${y}px)`;
+      const large = `circle(${reach}px at ${x}px ${y}px)`;
+      playReveal(root, back ? [large, small] : [small, large], back, useLannerStore.getState().slowMo);
+    })
+    // Switching again before it is done skips the first one, which is fine
+    .catch(() => {});
+  transition.finished.catch(() => {});
 }
 
 function applyThemeToDocument(theme: ThemeMode): void {
@@ -705,7 +777,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
     set((prev) => ({
       messagesByChat: {
         ...prev.messagesByChat,
-        [chatId]: messagesRes.items,
+        [chatId]: messagesRes.items.map((m) =>
+          pendingDeletes.has(m.id)
+            ? { ...m, deleted: true, deletedScope: 'everyone' as const }
+            : m,
+        ),
       },
       chatDetailsById: {
         ...prev.chatDetailsById,
@@ -800,6 +876,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
     switchAccount: async (accountId: AccountId) => {
       flushDraftSave();
+      commitAllDeletes();
       const reqAccountSeq = ++accountSwitchSeq;
       filterSeq += 1;
       chatLoadSeq += 1;
@@ -840,6 +917,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         backupProgress: null,
         lastExportResult: null,
         lightboxMediaId: null,
+        notice: null,
         composer: {
           mode: 'idle',
           targetMessage: null,
@@ -1082,16 +1160,71 @@ export const useLannerStore = create<LannerState>((set, get) => {
     },
 
     deleteMessage: async (chatId, messageId, scope = 'everyone') => {
-      const { activeAccountId } = get();
+      const { activeAccountId, messagesByChat, composer } = get();
       if (!activeAccountId) return;
-      const transport = ensureTransport();
-      await transport.deleteMessage({
-        accountId: activeAccountId,
+      const accountId = activeAccountId;
+      const original = messagesByChat[chatId]?.find((m) => m.id === messageId);
+      if (!original || original.deleted) return;
+      if (composer.targetMessage?.id === messageId) get().clearComposerTarget();
+
+      const put = (message: MessageRecord) =>
+        set((prev) => {
+          const current = prev.messagesByChat[chatId];
+          if (!current || prev.activeAccountId !== accountId) return prev;
+          return {
+            messagesByChat: {
+              ...prev.messagesByChat,
+              [chatId]: current.map((m) => (m.id === messageId ? message : m)),
+            },
+            chats: prev.chats.map((c) =>
+              c.id === chatId && c.lastMessage?.id === messageId
+                ? { ...c, lastMessage: message }
+                : c,
+            ),
+          };
+        });
+
+      put({ ...original, deleted: true, deletedScope: scope });
+      set((prev) => ({
+        mediaByChat: {
+          ...prev.mediaByChat,
+          [chatId]: (prev.mediaByChat[chatId] ?? []).filter((m) => m.messageId !== messageId),
+        },
+        chatDetailsById:
+          original.isStarred && prev.chatDetailsById[chatId]
+            ? {
+                ...prev.chatDetailsById,
+                [chatId]: {
+                  ...prev.chatDetailsById[chatId],
+                  starredCount: prev.chatDetailsById[chatId].starredCount - 1,
+                },
+              }
+            : prev.chatDetailsById,
+      }));
+      pendingDeletes.set(messageId, {
+        accountId,
         chatId,
-        messageId,
-        scope,
+        original,
+        timer: setTimeout(() => {
+          void commitDelete(messageId)
+            .then(() => {
+              const transport = activeTransport;
+              if (transport) return refreshChatMetaAndMedia(transport, accountId, chatId);
+            })
+            .catch(() => {
+              put(original);
+              get().showNotice('Couldn’t delete the message. It is back in the chat.');
+            });
+        }, DELETE_UNDO_MS),
       });
-      await refreshChatMetaAndMedia(transport, activeAccountId, chatId);
+      get().showNotice('Message deleted', () => {
+        const pending = pendingDeletes.get(messageId);
+        if (!pending) return;
+        clearTimeout(pending.timer);
+        pendingDeletes.delete(messageId);
+        put(pending.original);
+        if (activeTransport) void refreshChatMetaAndMedia(activeTransport, accountId, chatId);
+      });
     },
 
     toggleReaction: async (chatId, messageId, emoji) => {
@@ -1142,7 +1275,30 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const { activeAccountId } = get();
       if (!activeAccountId) return;
       const transport = ensureTransport();
-      await transport.toggleArchive({ accountId: activeAccountId, chatId });
+      const before = get().chats.find((c) => c.id === chatId);
+      const chat = await transport.toggleArchive({ accountId: activeAccountId, chatId });
+      get().showNotice(
+        chat.isArchived ? 'Chat archived' : 'Chat moved back to the list',
+        () => {
+          void transport
+            .toggleArchive({
+              accountId: activeAccountId,
+              chatId,
+              archived: !chat.isArchived,
+            })
+            .then(() => {
+              // Archiving also unpins
+              if (before?.isPinned && chat.isArchived) {
+                return transport.togglePin({
+                  accountId: activeAccountId,
+                  chatId,
+                  pinned: true,
+                });
+              }
+            })
+            .catch(() => {});
+        },
+      );
     },
 
     toggleMute: async (chatId) => {
@@ -1270,11 +1426,18 @@ export const useLannerStore = create<LannerState>((set, get) => {
       set({ theme });
     },
 
-    toggleTheme: () => {
+    toggleTheme: (origin) => {
       const next: ThemeMode = get().theme === 'obsidian' ? 'alabaster' : 'obsidian';
-      switchThemeOnDocument(next);
+      switchThemeOnDocument(next, origin);
       set({ theme: next });
     },
+
+    setListHidden: (listHidden) => set({ listHidden }),
+    showNotice: (text, undo) => {
+      noticeSeq += 1;
+      set({ notice: { id: noticeSeq, text, undo } });
+    },
+    hideNotice: () => set({ notice: null }),
 
     setSlowMo: (slowMo) => set({ slowMo }),
     toggleSlowMo: () => set((prev) => ({ slowMo: !prev.slowMo })),
@@ -1452,6 +1615,8 @@ export function resetStore(): void {
   filterSeq = 0;
   chatLoadSeq = 0;
   takePendingDraftSave();
+  for (const pending of pendingDeletes.values()) clearTimeout(pending.timer);
+  pendingDeletes.clear();
   if (activeUnsubscribe) {
     activeUnsubscribe();
     activeUnsubscribe = null;

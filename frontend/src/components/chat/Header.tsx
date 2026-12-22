@@ -1,0 +1,216 @@
+import { ArrowLeft, ChevronDown, ChevronUp, Info, Search, X } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { Avatar } from '@/components/ui/Avatar';
+import { IconButton } from '@/components/ui/IconButton';
+import { focusMessageBox } from '@/lib/focus';
+import { formatCount, formatLastSeen } from '@/lib/format';
+import { useSlidePresence } from '@/motion/useSlidePresence';
+import { useLannerStore } from '@/store/useLannerStore';
+import type { ChatDetails, ChatSummary, SearchHit } from '@/transport';
+
+export const HEADER_HEIGHT = 60;
+
+interface HeaderProps {
+  chat: ChatSummary;
+  details?: ChatDetails;
+  onBack: () => void;
+  onJumpToMessage: (messageId: string) => void;
+}
+
+export function Header({ chat, details, onBack, onJumpToMessage }: HeaderProps) {
+  const typing = useLannerStore((s) => s.typingByChat[chat.id]);
+  const infoOpen = useLannerStore((s) => s.rightDrawer !== null);
+  const setRightDrawer = useLannerStore((s) => s.setRightDrawer);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyF') {
+        e.preventDefault();
+        setSearchOpen(true);
+        document.getElementById('lanner-chat-search')?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  let status: string;
+  let live = false;
+  if (typing) {
+    live = true;
+    const who = chat.isGroup && typing.participantName ? `${typing.participantName} is ` : '';
+    status = `${who}${typing.state === 'recording' ? 'recording a voice message…' : 'typing…'}`;
+  } else if (chat.isSelfChat) status = 'Message yourself';
+  else if (chat.isGroup) {
+    status =
+      details?.participants.map((p) => (p.id === 'me' ? 'You' : p.displayName.split(' ')[0])).join(', ') ??
+      'Group';
+  } else if (chat.presence === 'online') status = 'online';
+  else status = formatLastSeen(chat.lastSeenAt);
+
+  return (
+    <header className="absolute inset-x-0 top-0 z-30">
+      <div
+        data-flip="box"
+        className="relative z-10 flex items-center gap-1 border-b border-line bg-panel ps-2 pe-3"
+        style={{ height: HEADER_HEIGHT }}
+      >
+        <IconButton label="Back to chats" onClick={onBack} className="min-[761px]:hidden">
+          <ArrowLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
+        <button
+          type="button"
+          onClick={() => setRightDrawer(infoOpen ? null : 'info')}
+          aria-label={`${chat.title}, ${status}. ${infoOpen ? 'Close' : 'Open'} the details`}
+          className="focus-ring-in flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5 text-start"
+        >
+          <Avatar
+            name={chat.title}
+            seed={chat.id}
+            url={chat.avatarUrl}
+            isGroup={chat.isGroup}
+            isSelfChat={chat.isSelfChat}
+            size={40}
+          />
+          <span className="min-w-0 flex-1">
+            <bdi className="block truncate text-left text-[15px] leading-5 font-semibold text-ink">{chat.title}</bdi>
+            <span
+              key={live ? 'live' : 'rest'}
+              className={`content-in block truncate text-[12px] leading-4 ${live ? 'text-green-text' : 'text-ink2'}`}
+            >
+              {status}
+            </span>
+          </span>
+        </button>
+        <IconButton
+          label="Search in this chat (Ctrl F)"
+          aria-expanded={searchOpen}
+          on={searchOpen}
+          onClick={() => setSearchOpen((open) => !open)}
+        >
+          <Search size={20} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
+        <IconButton
+          label={infoOpen ? 'Close the details' : 'Open the details'}
+          aria-expanded={infoOpen}
+          on={infoOpen}
+          onClick={() => {
+            setRightDrawer(infoOpen ? null : 'info');
+            focusMessageBox();
+          }}
+        >
+          <Info size={20} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
+      </div>
+      <AnimatePresence>
+        {searchOpen && (
+          <SearchBar
+            key={chat.id}
+            chatId={chat.id}
+            onJump={onJumpToMessage}
+            onClose={() => {
+              setSearchOpen(false);
+              focusMessageBox();
+            }}
+          />
+        )}
+      </AnimatePresence>
+    </header>
+  );
+}
+
+/** Comes out from behind the header. Every result is one step away: Enter, or the arrows. */
+function SearchBar({
+  chatId,
+  onJump,
+  onClose,
+}: {
+  chatId: string;
+  onJump: (messageId: string) => void;
+  onClose: () => void;
+}) {
+  const { ref } = useSlidePresence<HTMLDivElement>('y', -1);
+  const searchMessages = useLannerStore((s) => s.searchMessages);
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [at, setAt] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => inputRef.current?.focus({ preventScroll: true }), []);
+
+  useEffect(() => {
+    if (!query.trim()) {
+      setHits(null);
+      return;
+    }
+    let stale = false;
+    const timer = window.setTimeout(() => {
+      searchMessages(query, chatId)
+        .then((found) => {
+          if (stale) return;
+          // Newest first: that is the one people usually look for
+          const sorted = [...found].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+          setHits(sorted);
+          setAt(0);
+          if (sorted[0]) onJump(sorted[0].messageId);
+        })
+        .catch(() => !stale && setHits([]));
+    }, 140);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [chatId, onJump, query, searchMessages]);
+
+  const count = hits?.length ?? 0;
+  const step = (by: number) => {
+    if (!hits || count === 0) return;
+    const next = (at + by + count) % count;
+    setAt(next);
+    onJump(hits[next]!.messageId);
+  };
+
+  return (
+    <div className="overflow-hidden">
+      <div ref={ref} className="flex h-12 items-center gap-1 border-b border-line bg-panel ps-4 pe-3">
+        <Search size={18} strokeWidth={1.75} aria-hidden="true" className="text-ink3" />
+        <input
+          ref={inputRef}
+          id="lanner-chat-search"
+          type="search"
+          dir="auto"
+          autoComplete="off"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              onClose();
+            } else if (e.key === 'Enter' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              step(e.key === 'ArrowDown' || (e.key === 'Enter' && e.shiftKey) ? -1 : 1);
+            }
+          }}
+          aria-label="Search in this chat"
+          placeholder="Search in this chat"
+          className="ms-2 min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-ink3"
+        />
+        <span role="status" className="px-2 text-[12px] text-ink2 tabular-nums">
+          {hits && (count > 0 ? `${at + 1} of ${formatCount(count)}` : 'Nothing found')}
+        </span>
+        <IconButton label="Older result" size={32} disabled={count < 2} onClick={() => step(1)}>
+          <ChevronUp size={18} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
+        <IconButton label="Newer result" size={32} disabled={count < 2} onClick={() => step(-1)}>
+          <ChevronDown size={18} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
+        <IconButton label="Close search in this chat" size={32} onClick={onClose}>
+          <X size={18} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
+      </div>
+    </div>
+  );
+}

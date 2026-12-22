@@ -185,7 +185,7 @@ export interface SendMessageInput {
   accountId: AccountId;
   chatId: ChatId;
   clientTempId?: string;
-  kind?: 'text' | 'image' | 'voice' | 'poll';
+  kind?: 'text' | 'image' | 'document' | 'voice' | 'poll';
   body: string;
   replyToMessageId?: MessageId;
   media?: Omit<MediaAttachment, 'mediaId'> & { mediaId?: string };

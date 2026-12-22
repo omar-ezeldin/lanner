@@ -1,0 +1,271 @@
+import { ArrowLeft, Search, X } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { ListPage } from '@/components/rail/Rail';
+import { ChatList } from '@/components/sidebar/ChatList';
+import { SearchResults } from '@/components/sidebar/SearchResults';
+import { Settings } from '@/components/sidebar/Settings';
+import { IconButton } from '@/components/ui/IconButton';
+import { Swap } from '@/components/ui/Swap';
+import { cn } from '@/lib/cn';
+import { focusMessageBox } from '@/lib/focus';
+import { Pop } from '@/motion/Pop';
+import { useSlidePresence } from '@/motion/useSlidePresence';
+import { useLannerStore } from '@/store/useLannerStore';
+import type { ChatFilter } from '@/transport';
+
+const FILTERS: Array<{ id: ChatFilter; label: string; empty: string }> = [
+  { id: 'all', label: 'All', empty: 'No chats yet' },
+  { id: 'unread', label: 'Unread', empty: 'You have read everything' },
+  { id: 'groups', label: 'Groups', empty: 'No groups yet' },
+];
+
+interface SidebarProps {
+  page: ListPage;
+  onPage: (page: ListPage) => void;
+  onOpenChat: (chatId: string) => void;
+  onOpenMessage: (chatId: string, messageId: string) => void;
+}
+
+/** The list pane. Slides in from behind the rail, and back behind it. */
+export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProps) {
+  const { ref, isPresent } = useSlidePresence<HTMLElement>('x', -1);
+  const label = useLannerStore(
+    (s) => s.accounts.find((a) => a.id === s.activeAccountId)?.label ?? 'Chats',
+  );
+  const chats = useLannerStore((s) => s.chats);
+  const filter = useLannerStore((s) => s.chatFilter);
+  const setChatFilter = useLannerStore((s) => s.setChatFilter);
+  const query = useLannerStore((s) => s.chatSearchQuery);
+  const setQuery = useLannerStore((s) => s.setChatSearchQuery);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searching = query.trim().length > 0;
+
+  // The archive is the same list with another filter
+  const wantArchive = page === 'archive';
+  useEffect(() => {
+    if (wantArchive !== (filter === 'archived')) {
+      void setChatFilter(wantArchive ? 'archived' : 'all');
+    }
+    // Only when the page changes: switching account resets the filter by itself
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantArchive]);
+
+  // What was on the page keeps showing while it slides away
+  const [archived, setArchived] = useState(chats);
+  const [listed, setListed] = useState(chats);
+  useEffect(() => {
+    if (chats.length > 0 ? chats[0]?.isArchived : filter === 'archived') setArchived(chats);
+    else if (filter !== 'archived') setListed(chats);
+  }, [chats, filter]);
+  const shown = filter === 'archived' ? listed : chats;
+  const shownFilter = FILTERS.find((f) => f.id === filter) ?? FILTERS[0]!;
+
+  const open = (chatId: string) => {
+    onOpenChat(chatId);
+    if (searching) setQuery('');
+  };
+
+  return (
+    <aside
+      ref={ref}
+      aria-label="Chats"
+      className={cn(
+        'relative z-20 flex w-[340px] shrink-0 flex-col overflow-hidden border-e border-line bg-panel max-[1000px]:w-[300px] max-[760px]:w-auto max-[760px]:flex-1',
+        !isPresent && 'absolute inset-y-0 left-[60px]',
+      )}
+    >
+      <header className="flex h-[60px] shrink-0 items-center px-4.5">
+        <h1 className="text-[20px] font-semibold text-ink">{label}</h1>
+      </header>
+
+      <div className="px-3 pb-1">
+        <label className="flex h-10 items-center rounded-full bg-raised ps-1 pe-1 focus-within:outline-2 focus-within:outline-green-text">
+          <span className="flex w-9 justify-center">
+            {searching ? (
+              <IconButton
+                label="Close search"
+                size={32}
+                onClick={() => {
+                  setQuery('');
+                  focusMessageBox();
+                }}
+              >
+                <Swap id="back" turn={-90}>
+                  <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
+                </Swap>
+              </IconButton>
+            ) : (
+              <Swap id="search" turn={-90} className="text-ink2">
+                <Search size={18} strokeWidth={1.75} aria-hidden="true" />
+              </Swap>
+            )}
+          </span>
+          <input
+            ref={searchRef}
+            id="lanner-search"
+            type="search"
+            dir="auto"
+            value={query}
+            aria-label="Search chats and messages"
+            placeholder="Search chats and messages"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                if (query) setQuery('');
+                else focusMessageBox();
+              } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
+                const first = document.querySelector<HTMLElement>('[data-search-results] button');
+                if (!first) return;
+                e.preventDefault();
+                if (e.key === 'Enter') first.click();
+                else first.focus();
+              }
+            }}
+            className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink3"
+          />
+          <AnimatePresence>
+            {query && (
+              <Pop key="clear" away="scale(0.5)">
+                <IconButton
+                  label="Clear search"
+                  size={32}
+                  onClick={() => {
+                    setQuery('');
+                    searchRef.current?.focus();
+                  }}
+                >
+                  <X size={16} strokeWidth={1.75} aria-hidden="true" />
+                </IconButton>
+              </Pop>
+            )}
+          </AnimatePresence>
+        </label>
+      </div>
+
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <Filters
+          active={shownFilter.id}
+          onPick={(id) => void setChatFilter(id)}
+        />
+        {shown.length > 0 ? (
+          <ChatList chats={shown} label="Chat list" onOpen={open} />
+        ) : (
+          <p className="px-6 pt-14 text-center text-[14px] text-ink2">{shownFilter.empty}</p>
+        )}
+        <AnimatePresence>
+          {searching && (
+            <Pop
+              key="results"
+              away="translateY(10px)"
+              className="absolute inset-0 z-10 flex flex-col bg-panel pt-1"
+            >
+              <SearchResults
+                query={query}
+                chats={listed}
+                onOpenChat={open}
+                onOpenMessage={(chatId, messageId) => {
+                  onOpenMessage(chatId, messageId);
+                }}
+              />
+            </Pop>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {page === 'archive' && (
+          <Page key="archive" title="Archived" onBack={() => onPage('chats')}>
+            {archived.length > 0 && archived[0]?.isArchived ? (
+              <ChatList chats={archived} label="Archived chats" onOpen={open} />
+            ) : (
+              <p className="px-6 pt-14 text-center text-[14px] text-ink2">
+                Chats you archive wait here until you need them
+              </p>
+            )}
+          </Page>
+        )}
+        {page === 'settings' && (
+          <Page key="settings" title="Settings" onBack={() => onPage('chats')}>
+            <Settings />
+          </Page>
+        )}
+      </AnimatePresence>
+    </aside>
+  );
+}
+
+/** Lies over the list; the list itself stays as it was. */
+function Page({
+  title,
+  onBack,
+  children,
+}: {
+  title: string;
+  onBack: () => void;
+  children: ReactNode;
+}) {
+  const { ref } = useSlidePresence<HTMLElement>('x', -1);
+  return (
+    <section ref={ref} aria-label={title} className="absolute inset-0 z-20 flex flex-col bg-panel">
+      <header className="flex h-[60px] shrink-0 items-center gap-1 px-2.5">
+        <IconButton label="Back to chats" onClick={onBack}>
+          <ArrowLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
+        <h2 className="text-[20px] font-semibold text-ink">{title}</h2>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Two layers of the same words: the lit one shows only through a window as big
+ * as the chosen filter, and the window travels.
+ */
+function Filters({ active, onPick }: { active: ChatFilter; onPick: (id: ChatFilter) => void }) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const litRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    const chip = row?.querySelector<HTMLElement>(`[data-filter="${active}"]`);
+    if (!row || !chip || !litRef.current) return;
+    const right = row.offsetWidth - chip.offsetLeft - chip.offsetWidth;
+    litRef.current.style.clipPath = `inset(0 ${right}px 0 ${chip.offsetLeft}px round 16px)`;
+  }, [active]);
+  const chip = 'flex h-8 items-center px-3.5 text-[14px]';
+  return (
+    <div className="px-3 pt-1.5 pb-2">
+      <div ref={rowRef} role="tablist" aria-label="Which chats to show" className="relative flex w-max gap-1.5">
+        {FILTERS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            data-filter={id}
+            aria-selected={active === id}
+            onClick={() => onPick(id)}
+            className={cn(chip, 'press focus-ring rounded-full bg-raised text-ink2 hover:text-ink')}
+          >
+            {label}
+          </button>
+        ))}
+        <div
+          ref={litRef}
+          aria-hidden="true"
+          className="clip-travel pointer-events-none absolute inset-0 flex gap-1.5 bg-panel"
+        >
+          {FILTERS.map(({ id, label }) => (
+            <span key={id} className={cn(chip, 'rounded-full bg-green-soft text-green-text')}>
+              {label}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

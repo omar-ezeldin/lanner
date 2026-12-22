@@ -1,0 +1,682 @@
+import { Check, FileText, Image as ImageIcon, Mic, Plus, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { EmojiGrid } from '@/components/composer/EmojiGrid';
+import { IconButton } from '@/components/ui/IconButton';
+import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
+import { Swap } from '@/components/ui/Swap';
+import { getBidiProps } from '@/lib/bidi';
+import { cn } from '@/lib/cn';
+import { focusMessageBox, setMessageBox } from '@/lib/focus';
+import { formatBytes, formatDuration } from '@/lib/format';
+import { messagePreview } from '@/lib/preview';
+import { Pop } from '@/motion/Pop';
+import { useSlidePresence } from '@/motion/useSlidePresence';
+import { useLannerStore } from '@/store/useLannerStore';
+
+const PRESENCE_THROTTLE_MS = 3000;
+const PRESENCE_IDLE_MS = 3500;
+const MAX_INPUT_HEIGHT = 150;
+const MAX_FILE_BYTES = 64 * 1024 * 1024;
+
+/** A file that was chosen, pasted or dropped, and not sent yet. */
+interface Attached {
+  file: File;
+  url: string;
+  image: boolean;
+  width: number;
+  height: number;
+}
+
+async function readAttached(file: File): Promise<Attached> {
+  const url = URL.createObjectURL(file);
+  const plain = { file, url, image: false, width: 0, height: 0 };
+  if (!file.type.startsWith('image/')) return plain;
+  return new Promise((resolve) => {
+    const probe = new Image();
+    probe.onload = () =>
+      resolve({ file, url, image: true, width: probe.naturalWidth, height: probe.naturalHeight });
+    probe.onerror = () => resolve(plain);
+    probe.src = url;
+  });
+}
+
+/**
+ * What the message box is about to do: answer, edit, send files. It has its full
+ * height at once and rises from behind the box, so nothing is laid out while it
+ * moves; on its way out it takes no room and sinks back behind it.
+ */
+function Strip({ children }: { children: ReactNode }) {
+  const { ref, isPresent } = useSlidePresence<HTMLDivElement>('y');
+  return (
+    <div
+      className={cn(
+        'overflow-hidden rounded-t-[22px]',
+        !isPresent && 'pointer-events-none absolute inset-x-0 bottom-full',
+      )}
+    >
+      <div ref={ref} className="rounded-t-[22px] bg-panel px-2 pt-2">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+interface ComposerProps {
+  chatId: string;
+  onHeightChange: (height: number) => void;
+  /** Brings a message into view and marks it. */
+  onShowMessage: (messageId: string) => void;
+}
+
+export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProps) {
+  const composer = useLannerStore((s) => s.composer);
+  const setDraft = useLannerStore((s) => s.setDraft);
+  const sendMessage = useLannerStore((s) => s.sendMessage);
+  const setComposerMode = useLannerStore((s) => s.setComposerMode);
+  const clearComposerTarget = useLannerStore((s) => s.clearComposerTarget);
+  const sendPresence = useLannerStore((s) => s.sendPresence);
+  const showNotice = useLannerStore((s) => s.showNotice);
+
+  const [plusAt, setPlusAt] = useState<MenuPoint | null>(null);
+  const [emojiAt, setEmojiAt] = useState<MenuPoint | null>(null);
+  const [attached, setAttached] = useState<Attached[]>([]);
+  const [dropping, setDropping] = useState(false);
+  const [recordingMs, setRecordingMs] = useState(0);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const closePlus = useCallback(() => setPlusAt(null), []);
+  const closeEmoji = useCallback(() => setEmojiAt(null), []);
+
+  const lastPresenceStateRef = useRef<'composing' | 'recording' | 'paused'>('paused');
+  const lastComposingSentAtRef = useRef(0);
+  const idlePauseTimerRef = useRef<number | null>(null);
+  const activePresenceChatRef = useRef(chatId);
+
+  const clearIdleTimer = () => {
+    if (idlePauseTimerRef.current !== null) {
+      window.clearTimeout(idlePauseTimerRef.current);
+      idlePauseTimerRef.current = null;
+    }
+  };
+
+  const emitPaused = (targetChatId: string) => {
+    clearIdleTimer();
+    if (lastPresenceStateRef.current !== 'paused') {
+      lastPresenceStateRef.current = 'paused';
+      lastComposingSentAtRef.current = 0;
+      void sendPresence(targetChatId, 'paused');
+    }
+  };
+
+  const emitComposingThrottled = (targetChatId: string) => {
+    const now = Date.now();
+    if (
+      lastPresenceStateRef.current !== 'composing' ||
+      now - lastComposingSentAtRef.current >= PRESENCE_THROTTLE_MS
+    ) {
+      lastPresenceStateRef.current = 'composing';
+      lastComposingSentAtRef.current = now;
+      void sendPresence(targetChatId, 'composing');
+    }
+    clearIdleTimer();
+    idlePauseTimerRef.current = window.setTimeout(() => {
+      emitPaused(targetChatId);
+    }, PRESENCE_IDLE_MS);
+  };
+
+  const draft = composer.draftByChat[chatId] ?? '';
+  const target = composer.targetMessage;
+  const isEditing = composer.mode === 'edit' && target !== null;
+  const isReplying = composer.mode === 'reply' && target !== null;
+  const isRecording = composer.mode === 'voice';
+  const canSend = draft.trim().length > 0 || attached.length > 0;
+  const stripOpen = isReplying || isEditing || attached.length > 0;
+
+  // Reported before the paint, so the messages move in the same frame
+  useLayoutEffect(() => {
+    const input = textareaRef.current;
+    if (input) {
+      input.style.height = 'auto';
+      input.style.height = `${Math.min(input.scrollHeight, MAX_INPUT_HEIGHT)}px`;
+    }
+    const el = containerRef.current;
+    if (el) onHeightChange(Math.ceil(el.getBoundingClientRect().height));
+  }, [chatId, draft, isRecording, onHeightChange, stripOpen]);
+
+  // Everything else that changes it, via ResizeObserver
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const report = (h: number) => onHeightChange(Math.ceil(h));
+    report(el.getBoundingClientRect().height);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const h = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+      report(h);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [onHeightChange]);
+
+  // Open a chat, answer, edit, stop recording: the cursor is in the box
+  useEffect(() => {
+    if (!isRecording) focusMessageBox();
+  }, [chatId, isRecording, target?.id]);
+
+  // Editing starts at the end of the text
+  useEffect(() => {
+    const input = textareaRef.current;
+    if (isEditing && input) input.setSelectionRange(input.value.length, input.value.length);
+  }, [isEditing, target?.id]);
+
+  useEffect(() => {
+    const before = activePresenceChatRef.current;
+    if (before !== chatId) {
+      emitPaused(before);
+      activePresenceChatRef.current = chatId;
+      setAttached((files) => {
+        for (const f of files) URL.revokeObjectURL(f.url);
+        return files.length > 0 ? [] : files;
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId]);
+
+  useEffect(() => {
+    return () => {
+      clearIdleTimer();
+      if (lastPresenceStateRef.current !== 'paused') {
+        lastPresenceStateRef.current = 'paused';
+        void sendPresence(activePresenceChatRef.current, 'paused');
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Voice recording elapsed clock + outbound recording presence signal
+  useEffect(() => {
+    if (!isRecording) {
+      setRecordingMs(0);
+      if (lastPresenceStateRef.current === 'recording') {
+        emitPaused(chatId);
+      }
+      return;
+    }
+    clearIdleTimer();
+    lastPresenceStateRef.current = 'recording';
+    void sendPresence(chatId, 'recording');
+    const startedAt = Date.now();
+    const id = window.setInterval(() => {
+      setRecordingMs(Date.now() - startedAt);
+    }, 200);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRecording, chatId]);
+
+  // Up in an empty box edits your last message; Up again goes further back, Down
+  // comes forward and then out. A changed text stays put: the arrows move the
+  // caret there, as usual.
+  const stepThroughOwnMessages = (step: -1 | 1): boolean => {
+    const editing = isEditing ? target : null;
+    if (editing ? draft !== editing.body : composer.mode !== 'idle' || draft || attached.length > 0) {
+      return false;
+    }
+    if (!editing && step === 1) return false;
+    const own = (useLannerStore.getState().messagesByChat[chatId] ?? []).filter(
+      (m) => m.fromMe && m.kind === 'text' && !m.deleted && m.body,
+    );
+    const at = editing ? own.findIndex((m) => m.id === editing.id) : own.length;
+    if (at === -1) return false;
+    const next = own[at + step];
+    if (next) {
+      setComposerMode('edit', next);
+      onShowMessage(next.id);
+    } else if (step === 1) {
+      clearComposerTarget();
+    }
+    return true;
+  };
+
+  const addFiles = useCallback(
+    async (list: Iterable<File> | null | undefined) => {
+      const files = [...(list ?? [])];
+      if (files.length === 0) return;
+      const small = files.filter((f) => f.size <= MAX_FILE_BYTES);
+      if (small.length < files.length) {
+        showNotice(`Too large to send: the limit is ${formatBytes(MAX_FILE_BYTES)}`);
+      }
+      if (useLannerStore.getState().composer.mode === 'edit') clearComposerTarget();
+      const read = await Promise.all(small.map(readAttached));
+      setAttached((now) => [...now, ...read].slice(0, 10));
+      focusMessageBox();
+    },
+    [clearComposerTarget, showNotice],
+  );
+
+  // Files can be dropped anywhere on the conversation
+  useEffect(() => {
+    const pane = containerRef.current?.closest('main');
+    if (!pane) return;
+    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false;
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setDropping(true);
+    };
+    const leave = (e: DragEvent) => {
+      if (!pane.contains(e.relatedTarget as Node | null)) setDropping(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setDropping(false);
+      void addFiles(e.dataTransfer?.files);
+    };
+    pane.addEventListener('dragover', over);
+    pane.addEventListener('dragleave', leave);
+    pane.addEventListener('drop', drop);
+    return () => {
+      pane.removeEventListener('dragover', over);
+      pane.removeEventListener('dragleave', leave);
+      pane.removeEventListener('drop', drop);
+    };
+  }, [addFiles]);
+
+  const submit = async () => {
+    const text = draft.trim();
+    if (!canSend || (isEditing && !text)) return;
+    emitPaused(chatId);
+    focusMessageBox();
+    const files = attached;
+    try {
+      if (files.length === 0) {
+        await sendMessage(text);
+        return;
+      }
+      setAttached([]);
+      // The text goes with the first one, as its caption
+      for (const [i, { file, url, image, width, height }] of files.entries()) {
+        const caption = i === 0 ? text : '';
+        await sendMessage(caption, {
+          kind: image ? 'image' : 'document',
+          media: {
+            kind: image ? 'image' : 'document',
+            mimeType: file.type || 'application/octet-stream',
+            fileName: file.name,
+            caption: caption || undefined,
+            sizeBytes: file.size,
+            width: width || undefined,
+            height: height || undefined,
+            thumbUrl: image ? url : undefined,
+            fullUrl: url,
+          },
+        });
+      }
+    } catch {
+      setDraft(chatId, text);
+      setAttached(files);
+      showNotice('Couldn’t send it. Your message is still in the box.');
+    }
+  };
+
+  const sendVoice = async () => {
+    const durationMs = Math.max(1000, recordingMs);
+    const waveform = Array.from({ length: 32 }, (_, i) =>
+      Number((0.22 + Math.abs(Math.sin(i * 0.62 + durationMs * 0.002)) * 0.72).toFixed(2)),
+    );
+    emitPaused(chatId);
+    clearComposerTarget();
+    await sendMessage('', {
+      kind: 'voice',
+      voiceNote: {
+        url: '/mock-media/voice-note-demo.ogg',
+        mimeType: 'audio/ogg; codecs=opus',
+        durationMs,
+        waveform,
+        listened: false,
+      },
+    });
+  };
+
+  const insert = (emoji: string) => {
+    const input = textareaRef.current;
+    const from = input?.selectionStart ?? draft.length;
+    const to = input?.selectionEnd ?? draft.length;
+    setDraft(chatId, draft.slice(0, from) + emoji + draft.slice(to));
+    requestAnimationFrame(() => {
+      focusMessageBox();
+      input?.setSelectionRange(from + emoji.length, from + emoji.length);
+    });
+  };
+
+  /** One layer per press. True when there was one. */
+  const closeOne = (): boolean => {
+    if (isRecording) {
+      emitPaused(chatId);
+      clearComposerTarget();
+    } else if (attached.length > 0) {
+      for (const f of attached) URL.revokeObjectURL(f.url);
+      setAttached([]);
+    } else if (isReplying || isEditing) clearComposerTarget();
+    else return false;
+    return true;
+  };
+
+  const above = (el: Element): MenuPoint => {
+    const box = el.getBoundingClientRect();
+    return { x: box.left, y: box.top - 10 };
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && closeOne()) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.nativeEvent.stopImmediatePropagation();
+        }
+      }}
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pt-2 pb-3"
+    >
+      <div data-flip="box" className="pointer-events-auto relative w-full max-w-[1000px]">
+        <AnimatePresence initial={false}>
+          {attached.length > 0 && (
+            <Strip key="files">
+              <Files
+                files={attached}
+                onRemove={(i) => {
+                  URL.revokeObjectURL(attached[i]!.url);
+                  setAttached(attached.filter((_, k) => k !== i));
+                  focusMessageBox();
+                }}
+              />
+            </Strip>
+          )}
+          {target && (isReplying || isEditing) && attached.length === 0 && (
+            <Strip key="target">
+              <div className="flex items-center gap-2 rounded-[14px] bg-inset ps-3 pe-1.5">
+                <div className="min-w-0 flex-1 py-1.5">
+                  <p className="text-[12px] font-semibold text-green-text">
+                    {isEditing
+                      ? 'Edit message'
+                      : `Reply to ${target.fromMe ? 'yourself' : (target.senderName ?? 'this message')}`}
+                  </p>
+                  <bdi
+                    lang={getBidiProps(messagePreview(target)).lang}
+                    className="block truncate text-left text-[14px] leading-5 text-ink2"
+                  >
+                    {messagePreview(target)}
+                  </bdi>
+                </div>
+                <IconButton
+                  label={isEditing ? 'Stop editing' : 'Cancel reply'}
+                  size={32}
+                  onClick={() => {
+                    clearComposerTarget();
+                    focusMessageBox();
+                  }}
+                >
+                  <X size={18} strokeWidth={1.75} aria-hidden="true" />
+                </IconButton>
+              </div>
+            </Strip>
+          )}
+        </AnimatePresence>
+
+        <div
+          className={cn(
+            'relative overflow-hidden bg-panel',
+            stripOpen ? 'rounded-b-[24px]' : 'rounded-[24px]',
+          )}
+        >
+          <div
+            inert={isRecording}
+            className="travel flex items-end gap-0.5 p-1"
+            style={{ transform: isRecording ? 'translateX(-40px)' : 'none', opacity: isRecording ? 0 : 1 }}
+          >
+            <IconButton
+              label="Attach"
+              aria-haspopup="menu"
+              aria-expanded={plusAt !== null}
+              on={plusAt !== null}
+              onClick={(e) => setPlusAt(plusAt ? null : above(e.currentTarget))}
+            >
+              <Plus
+                size={22}
+                strokeWidth={1.75}
+                aria-hidden="true"
+                className="travel"
+                style={{ transform: plusAt ? 'rotate(135deg)' : 'none' }}
+              />
+            </IconButton>
+            <IconButton
+              label="Emoji"
+              aria-haspopup="menu"
+              aria-expanded={emojiAt !== null}
+              on={emojiAt !== null}
+              onClick={(e) => setEmojiAt(emojiAt ? null : above(e.currentTarget))}
+            >
+              <Smile size={21} strokeWidth={1.75} aria-hidden="true" />
+            </IconButton>
+            <textarea
+              ref={(el) => {
+                textareaRef.current = el;
+                setMessageBox(el);
+              }}
+              name="message-composer"
+              rows={1}
+              dir="auto"
+              value={draft}
+              aria-label={isEditing ? 'Edit message' : 'Write a message'}
+              placeholder={
+                attached.length > 0 ? 'Add a caption' : isEditing ? 'Edit message' : 'Write a message'
+              }
+              onChange={(e) => {
+                setDraft(chatId, e.target.value);
+                if (e.target.value.trim()) emitComposingThrottled(chatId);
+                else emitPaused(chatId);
+              }}
+              onBlur={() => {
+                if (lastPresenceStateRef.current === 'composing') emitPaused(chatId);
+              }}
+              onPaste={(e) => {
+                if (e.clipboardData.files.length === 0) return;
+                e.preventDefault();
+                void addFiles(e.clipboardData.files);
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (
+                  (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+                  !e.shiftKey &&
+                  !e.ctrlKey &&
+                  !e.altKey &&
+                  !e.metaKey &&
+                  stepThroughOwnMessages(e.key === 'ArrowUp' ? -1 : 1)
+                ) {
+                  e.preventDefault();
+                } else if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void submit();
+                }
+              }}
+              className="min-h-10 flex-1 resize-none bg-transparent px-1.5 py-[9px] text-[15px] leading-[22px] text-ink outline-none placeholder:text-ink3"
+            />
+            <button
+              type="button"
+              aria-label={isEditing ? 'Save' : canSend ? 'Send' : 'Record a voice message'}
+              title={isEditing ? 'Save (Enter)' : canSend ? 'Send (Enter)' : 'Record a voice message'}
+              disabled={isEditing && !canSend}
+              onClick={() => {
+                if (canSend) void submit();
+                else setComposerMode('voice');
+              }}
+              className="press focus-ring-in relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full disabled:opacity-40"
+            >
+              {/* The green grows out of the middle when there is something to send */}
+              <span
+                aria-hidden="true"
+                className="travel absolute inset-0 rounded-full bg-green"
+                style={{ transform: canSend || isEditing ? 'none' : 'scale(0.4)', opacity: canSend || isEditing ? 1 : 0 }}
+              />
+              <Swap id={isEditing ? 'save' : canSend ? 'send' : 'mic'} turn={40}>
+                {isEditing ? (
+                  <Check size={20} strokeWidth={2.25} aria-hidden="true" className="text-green-ink" />
+                ) : canSend ? (
+                  <SendHorizontal size={19} strokeWidth={2} aria-hidden="true" className="text-green-ink" />
+                ) : (
+                  <Mic size={21} strokeWidth={1.75} aria-hidden="true" className="text-ink2" />
+                )}
+              </Swap>
+            </button>
+          </div>
+
+          <AnimatePresence>
+            {isRecording && (
+              <Pop
+                key="recording"
+                away="translateX(48px)"
+                className="absolute inset-0 flex items-center gap-3 ps-2 pe-1"
+              >
+                <IconButton
+                  label="Throw the recording away (Esc)"
+                  className="hover:text-danger"
+                  onClick={() => {
+                    emitPaused(chatId);
+                    clearComposerTarget();
+                  }}
+                >
+                  <Trash2 size={20} strokeWidth={1.75} aria-hidden="true" />
+                </IconButton>
+                <span aria-hidden="true" className="rec-dot h-2.5 w-2.5 rounded-full bg-danger" />
+                <span role="timer" className="w-10 text-[15px] text-ink tabular-nums">
+                  {formatDuration(recordingMs)}
+                </span>
+                <span aria-hidden="true" className="flex h-6 min-w-0 flex-1 items-center gap-1 overflow-hidden">
+                  {Array.from({ length: 48 }, (_, i) => (
+                    <span
+                      key={i}
+                      style={
+                        {
+                          '--peak': 0.35 + Math.abs(Math.sin(i * 1.7)) * 0.65,
+                          animationDuration: `${640 + ((i * 137) % 420)}ms`,
+                          animationDelay: `${(i * -97) % 700}ms`,
+                        } as React.CSSProperties
+                      }
+                      className="rec-bar h-full w-[3px] shrink-0 rounded-full bg-ink3"
+                    />
+                  ))}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Send voice message"
+                  title="Send voice message"
+                  onClick={() => void sendVoice()}
+                  className="press focus-ring-in flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green text-green-ink"
+                >
+                  <SendHorizontal size={19} strokeWidth={2} aria-hidden="true" />
+                </button>
+              </Pop>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+
+      <input
+        ref={photoRef}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          void addFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={fileRef}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          void addFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <Menu at={plusAt} label="Attach" onClose={closePlus}>
+        <MenuItem
+          icon={ImageIcon}
+          onSelect={() => {
+            closePlus();
+            photoRef.current?.click();
+          }}
+        >
+          Photos
+        </MenuItem>
+        <MenuItem
+          icon={FileText}
+          onSelect={() => {
+            closePlus();
+            fileRef.current?.click();
+          }}
+        >
+          File
+        </MenuItem>
+        <p className="px-2.5 pt-1 pb-1.5 text-[12px] text-ink2">Or drop or paste them into the chat</p>
+      </Menu>
+      <Menu at={emojiAt} label="Emoji" onClose={closeEmoji}>
+        <EmojiGrid onPick={insert} />
+      </Menu>
+      <AnimatePresence>
+        {dropping && (
+          <Pop
+            key="drop"
+            away="scale(1.03)"
+            className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-bg/80"
+          >
+            <p className="rounded-2xl border-2 border-dashed border-green-text px-10 py-8 text-[20px] font-semibold text-ink">
+              Drop to add it to your message
+            </p>
+          </Pop>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function Files({ files, onRemove }: { files: Attached[]; onRemove: (index: number) => void }) {
+  return (
+    <ul className="flex gap-2 overflow-x-auto pb-1">
+      {files.map(({ file, url, image }, i) => (
+        <li key={url} className="content-in relative shrink-0">
+          {image ? (
+            <img src={url} alt={file.name} className="h-20 w-20 rounded-[14px] object-cover" />
+          ) : (
+            <span className="flex h-20 w-44 items-center gap-2.5 rounded-[14px] bg-inset px-3">
+              <FileText size={24} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-ink2" />
+              <span className="min-w-0">
+                <bdi className="block truncate text-[14px] font-semibold">{file.name}</bdi>
+                <span className="text-[12px] text-ink2 tabular-nums">{formatBytes(file.size)}</span>
+              </span>
+            </span>
+          )}
+          <button
+            type="button"
+            aria-label={`Remove ${file.name}`}
+            title="Remove"
+            onClick={() => onRemove(i)}
+            className="press focus-ring absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/65 text-white"
+          >
+            <X size={14} strokeWidth={2} aria-hidden="true" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}

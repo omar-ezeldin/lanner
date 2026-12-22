@@ -90,8 +90,28 @@ export function playGlide(
   });
 }
 
+/** The theme's circle, over the picture of the whole window. */
+export function playReveal(
+  root: Element,
+  clipPaths: [string, string],
+  back: boolean,
+  slowMo: boolean,
+): Animation {
+  return root.animate(
+    { clipPath: clipPaths },
+    {
+      duration: (back ? 320 : 380) * (slowMo ? SLOW_MO_FACTOR : 1),
+      easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+      fill: 'both',
+      pseudoElement: back
+        ? '::view-transition-old(root)'
+        : '::view-transition-new(root)',
+    },
+  );
+}
+
 /** Menus and Ctrl+K: used all day, so barely longer than a blink. */
-export const POP = { in: 0.11, out: 0.09, ease: GLIDE.ease } as const;
+export const POP = { in: 0.16, out: 0.12, ease: GLIDE.ease } as const;
 
 /** Plays `POP`. It holds its last frame, so nothing flashes before it is removed. */
 export function playPop(

@@ -95,7 +95,7 @@ export function useListShift(
     // The one that jumped passes over the others, not through them
     if (mover && longest > 1) {
       mover.style.zIndex = '1';
-      mover.style.backgroundColor = 'var(--color-sidebar)';
+      mover.style.backgroundColor = 'var(--c-panel)';
     }
   }, [boxRef, ids, rowHeight]);
 }

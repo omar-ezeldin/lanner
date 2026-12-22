@@ -206,8 +206,8 @@ describe('AppShell', () => {
     await user.type(composer, `${arabicText}{Enter}`);
 
     const messageNode = await within(timeline).findByText(arabicText);
-    expect(messageNode).toHaveAttribute('dir', 'rtl');
-    expect(messageNode).toHaveAttribute('lang', 'ar');
+    expect(messageNode.closest('[dir]')).toHaveAttribute('dir', 'rtl');
+    expect(messageNode.closest('[lang]')).toHaveAttribute('lang', 'ar');
 
     const article = messageNode.closest('article');
     expect(article).not.toBeNull();
@@ -215,40 +215,25 @@ describe('AppShell', () => {
     expect(timeEl?.parentElement).toHaveAttribute('dir', 'ltr');
   });
 
-  it('opens the right drawer and toggles the 0.25x slow-mo inspector via command palette', async () => {
+  it('opens the right drawer and turns slow animations on in the settings and off in the chat', async () => {
     const user = userEvent.setup();
     renderShell();
 
     await user.click(
       screen.getByRole('button', {
-        name: /open conversation info and media drawer/i,
+        name: /^open the details$/i,
       }),
     );
 
     expect(
-      screen.getByRole('complementary', { name: /conversation details drawer/i }),
+      screen.getByRole('complementary', { name: /chat details/i }),
     ).toBeInTheDocument();
 
-    // Gauge icon is hidden from the AccountRail while slowMo is inactive
-    expect(
-      screen.queryByRole('button', { name: /motion inspector/i }),
-    ).not.toBeInTheDocument();
-
-    // Open Quick Command Palette via the embedded ⌘K trigger and enable 0.25x slow-mo
-    await user.click(
-      screen.getByRole('button', {
-        name: /open quick search and command palette/i,
-      }),
-    );
-    await user.click(
-      screen.getByRole('option', { name: /enable 0\.25× motion inspector/i }),
-    );
-
-    expect(screen.getByText('Motion 0.25×')).toBeInTheDocument();
-    // Once active, the rail exposes the active slow-mo indicator button
-    expect(
-      screen.getByRole('button', { name: /disable 0\.25x motion inspector/i }),
-    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^settings/i }));
+    await user.click(screen.getByRole('switch', { name: /slow animations/i }));
+    expect(useLannerStore.getState().slowMo).toBe(true);
+    await user.click(screen.getByRole('button', { name: /turn off/i }));
+    expect(useLannerStore.getState().slowMo).toBe(false);
   });
 
   it('prioritizes Escape to clear composer reply mode before closing the right drawer', async () => {
@@ -258,35 +243,32 @@ describe('AppShell', () => {
     // Open right drawer
     await user.click(
       screen.getByRole('button', {
-        name: /open conversation info and media drawer/i,
+        name: /^open the details$/i,
       }),
     );
     expect(
-      screen.getByRole('complementary', { name: /conversation details drawer/i }),
+      screen.getByRole('complementary', { name: /chat details/i }),
     ).toBeInTheDocument();
 
     // Enter reply mode on a visible message
     const timeline = screen.getByRole('log', { name: /message history/i });
     const bubbles = within(timeline).getAllByRole('article');
-    // The actions exist only for the message being hovered or focused
-    expect(
-      screen.queryByRole('button', { name: /reply to message/i }),
-    ).not.toBeInTheDocument();
+    // The buttons exist only for the message being pointed at
+    expect(screen.queryByRole('button', { name: /more for this message/i })).not.toBeInTheDocument();
     await user.hover(bubbles[bubbles.length - 1]!);
     // fireEvent, because user.click moves the pointer without a relatedTarget
     // and React reads that as leaving the message
-    fireEvent.click(
-      await screen.findByRole('button', { name: /reply to message/i }),
-    );
-    expect(screen.getByText(/replying to/i)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /more for this message/i }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^reply/i }));
+    expect(screen.getByText(/^reply to /i)).toBeInTheDocument();
 
     // First Escape clears reply mode while keeping right drawer open
     await user.keyboard('{Escape}');
     await waitFor(() => {
-      expect(screen.queryByText(/replying to/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^reply to /i)).not.toBeInTheDocument();
     });
     expect(
-      screen.getByRole('complementary', { name: /conversation details drawer/i }),
+      screen.getByRole('complementary', { name: /chat details/i }),
     ).toBeInTheDocument();
 
     // Second Escape closes the right drawer
@@ -294,7 +276,7 @@ describe('AppShell', () => {
     await waitFor(() => {
       expect(
         screen.queryByRole('complementary', {
-          name: /conversation details drawer/i,
+          name: /chat details/i,
         }),
       ).not.toBeInTheDocument();
     });
@@ -322,24 +304,57 @@ describe('AppShell', () => {
     });
   });
 
-  it('navigates visible chats with J/K and enters reply mode on latest message with R', async () => {
+  it('changes chat with Alt and the arrows, and answers the last message with Alt+R', async () => {
     renderShell();
+    const first = useLannerStore.getState().activeChatId;
+    fireEvent.keyDown(document.body, { key: 'ArrowDown', altKey: true });
+    await waitFor(() => expect(useLannerStore.getState().activeChatId).not.toBe(first));
+    fireEvent.keyDown(document.body, { key: 'ArrowUp', altKey: true });
+    await waitFor(() => expect(useLannerStore.getState().activeChatId).toBe(first));
+    fireEvent.keyDown(document.body, { key: 'ق', code: 'KeyR', altKey: true });
+    expect(await screen.findByText(/^reply to /i)).toBeInTheDocument();
+  });
 
-    const initialChatId = useLannerStore.getState().activeChatId;
-    expect(initialChatId).toBeTruthy();
+  it('puts everything that is typed into the message box, wherever the focus is', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const box = screen.getByRole('textbox', { name: /write a message/i });
+    expect(document.activeElement).toBe(box);
+    screen.getByRole('button', { name: /^settings/i }).focus();
+    const chat = useLannerStore.getState().activeChatId;
+    await user.keyboard('jkr');
+    expect(box).toHaveValue('jkr');
+    expect(useLannerStore.getState().activeChatId).toBe(chat);
+  });
 
-    fireEvent.keyDown(document.body, { key: 'j', code: 'KeyJ' });
-    await waitFor(() => {
-      expect(useLannerStore.getState().activeChatId).not.toBe(initialChatId);
-    });
+  it('takes back an archived chat, with its pin, and a deleted message', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const store = useLannerStore.getState;
+    const chat = store().chats[0]!;
+    expect(chat.isPinned).toBe(true);
+    await user.click(screen.getByRole('button', { name: `Options for ${chat.title}` }));
+    await user.click(screen.getByRole('menuitem', { name: 'Archive' }));
+    await waitFor(() => expect(store().chats.some((c) => c.id === chat.id)).toBe(false));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(store().chats.find((c) => c.id === chat.id)?.isPinned).toBe(true));
 
-    fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK' });
-    await waitFor(() => {
-      expect(useLannerStore.getState().activeChatId).toBe(initialChatId);
-    });
+    const spy = vi.spyOn(activeTransport, 'deleteMessage');
+    const mine = store().messagesByChat[chat.id]!.filter((m) => m.fromMe).at(-1)!;
+    await store().deleteMessage(chat.id, mine.id);
+    const now = () => store().messagesByChat[chat.id]!.find((m) => m.id === mine.id)!;
+    expect(now().deleted).toBe(true);
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(now()).toEqual(mine);
+    expect(spy).not.toHaveBeenCalled();
+  });
 
-    fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' });
-    expect(await screen.findByText(/replying to/i)).toBeInTheDocument();
+  it('finds messages, not only chats, and opens the one that is chosen', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.type(screen.getByRole('searchbox', { name: /search chats and messages/i }), 'printer closes');
+    await user.click(await screen.findByRole('button', { name: /winter event team.*printer/i }));
+    await waitFor(() => expect(useLannerStore.getState().activeChatId).toBe('chat-lanner-core'));
   });
 
   it('emits outbound sendPresence signals while typing and recording voice notes', async () => {
@@ -367,7 +382,7 @@ describe('AppShell', () => {
 
     // Entering voice recording emits recording; discarding emits paused
     await user.click(
-      screen.getByRole('button', { name: /record voice note/i }),
+      screen.getByRole('button', { name: /record a voice message/i }),
     );
     expect(presenceSpy).toHaveBeenCalledWith({
       accountId: expect.any(String),
@@ -376,7 +391,7 @@ describe('AppShell', () => {
     });
 
     const discardBtn = await screen.findByRole('button', {
-      name: /discard voice recording/i,
+      name: /throw the recording away/i,
     });
     await user.click(discardBtn);
     expect(presenceSpy).toHaveBeenCalledWith({
@@ -399,15 +414,15 @@ describe('AppShell', () => {
     fireEvent.contextMenu(article, { clientX: 240, clientY: 220 });
 
     const menu = await screen.findByRole('menu', {
-      name: /message context menu/i,
+      name: /message options/i,
     });
-    expect(within(menu).getByRole('menuitem', { name: /^reply$/i })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: /^copy text$/i })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: /^reply/i })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: /^copy$/i })).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
     await waitFor(() => {
       expect(
-        screen.queryByRole('menu', { name: /message context menu/i }),
+        screen.queryByRole('menu', { name: /message options/i }),
       ).not.toBeInTheDocument();
     });
   });
@@ -459,10 +474,10 @@ describe('AppShell', () => {
 
     // Send a short voice note so a voice card is guaranteed visible in the active chat
     await user.click(
-      screen.getByRole('button', { name: /record voice note/i }),
+      screen.getByRole('button', { name: /record a voice message/i }),
     );
     const sendVoiceBtn = await screen.findByRole('button', {
-      name: /send voice note/i,
+      name: /send voice message/i,
     });
     await user.click(sendVoiceBtn);
 

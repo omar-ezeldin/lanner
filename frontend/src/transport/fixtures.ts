@@ -628,8 +628,8 @@ export function createInitialFixtureState(): InitialFixtureState {
   const cse131Messages = buildMessages('acc-personal', 'chat-cse131', [
     {
       id: 'msg-cse-1',
-      senderId: 'user-karim',
-      senderName: 'Karim Adel',
+      senderId: 'user-ziad',
+      senderName: 'Ziad Hany',
       senderColor: '#38BDF8',
       fromMe: false,
       body: 'Reminder: Lab 6 on smart pointers and RAII is due Thursday at 23:59.',

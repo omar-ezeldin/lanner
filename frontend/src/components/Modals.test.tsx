@@ -4,7 +4,7 @@ import { MotionConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackupModal } from '@/components/BackupModal';
 import { CommandPalette } from '@/components/CommandPalette';
-import { MediaLightbox } from '@/components/MediaLightbox';
+import { PhotoViewer } from '@/components/modals/PhotoViewer';
 import { UpdateModal } from '@/components/UpdateModal';
 import { initStore, resetStore, useLannerStore } from '@/store/useLannerStore';
 import { createTransport, type MediaItem } from '@/transport';
@@ -165,7 +165,7 @@ describe('Milestone 4 & 5 Modals', () => {
     });
   });
 
-  describe('MediaLightbox', () => {
+  describe('PhotoViewer', () => {
     const sampleMedia: MediaItem[] = [
       {
         mediaId: 'img-1',
@@ -212,23 +212,23 @@ describe('Milestone 4 & 5 Modals', () => {
         lightboxMediaId: 'img-1',
       });
 
-      wrapMotion(<MediaLightbox />);
+      wrapMotion(<PhotoViewer />);
 
       expect(
-        screen.getByRole('dialog', { name: /image preview/i }),
+        screen.getByRole('dialog', { name: 'Photo' }),
       ).toBeInTheDocument();
       expect(screen.getByText('First studio render')).toBeInTheDocument();
-      expect(screen.getByText('1 / 2')).toBeInTheDocument();
+      expect(screen.getByText('1 of 2')).toBeInTheDocument();
 
       // Next button skips documents and goes to img-2 (Arabic caption RTL)
-      await user.click(screen.getByRole('button', { name: /next image/i }));
+      await user.click(screen.getByRole('button', { name: /next photo/i }));
       await waitFor(() => {
         expect(screen.getByText('لقطة جديدة للتصميم')).toBeInTheDocument();
       });
       const captionEl = screen.getByText('لقطة جديدة للتصميم');
       expect(captionEl).toHaveAttribute('dir', 'rtl');
       expect(captionEl).toHaveAttribute('lang', 'ar');
-      expect(screen.getByText('2 / 2')).toBeInTheDocument();
+      expect(screen.getByText('2 of 2')).toBeInTheDocument();
 
       // Zoom toggle resets on navigation
       const zoomBtn = screen.getByRole('button', { name: /zoom in/i });
@@ -248,7 +248,7 @@ describe('Milestone 4 & 5 Modals', () => {
 
       // Download link present
       expect(
-        screen.getByRole('link', { name: /download image/i }),
+        screen.getByRole('link', { name: /save photo/i }),
       ).toHaveAttribute('download', 'first.png');
 
       // Escape closes
