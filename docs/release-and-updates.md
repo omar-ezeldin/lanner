@@ -101,3 +101,9 @@ The installer has no Windows certificate, so SmartScreen warns at the first inst
 - Keep the previous installer/bundle backup until the new binary completes its first healthy bootstrap, cleaning it up automatically afterward.
 - Never apply updates silently while a backup or export job is mid-flight; wait for completion or prompt the user.
 - Checksum or signature failures delete the temporary download immediately and surface a clear retryable error.
+
+## How the installer swaps the program
+
+The new program is written beside the old one (`Lanner Canary.exe.new`) and takes its place in one step (`MoveFileEx` with replace). There is a whole program under the right name at every moment. The step fails while Lanner runs or a virus scanner still reads a file; it is tried for 30 seconds. After 5 seconds a Lanner that is still open is asked to end, and comes back afterwards. If it never works, the old version stays as it was, the installer ends with code 2, and "Restart to update" opens the old one again. Two installers wait for each other.
+
+Up to canary.10 the old program was deleted first and the rename after it wasn't checked: a scanner at the wrong moment left only the `.exe.new`. Running any newer installer repairs that; the chats are in another folder and are never touched.
