@@ -12,8 +12,8 @@
     end: { x: 0.5, y: 0.4, size: 0.23, fold: 0, flap: 0.2, bank: 0, pitch: 0.9, yaw: 0, tint: 0, sky: '#2fd67c', land: '#1fae62', far: '#28c36f', speed: 3, mark: 1, tall: { x: 0.5, y: 0.34, size: 0.3 } },
   };
   // Close up, the falcon is drawn on a canvas of its own, above everything
-  const root = document.documentElement, wing = document.getElementById('wing'), f = wing.getContext('2d'), SWAP = 0.55, RANGE = 2.2;
-  let pin = 0, sweep = 0, night = false, gone = false;
+  const root = document.documentElement, wing = document.getElementById('wing'), f = wing.getContext('2d'), SWAP = 0.43;
+  let pin = 0, sweep = 0, night = false, gone = false, heading = 1;
   const sections = [...document.querySelectorAll('[data-scene]')], mix = (a, b, t) => a + (b - a) * t, ease = (t) => t * t * (3 - 2 * t);
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), rgb = (c) => `rgb(${c.map(Math.round)})`;
   const blend = (a, b, t) => { const o = {}; for (const k in a) o[k] = k === 'tall' || k === 'rise' || k === 'ride' ? 0 : typeof a[k] === 'string' ? null : mix(a[k], b[k], t); for (const k of ['sky', 'land', 'far']) { const p = Array.isArray(a[k]) ? a[k] : hex(a[k]), q = Array.isArray(b[k]) ? b[k] : hex(b[k]); o[k] = p.map((v, i) => mix(v, q[i], t)); } return o; };
@@ -53,9 +53,13 @@
   function wanted(y) {
     if (!still.matches) {
       const fast = stops.find((s) => s.name === 'fast'), quiet = stops.find((s) => s.name === 'quiet');
-      // Out on one side, and back in from there once the wing has passed
-      if (!night && y > fast.to) { const v = at(fast, fast.to), out = Math.min(1, sweep / 0.2) ** 2; v.x += out * 1.2; v.size *= 1 + out * 0.4; v.bank += out * 0.9; v.speed = Math.min(y, pin) / Math.max(1, h); v.gone = sweep > 0.22; return v; }
-      if (night && y < quiet.to) { const v = at(quiet, quiet.from); v.speed = y / Math.max(1, h); v.gone = sweep < 0.7; return v; }
+      // Out on one side while it's day, and round to its place once it is night
+      if (!night && sweep > 0) {
+        const v = at(fast, fast.to), u = Math.min(1, sweep / 0.2), out = u * u; v.x += out * 0.8; v.size *= 1 + out * 0.3; v.bank += out * 0.9 * heading;
+        if (heading < 0) v.yaw = mix(v.yaw, -1.1, Math.min(1, u * 2.5)); // coming back it faces the way it flies
+        v.speed = Math.min(y, pin) / Math.max(1, h); v.gone = sweep > 0.2; return v;
+      }
+      if (night && (sweep < 1 || y < quiet.to)) { const v = at(quiet, quiet.from); v.speed = Math.min(y, quiet.to) / Math.max(1, h); v.gone = sweep < 0.7; return v; }
     }
     let i = stops.findIndex((s) => y <= s.to); if (i < 0) i = stops.length - 1;
     const s = stops[i], before = stops[i - 1]; let v;
@@ -104,8 +108,9 @@
       g.restore();
     }
   }
-  // One big circle to its right, as a bird flies it: out on the right, back past you from right to left, leaning into the
-  // turn so that you see it from below, out on the left, round behind, and into its place in the night.
+  // One circle to its right, as a bird flies it: out on the right, at once back right past your face from right to left,
+  // leaning into the turn so that you see it from below, out on the left, and around the text into its place in the night.
+  // It's as near when it comes as when it goes: it flies by, it doesn't grow.
   // In the middle of the pass a part of it without a gap, a by b, lies over the whole screen; where that is was measured.
   const COVER = { wide: { yaw: -1.3, bank: 1.25, pitch: -0.2, flap: 0, a: 0.73, b: 0.42, ox: -0.17, oy: -0.06 }, tall: { yaw: -1.57, bank: 0.95, pitch: 0, flap: 0, a: 0.45, b: 0.97, ox: -0.14, oy: -1.32 } };
   const hexOf = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
@@ -118,41 +123,46 @@
     for (const k in a) o[k] = (2 * u ** 3 - 3 * u * u + 1) * a[k] + (u ** 3 - 2 * u * u + u) * d * slope(n, k) + (3 * u * u - 2 * u ** 3) * b[k] + (u ** 3 - u * u) * d * slope(n + 1, k);
     return o;
   }
+  const IN = 0.2, OUT = SWAP + (SWAP - IN);
   function passing(t) {
-    const c = w / h > 0.9 ? COVER.wide : COVER.tall, S = Math.max(w / c.a, h / c.b) * 1.12, near = Math.min(0.3 * w, 0.27 * h);
-    return along([
-      { t: 0.24, x: w + 1.7 * near, y: 0.4 * h, s: Math.log(near * 0.8), yaw: -1.05, bank: 0.75, pitch: 0.12, flap: 0.3 },
-      { t: 0.4, x: 0.77 * w, y: 0.5 * h, s: Math.log(near * 1.15), yaw: -1.25, bank: 1.12, pitch: 0, flap: 0.12 },
-      { t: SWAP, x: w / 2 - c.ox * S, y: h / 2 - c.oy * S, s: Math.log(S), yaw: c.yaw, bank: c.bank, pitch: c.pitch, flap: c.flap },
-      { t: 0.68, x: -1.5 * S, y: h / 2 - c.oy * S, s: Math.log(S * 0.9), yaw: -1.6, bank: 1.1, pitch: 0, flap: 0.2 },
-    ], t);
+    const c = w / h > 0.9 ? COVER.wide : COVER.tall, S = Math.max(w / c.a, h / c.b) * 1.12, x = w / 2 - c.ox * S, u = (heading * (t - SWAP)) / (OUT - SWAP), rolls = Math.max(0, -u - 0.08); // it rolls into the turn, so that its face comes first
+    const o = { x: x - u * (x + 1.35 * S), y: h / 2 - c.oy * S, size: S, yaw: c.yaw, bank: c.bank + Math.max(0, u) * 0.12 - rolls * 0.75, pitch: c.pitch + rolls * 0.5, flap: c.flap + u * u * 0.18 };
+    // On the way back it flies the other way, seen in a mirror
+    return heading > 0 ? o : { ...o, x: w - o.x, yaw: -o.yaw, bank: -o.bank };
   }
   function landing(t) {
     const q = stops.find((s) => s.name === 'quiet').v, end = pxOf(q), high = q.y / 0.42; // on a phone all of it is above the text
     return along([
-      { t: 0.7, x: -1.6 * end, y: 0.2 * high * h, s: Math.log(end * 0.55), yaw: 1.35, bank: 0.55, pitch: 0.2, flap: 0.3 },
-      { t: 0.82, x: 0.42 * w, y: 0.27 * high * h, s: Math.log(end * 0.62), yaw: 0.95, bank: 0.6, pitch: 0.25, flap: 0.3 },
-      { t: 0.9, x: q.x * w * 1.03, y: 0.33 * high * h, s: Math.log(end * 0.8), yaw: 0.2, bank: 0.3, pitch: 0.4, flap: 0.4 },
+      { t: 0.7, x: -1.4 * end, y: 0.14 * high * h, s: Math.log(end * 0.5), yaw: 1.3 * heading, bank: 0.35 * heading, pitch: 0.25, flap: 0.25 },
+      { t: 0.81, x: 0.4 * w, y: 0.12 * high * h, s: Math.log(end * 0.52), yaw: 1.15 * heading, bank: 0.5 * heading, pitch: 0.3, flap: 0.3 },
+      { t: 0.91, x: Math.min(0.87 * w, w - 0.3 * end), y: 0.24 * high * h, s: Math.log(end * 0.7), yaw: 0.35 * heading, bank: 0.55 * heading, pitch: 0.45, flap: 0.4 },
       { t: 1, x: q.x * w, y: q.y * h, s: Math.log(end), yaw: q.yaw, bank: q.bank, pitch: q.pitch, flap: q.flap },
     ], t);
   }
-  // Wingbeats: a few strong ones, then it glides. None while it covers the screen
+  // Wingbeats: a few strong ones, then it glides
   const beats = (time) => Math.sin(time / 150) * Math.max(0, Math.sin(time / 900)) * 0.3;
   function drawClose(t, time) {
-    wing.hidden = t <= 0.24 || t >= 0.68; if (wing.hidden) return;
+    wing.hidden = t <= IN || t >= OUT; if (wing.hidden) return;
     f.clearRect(0, 0, w, h);
-    const o = passing(t), px = Math.exp(o.s);
-    drawFalcon(f, { x: o.x, y: o.y, size: px, tones: TONES, pose: { fold: 0, flap: o.flap + beats(time) * Math.min(1, Math.max(0, Math.abs(t - SWAP) - 0.05) / 0.06), bank: o.bank, pitch: o.pitch, yaw: o.yaw } });
+    const o = passing(t);
+    drawFalcon(f, { x: o.x, y: o.y, size: o.size, tones: TONES, pose: { fold: 0, flap: o.flap, bank: o.bank, pitch: o.pitch, yaw: o.yaw } });
   }
+  // How long the whole flight would take at the speed of this moment: quick while there's nothing to see but the sky
+  const pace = () => { const u = heading * (sweep - SWAP); return sweep > OUT ? 3700 : sweep < IN ? 2800 : u < IN - SWAP + 0.07 ? 1300 : 3900; };
   let last = 0, going = 0;
   function frame(time) {
     going = 0; const dt = Math.min(50, time - last || 16); last = time;
-    // The wing follows the page a little late, but it never lets the change be seen: that waits until everything is covered
-    const over = still.matches ? 0 : Math.min(1, Math.max(0, (scrollY - pin) / (h * RANGE)));
-    const sweep0 = sweep;
-    sweep = still.matches || !shown || Math.abs(over - sweep) < 0.0005 ? over : mix(sweep, over, 1 - Math.exp(-dt / 90));
-    const step = dt / 1900, before = sweep0; if (!still.matches && shown) sweep = Math.min(before + step, Math.max(before - step, sweep));
-    if (!still.matches && shown && before < SWAP !== sweep < SWAP) sweep = night ? SWAP - 0.001 : SWAP;
+    // Scrolling on starts the flight, and then it flies: a bird doesn't hang in the air when somebody stops scrolling.
+    // Scrolling back starts it the other way; one that is on its way finishes first, quicker.
+    const past = (scrollY - pin) / h, pair = document.querySelector('.pair').getBoundingClientRect(), seenNow = pair.bottom > 0 && pair.top < h;
+    const to = still.matches ? 0 : past > (night || sweep > 0 ? 0.05 : 0.1) ? 1 : 0;
+    if (still.matches || !shown || !seenNow) sweep = to;
+    else if (sweep !== to || (sweep > 0 && sweep < 1)) {
+      if (sweep === 0) heading = 1; else if (sweep === 1) heading = -1;
+      const before = sweep; sweep = Math.min(1, Math.max(0, sweep + heading * (dt / pace()) * ((to === 1) === heading > 0 ? 1 : 1.8)));
+      // The change itself waits until everything is covered
+      if (before < SWAP !== sweep < SWAP) sweep = heading > 0 ? SWAP : SWAP - 0.001;
+    }
     const turned = night !== sweep >= SWAP; night = sweep >= SWAP; if (turned) root.classList.toggle('night', night);
     const goal = wanted(scrollY); gone = goal.gone && sweep > 0 && sweep < 1; const t = still.matches || !shown || turned ? 1 : 1 - Math.exp(-dt / 110);
     shown = shown ? blend(shown, goal, t) : goal; seen = mix(seen, seenGoal, still.matches ? 1 : 1 - Math.exp(-dt / 160));
@@ -171,7 +181,7 @@
 
   const button = document.getElementById('switch'), she = document.getElementById('she');
   // Reached with the keyboard it may still be day up there: go to where the falcon has landed
-  button.addEventListener('focus', () => { if (button.matches(':focus-visible') && scrollY < pin + h * RANGE) requestAnimationFrame(() => document.querySelector('.quiet').scrollIntoView()); });
+  button.addEventListener('focus', () => { if (button.matches(':focus-visible') && scrollY < pin + h * 0.2) requestAnimationFrame(() => document.querySelector('.quiet').scrollIntoView()); });
   button.addEventListener('click', () => {
     const quiet = button.getAttribute('aria-checked') !== 'true';
     button.setAttribute('aria-checked', quiet); document.body.classList.toggle('seen', !quiet); seenGoal = quiet ? 0 : 1;

@@ -102,7 +102,7 @@
     const turn = (p) => rot(rot(rot(p, 'z', pose.bank ?? 0), 'x', pose.pitch ?? 0), 'y', pose.yaw ?? 0);
     // From below a lanner is pale. How much of that is seen, 0 to 1
     const under = Math.min(1, Math.max(0, -turn([0, 1, 0])[2] * 2.2 - 0.25));
-    const done = faces.filter((f) => !f.lift || turn([(f.side ?? Math.sign(f.p[0][0])), 0, 0.25])[2] > 0.12).map((f) => {
+    const done = faces.filter((f) => !f.lift || turn([(f.side ?? Math.sign(f.p[0][0])), 0, 0.25])[2] > (f.side === 0 ? 0 : 0.12)).map((f) => {
       const p = f.p.map(turn); let n = norm(cross(sub(p[1], p[0]), sub(p[2], p[0])));
       if (n[2] < 0) n = n.map((v) => -v);
       const z = p.reduce((a, v) => a + v[2], 0) / p.length + (f.lift ?? 0);
