@@ -13,6 +13,26 @@ export interface ListenBack {
 /** Enough for a voice, and half the memory. */
 const RATE = 24_000;
 
+/** The stretches one after the other, as plain sound. */
+async function joined(pieces: Blob[]): Promise<AudioBuffer> {
+  const studio = new OfflineAudioContext(1, 1, RATE);
+  const parts: AudioBuffer[] = [];
+  for (const piece of pieces) {
+    // Paused again at once: nothing in it
+    const part = piece.size > 0 ? await studio.decodeAudioData(await piece.arrayBuffer()).catch(() => null) : null;
+    if (part) parts.push(part);
+  }
+  const length = parts.reduce((sum, part) => sum + part.length, 0);
+  if (length === 0) throw new Error('Nothing to hear');
+  const all = studio.createBuffer(1, length, RATE);
+  let at = 0;
+  for (const part of parts) {
+    all.copyToChannel(part.getChannelData(0), 0, at);
+    at += part.length;
+  }
+  return all;
+}
+
 /**
  * The recording so far, heard before it is sent. It plays from a copy, never into
  * the recording. `on` while the recording is paused: anything else lets go of it.
@@ -24,7 +44,6 @@ export function useListenBack(recorder: Recorder | null, on: boolean, onFail: ()
    * recording only while it plays, and jump to the wrong place until then.
    */
   const copy = useRef<AudioBuffer | null>(null);
-  const speaker = useRef<AudioContext | null>(null);
   const voice = useRef<AudioBufferSourceNode | null>(null);
   const at = useRef({ ratio: 0, since: null as number | null });
   /** Counts what was asked for, so that a sound that is ready late stays quiet. */
@@ -58,8 +77,7 @@ export function useListenBack(recorder: Recorder | null, on: boolean, onFail: ()
       setPlaying(true);
       at.current = { ratio, since: null };
       try {
-        speaker.current ??= new AudioContext();
-        const out = speaker.current;
+        const out = recorder.speaker;
         // Without a loudspeaker it never starts, and doesn't say so
         if (out.state === 'suspended') {
           await Promise.race([
@@ -68,8 +86,7 @@ export function useListenBack(recorder: Recorder | null, on: boolean, onFail: ()
           ]);
         }
         if (!copy.current) {
-          const data = await (await recorder.sound()).arrayBuffer();
-          const decoded = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(data);
+          const decoded = await joined(await recorder.sound());
           if (mine !== turn.current) return;
           copy.current = decoded;
         }
@@ -102,8 +119,6 @@ export function useListenBack(recorder: Recorder | null, on: boolean, onFail: ()
     return () => {
       halt(0);
       copy.current = null;
-      void speaker.current?.close();
-      speaker.current = null;
     };
   }, [halt, on, recorder]);
 

@@ -20,8 +20,10 @@ export interface Recorder {
   pause: () => void;
   /** Rejects when the microphone doesn't come back. The recording stays. */
   resume: () => Promise<void>;
-  /** What was said so far, to listen to. The recording stays as it is. */
-  sound: () => Promise<Blob>;
+  /** Runs already, so that a sound starts at once. Nothing played on it gets into the recording. */
+  speaker: AudioContext;
+  /** What was said so far, one piece for each stretch between pauses. The recording stays as it is. */
+  sound: () => Promise<Blob[]>;
   /** Lets go of the microphone and keeps what was said. */
   stop: () => Promise<Take>;
   /** Lets go of the microphone and of what was said. */
@@ -93,7 +95,26 @@ export async function startRecording(): Promise<Recorder> {
     };
     const samples = new Float32Array(ear.fftSize);
 
+    // Firefox gives nothing out of a paused recording, so each stretch is also recorded by itself
+    const stretches: Array<Promise<Blob>> = [];
+    let endStretch = () => {};
+    const startStretch = () => {
+      const one = new MediaRecorder(mix.stream, { mimeType });
+      const pieces: Blob[] = [];
+      stretches.push(
+        new Promise((done) => {
+          one.ondataavailable = (e) => pieces.push(e.data);
+          one.onstop = () => done(new Blob(pieces, { type: one.mimeType || mimeType }));
+        }),
+      );
+      one.start();
+      endStretch = () => {
+        if (one.state !== 'inactive') one.stop();
+      };
+    };
+
     media.start();
+    startStretch();
     const levels: number[] = [];
     let said = 0;
     let since: number | null = performance.now();
@@ -115,6 +136,7 @@ export async function startRecording(): Promise<Recorder> {
       said = time();
       since = null;
       if (media.state === 'recording') media.pause();
+      endStretch();
       letGo();
     };
     const resume = async () => {
@@ -126,16 +148,8 @@ export async function startRecording(): Promise<Recorder> {
       stream = back;
       plug();
       media.resume();
+      startStretch();
       since = performance.now();
-    };
-
-    const soFar = async () => {
-      if (media.state !== 'inactive') {
-        const came = new Promise((go) => media.addEventListener('dataavailable', go, { once: true }));
-        media.requestData();
-        await came;
-      }
-      return new Blob(parts, { type: media.mimeType || mimeType || 'audio/webm' });
     };
 
     let taken: Promise<Take> | undefined;
@@ -167,7 +181,7 @@ export async function startRecording(): Promise<Recorder> {
         () => {},
       );
     };
-    return { time, live: () => since !== null, levels, pause, resume, sound: soFar, stop, cancel };
+    return { time, live: () => since !== null, levels, pause, resume, speaker: sound, sound: () => Promise.all(stretches), stop, cancel };
   } catch (error) {
     letGo();
     void context?.close();
