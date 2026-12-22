@@ -1,4 +1,5 @@
 import { formatDuration } from '@/lib/format';
+import { withoutMarks } from '@/lib/markup';
 import type { MessageRecord } from '@/transport';
 
 /** A message as one line: in the chat list, in a quote, above the message box. */
@@ -13,7 +14,7 @@ export function messagePreview(message: MessageRecord): string {
   }
   const text = message.body.trim() || message.media?.caption?.trim();
   if (message.kind === 'poll') return message.poll?.question ?? text ?? 'Poll';
-  if (text) return text;
+  if (text) return withoutMarks(text);
   if (message.voiceNote) return `Voice message, ${formatDuration(message.voiceNote.durationMs)}`;
   if (message.media?.kind === 'image') return 'Photo';
   if (message.media?.kind === 'video') return 'Video';

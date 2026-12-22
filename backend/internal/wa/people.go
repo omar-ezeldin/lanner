@@ -86,12 +86,12 @@ func (a *WhatsmeowAdapter) name(ctx context.Context, jid types.JID, push string)
 		}
 		hidden = c.RedactedPhone
 	}
-	for _, n := range []string{own, push, phoneOf(jid), hidden} {
+	for _, n := range []string{own, push, a.usernames.of(look), phoneOf(jid), hidden} {
 		if strings.TrimSpace(n) != "" {
 			return n
 		}
 	}
-	return "Somebody on WhatsApp"
+	return nobody
 }
 
 // Name is the same for an address Lanner uses.
@@ -343,6 +343,9 @@ func (a *WhatsmeowAdapter) handlePeople(ctx context.Context, raw any) {
 	}
 	switch evt := raw.(type) {
 	case *events.Contact:
+		if evt.Action.GetUsername() != "" {
+			a.usernames.put(evt.JID, evt.Action.GetUsername())
+		}
 		if !evt.FromFullSync {
 			named(evt.JID)
 		}

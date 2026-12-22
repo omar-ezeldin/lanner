@@ -8,7 +8,7 @@ import { useLannerStore, voicePlace } from '@/store/useLannerStore';
 export const PLAYER_HEIGHT = 56;
 
 /** Real sound, where there is one: the demo's own notes have none. */
-const soundOf = (url: string | undefined) => (url && /^(blob|https?):/.test(url) ? url : undefined);
+const soundOf = (url: string | undefined) => (url && /^(blob:|https?:|\/api\/)/.test(url) ? url : undefined);
 
 /**
  * Plays what the store says, whatever is on screen. It draws nothing: the bubble
@@ -24,7 +24,22 @@ export function VoiceSound() {
     if (!url) return;
     const sound = new Audio(url);
     setAudio(sound);
+    const { holdVoiceNote, voiceGoesOn, finishVoiceNote, stopVoiceNote, showNotice } = useLannerStore.getState();
+    // The first time it comes from WhatsApp: the bar waits for the sound
+    const on = () => !sound.paused && voiceGoesOn(sound.currentTime * 1000);
+    const failed = () => {
+      stopVoiceNote();
+      showNotice('This voice message couldn’t be loaded. It may be gone from your phone.');
+    };
+    sound.addEventListener('playing', on);
+    sound.addEventListener('waiting', holdVoiceNote);
+    sound.addEventListener('ended', finishVoiceNote);
+    sound.addEventListener('error', failed);
     return () => {
+      sound.removeEventListener('playing', on);
+      sound.removeEventListener('waiting', holdVoiceNote);
+      sound.removeEventListener('ended', finishVoiceNote);
+      sound.removeEventListener('error', failed);
       sound.pause();
       setAudio(null);
     };
@@ -36,16 +51,18 @@ export function VoiceSound() {
     const at = (voicePlace(useLannerStore.getState().voicePlayback) * durationMs) / 1000;
     // Moved by hand; a new speed goes on from where it is
     if (Math.abs(audio.currentTime - at) > 0.12) audio.currentTime = at;
-    if (isPlaying) audio.play()?.catch(() => {});
-    else audio.pause();
+    if (!isPlaying) return audio.pause();
+    if (audio.readyState < 3) useLannerStore.getState().holdVoiceNote();
+    if (audio.paused) audio.play()?.catch(() => {});
   }, [audio, durationMs, isPlaying, progress, since, speed]);
 
   useEffect(() => {
-    if (!isPlaying) return;
+    // Real sound says itself when it has ended
+    if (!isPlaying || url) return;
     const left = (1 - voicePlace(useLannerStore.getState().voicePlayback)) * durationMs;
     const id = window.setTimeout(() => useLannerStore.getState().finishVoiceNote(), left / speed);
     return () => window.clearTimeout(id);
-  }, [durationMs, isPlaying, note?.id, progress, since, speed]);
+  }, [durationMs, isPlaying, note?.id, progress, since, speed, url]);
 
   // Deleted while it plays
   const gone = useLannerStore((s) => {

@@ -9,6 +9,7 @@ import {
   Eraser,
   FileText,
   FolderDown,
+  ImageOff,
   Gauge,
   Link2,
   LogOut,
@@ -17,7 +18,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { ArrowLeft } from 'lucide-react';
 import { LabelChoices } from '@/components/chat/ChatMenu';
@@ -326,16 +327,29 @@ function Action({
   );
 }
 
-function Photo({ item, onOpen }: { item: MediaItem; onOpen: (id: string) => void }) {
+const Photo = memo(function Photo({ item, onOpen }: { item: MediaItem; onOpen: (id: string) => void }) {
+  const [missing, setMissing] = useState(false);
   return (
     <button
       type="button"
       data-photo-id={item.mediaId}
       onClick={() => onOpen(item.mediaId)}
       aria-label={`${item.kind === 'video' ? 'Open video' : 'Open photo'}${item.caption ? `: ${item.caption}` : ''}`}
-      className="focus-ring press relative block aspect-square overflow-hidden rounded-lg bg-raised"
+      className="focus-ring press relative block aspect-square overflow-hidden rounded-lg bg-raised [content-visibility:auto]"
     >
-      <img src={item.thumbUrl ?? item.url} alt="" draggable={false} className="h-full w-full object-cover" />
+      {missing ? (
+        <ImageOff size={20} strokeWidth={1.75} aria-hidden="true" className="absolute inset-0 m-auto text-ink3" />
+      ) : (
+        <img
+          src={item.thumbUrl ?? item.url}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setMissing(true)}
+          className="h-full w-full object-cover"
+        />
+      )}
       {item.kind === 'video' && (
         <span className="absolute bottom-1 left-1 rounded-full bg-black/60 px-1.5 py-1 text-[11px] leading-none text-white tabular-nums">
           {item.gif ? 'GIF' : formatDuration(item.durationMs ?? 0)}
@@ -343,7 +357,7 @@ function Photo({ item, onOpen }: { item: MediaItem; onOpen: (id: string) => void
       )}
     </button>
   );
-}
+});
 
 function Shared({
   media,

@@ -651,6 +651,10 @@ export interface Transport {
   }): Promise<{ items: SearchHit[]; tookMs: number }>;
 
   // Media & Attachments
+  /**
+   * What was shared in a chat, oldest first. Stickers aren't part of it. The engine gives every
+   * item a `thumbUrl` (`/api/thumb`), which never waits for WhatsApp; `url` may have to.
+   */
   listMedia(input: {
     accountId: AccountId;
     chatId: ChatId;

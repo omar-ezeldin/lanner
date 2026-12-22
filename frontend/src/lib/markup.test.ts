@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { mentionPlace, parseBlocks, parseInline, withoutMarks } from '@/lib/markup';
+
+const t = (text: string) => ({ kind: 'text', text });
+
+describe('WhatsApp marks', () => {
+  it('reads bold, italic, struck and code, also inside each other', () => {
+    expect(parseInline('a *b _c_* ~d~ `e*f*`')).toEqual([
+      t('a '), { kind: 'bold', inside: [t('b '), { kind: 'italic', inside: [t('c')] }] }, t(' '),
+      { kind: 'struck', inside: [t('d')] }, t(' '), { kind: 'code', text: 'e*f*' },
+    ]);
+    expect(parseInline('*مهم جدا*')).toEqual([{ kind: 'bold', inside: [t('مهم جدا')] }]);
+    expect(parseInline(`*hi ${mentionPlace(1)}*`)).toEqual([{ kind: 'bold', inside: [t('hi '), { kind: 'mention', at: 1 }] }]);
+  });
+  it('leaves alone what isn’t one', () => {
+    for (const text of ['2*3*4', 'snake_case_name', '* not bold*', '*open', '**', 'a ~ b ~ c', '*two\nlines*']) {
+      expect(parseInline(text)).toEqual([t(text)]);
+    }
+    expect(parseInline('https://a.b/c_d_e *x*')[0]).toEqual({ kind: 'link', text: 'https://a.b/c_d_e' });
+  });
+  it('reads lists, quotes and code over several lines', () => {
+    expect(parseBlocks('Buy:\n* milk\n- *tea*\n2. sugar\n> said\n\nend').map((b) => b.kind)).toEqual(
+      ['plain', 'bullet', 'bullet', 'number', 'quote', 'plain'],
+    );
+    expect(parseBlocks('x\n\ny')).toEqual([{ kind: 'plain', inside: [t('x\n\ny')] }]);
+    expect(parseBlocks('```a\n- b```')).toEqual([{ kind: 'plain', inside: [{ kind: 'code', text: 'a\n- b' }] }]);
+  });
+  it('drops them for the chat list', () => {
+    expect(withoutMarks('*Hello* _you_ `x`')).toBe('Hello you x');
+    expect(withoutMarks('2*3 = 6')).toBe('2*3 = 6');
+  });
+});

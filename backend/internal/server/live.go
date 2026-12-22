@@ -131,6 +131,7 @@ func (s *Server) registerLiveRoutes() {
 	s.mux.HandleFunc("/api/calls/", noCalls)
 
 	s.mux.HandleFunc("GET /api/file", s.handleFile)
+	s.mux.HandleFunc("GET /api/thumb", s.handleThumb)
 	s.mux.HandleFunc("GET /api/avatar", s.handleAvatar)
 	s.mux.HandleFunc("POST /api/uploads", s.handleUpload)
 }
@@ -183,6 +184,26 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	serve(w, r, path)
+}
+
+func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	path, small, err := s.mgr.Thumb(q.Get("accountId"), q.Get("messageId"))
+	if err != nil {
+		writeTransportError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox")
+	if path == "" {
+		// Later the photo itself may be here
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(small)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
 	serve(w, r, path)
 }
 

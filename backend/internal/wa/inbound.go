@@ -246,6 +246,9 @@ func (a *WhatsmeowAdapter) handleHistory(ctx context.Context, data *waHistorySyn
 		}
 		alt, _ := types.ParseJID(conv.GetPnJID())
 		at := a.known(ctx, jid, alt)
+		if name := conv.GetUsername(); name != "" {
+			a.usernames.put(at, name)
+		}
 		c := a.chatWith(ctx, at, conv.GetDisplayName())
 		if c.IsGroup && conv.GetName() != "" {
 			c.Title = conv.GetName()

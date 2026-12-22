@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -228,6 +229,38 @@ func (u *Updater) find(ctx context.Context) (*Info, *Asset, string, error) {
 
 // newestTag: test versions are marked as such on GitHub, so "latest" never shows them.
 func (u *Updater) newestTag(ctx context.Context) (string, error) {
+	// The page's own feed first: the API answers only 60 times an hour for everybody
+	// behind the same address, which one provider can share among many homes.
+	feed, err := u.get(ctx, u.cfg.WebURL+"/"+u.cfg.Repo+"/releases.atom", 4<<20)
+	if err == nil {
+		var tags []string
+		for _, m := range feedTag.FindAllSubmatch(feed, -1) {
+			tags = append(tags, string(m[1]))
+		}
+		if best := u.newest(tags); best != "" {
+			return best, nil
+		}
+	}
+	return u.newestFromAPI(ctx)
+}
+
+var feedTag = regexp.MustCompile(`/releases/tag/([^"/<>?#]+)"`)
+
+func (u *Updater) newest(tags []string) string {
+	best := ""
+	for _, tag := range tags {
+		version := strings.TrimPrefix(tag, "v")
+		if !strings.Contains(version, "-"+u.cfg.Channel+".") || !safeName.MatchString(tag) {
+			continue
+		}
+		if best == "" || Newer(version, strings.TrimPrefix(best, "v")) {
+			best = tag
+		}
+	}
+	return best
+}
+
+func (u *Updater) newestFromAPI(ctx context.Context) (string, error) {
 	raw, err := u.get(ctx, u.cfg.APIURL+"/repos/"+u.cfg.Repo+"/releases?per_page=30", 4<<20)
 	if errors.Is(err, errMissing) {
 		return "", nil
@@ -242,17 +275,13 @@ func (u *Updater) newestTag(ctx context.Context) (string, error) {
 	if err := json.Unmarshal(raw, &list); err != nil {
 		return "", err
 	}
-	best := ""
+	var tags []string
 	for _, r := range list {
-		version := strings.TrimPrefix(r.Tag, "v")
-		if r.Draft || !strings.Contains(version, "-"+u.cfg.Channel+".") || !safeName.MatchString(r.Tag) {
-			continue
-		}
-		if best == "" || Newer(version, strings.TrimPrefix(best, "v")) {
-			best = r.Tag
+		if !r.Draft {
+			tags = append(tags, r.Tag)
 		}
 	}
-	return best, nil
+	return u.newest(tags), nil
 }
 
 // Download fetches the installer and checks it. One that is there already is used.
@@ -412,7 +441,7 @@ func (u *Updater) open(ctx context.Context, url string) (io.ReadCloser, error) {
 	if res.StatusCode == http.StatusNotFound {
 		return nil, errMissing
 	}
-	return nil, fmt.Errorf("GitHub answered %d", res.StatusCode)
+	return nil, refused(res.StatusCode)
 }
 
 func (u *Updater) get(ctx context.Context, url string, most int64) ([]byte, error) {
@@ -424,8 +453,23 @@ func (u *Updater) get(ctx context.Context, url string, most int64) ([]byte, erro
 	return io.ReadAll(io.LimitReader(body, most))
 }
 
+// refused is an answer that isn't the file.
+type refused int
+
+func (r refused) Error() string { return fmt.Sprintf("GitHub answered %d", int(r)) }
+
 func words(err error) string {
+	var no refused
+	var disk *os.PathError
 	switch {
+	case errors.As(err, &no) && (no == http.StatusForbidden || no == http.StatusTooManyRequests):
+		return "GitHub gets too many questions from your network right now. Try again in an hour."
+	case errors.As(err, &no):
+		return fmt.Sprintf("GitHub has a problem (it answered %d). Try again later.", int(no))
+	case errors.As(err, &disk):
+		return "The update couldn’t be saved on this computer. Is the disk full?"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "GitHub took too long to answer. Try again."
 	case errors.Is(err, ErrSignature):
 		return "This update isn’t signed by Lanner, so it wasn’t used."
 	case errors.Is(err, ErrDamaged):

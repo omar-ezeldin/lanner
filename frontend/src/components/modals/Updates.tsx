@@ -78,6 +78,18 @@ function Body() {
           <div role="alert" className="text-[14px]">
             <p className="font-semibold text-danger">Couldn’t look for updates</p>
             <p className="pt-1 text-ink2">{state.error || 'Check your connection and try again.'}</p>
+            <p className="pt-3 text-ink2">
+              You can also{' '}
+              <a
+                href="https://github.com/omar-ezeldin/lanner/releases"
+                target="_blank"
+                rel="noreferrer noopener"
+                className="focus-ring rounded-sm text-(--c-link) underline decoration-current/40 underline-offset-2 hover:decoration-current"
+              >
+                download it yourself
+              </a>{' '}
+              and install it over this one. Your chats stay.
+            </p>
           </div>
         ) : update ? (
           <>

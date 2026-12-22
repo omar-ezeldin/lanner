@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1583,7 +1584,8 @@ SELECT id, chat_id, kind, body, media_json, voice_note_json, sender_name, create
 FROM messages
 WHERE chat_id = ? AND deleted_scope IS NULL
   AND (media_json IS NOT NULL OR voice_note_json IS NOT NULL OR body LIKE '%http%')
-ORDER BY created_at DESC, id DESC;`, chatID)
+  AND kind != 'sticker' -- not something that was shared
+ORDER BY created_at, id;`, chatID)
 	if err != nil {
 		return nil, err
 	}
@@ -1601,24 +1603,25 @@ ORDER BY created_at DESC, id DESC;`, chatID)
 			var m domain.MediaAttachment
 			if json.Unmarshal([]byte(mediaJSON.String), &m) == nil {
 				cat := "documents"
-				if m.Kind == "image" || m.Kind == "video" || m.Kind == "audio" || m.Kind == "sticker" {
+				if m.Kind == "image" || m.Kind == "video" || m.Kind == "audio" {
 					cat = "media"
 				}
 				if category == "" || category == cat {
-					itemKind := m.Kind
-					if itemKind == "sticker" {
-						itemKind = "image"
+					// The small picture stays out of the list: with thousands of them that would be megabytes
+					thumb := m.ThumbURL
+					if m.Kind != "audio" && (thumb == "" || strings.HasPrefix(thumb, "data:")) {
+						thumb = "/api/thumb?accountId=" + url.QueryEscape(s.accountID) + "&messageId=" + url.QueryEscape(msgID)
 					}
 					items = append(items, domain.MediaItem{
 						MediaID:    m.MediaID,
 						MessageID:  msgID,
 						ChatID:     cID,
 						Category:   cat,
-						Kind:       itemKind,
+						Kind:       m.Kind,
 						MimeType:   m.MimeType,
 						FileName:   m.FileName,
 						URL:        m.FullURL,
-						ThumbURL:   m.ThumbURL,
+						ThumbURL:   thumb,
 						Caption:    m.Caption,
 						SizeBytes:  m.SizeBytes,
 						Width:      m.Width,

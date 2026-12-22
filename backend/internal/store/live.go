@@ -355,6 +355,26 @@ func (s *AccountStore) MessageFile(messageID string) (File, error) {
 	return f, nil
 }
 
+// Preview is the small picture that came inside a message; empty when there was none.
+func (s *AccountStore) Preview(messageID string) string {
+	var raw sql.NullString
+	_ = s.db.QueryRow("SELECT media_json FROM messages WHERE id = ? AND deleted_scope IS NULL;", messageID).Scan(&raw)
+	var m domain.MediaAttachment
+	readExtra(raw.String, &m)
+	if m.PreviewURL != "" {
+		return m.PreviewURL
+	}
+	return m.ThumbURL
+}
+
+// Nameless lists the people who are only a number so far, those with a chat first.
+func (s *AccountStore) Nameless() ([]string, error) {
+	return s.ids(`SELECT id FROM (
+		SELECT id, 0 AS later FROM chats WHERE is_group = 0 AND is_self_chat = 0 AND (title GLOB '+[0-9]*' OR title = 'Somebody on WhatsApp')
+		UNION ALL SELECT DISTINCT sender_id, 1 FROM messages WHERE from_me = 0 AND (sender_name GLOB '+[0-9]*' OR sender_name = 'Somebody on WhatsApp')
+	) GROUP BY id ORDER BY min(later), id;`)
+}
+
 // SetFile notes under which hash a message's file is kept.
 func (s *AccountStore) SetFile(messageID, sha256 string) error {
 	return s.write(func(tx *sql.Tx) error {

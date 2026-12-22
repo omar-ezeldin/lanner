@@ -3,10 +3,12 @@ package wa
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
@@ -76,6 +78,26 @@ func (m *Manager) File(ctx context.Context, accountID, msgID string) (path, mime
 		}
 	}
 	return "", "", "", domain.NewTransportError(domain.ErrCodeNotFound, "the file is not here", false)
+}
+
+// Thumb gives a small picture of a message's file without asking WhatsApp: the file itself
+// when it is a photo that is here, else the one that came with the message.
+func (m *Manager) Thumb(accountID, msgID string) (path string, small []byte, err error) {
+	acc, err := m.getAccount(accountID)
+	if err != nil {
+		return "", nil, err
+	}
+	if f, err := acc.store.MessageFile(msgID); err == nil && strings.HasPrefix(f.Mime, "image/") {
+		if blob, err := acc.media.FindByHash(f.SHA256); err == nil {
+			return blob.Path, nil, nil
+		}
+	}
+	if _, data, ok := strings.Cut(acc.store.Preview(msgID), ";base64,"); ok {
+		if small, err := base64.StdEncoding.DecodeString(data); err == nil {
+			return "", small, nil
+		}
+	}
+	return "", nil, domain.NewTransportError(domain.ErrCodeNotFound, "no picture", false)
 }
 
 // Upload takes in a file that is going to be sent, and says under which name.

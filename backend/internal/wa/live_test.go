@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	waBinary "go.mau.fi/whatsmeow/binary"
 	"os"
 	"path/filepath"
 	"strings"
@@ -421,5 +422,25 @@ func TestCommunityPictureIsAskedForAsOne(t *testing.T) {
 	c := a.community(&types.GroupInfo{JID: club, GroupName: types.GroupName{Name: "Club"}})
 	if !strings.Contains(c.AvatarURL, "community%3A"+club.User) || c.ID != club.String() {
 		t.Fatalf("%+v", c)
+	}
+}
+
+func TestUsernameInsteadOfANumber(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	a.handleEvent(&events.HistorySync{Data: &waHistorySync.HistorySync{
+		SyncType: waHistorySync.HistorySync_INITIAL_BOOTSTRAP.Enum(), Progress: proto.Uint32(100),
+		Conversations: []*waHistorySync.Conversation{{ID: proto.String(benJID.String()),
+			Messages: []*waHistorySync.HistorySyncMsg{web(benJID, "B1", false, benJID, time.Now().Unix(), says("hi"))}}},
+	}})
+	if ids, err := acc.store.Nameless(); err != nil || len(ids) != 1 {
+		t.Fatalf("%v %v", ids, err)
+	}
+	a.usernames.put(benJID, "@ben.k")
+	m.meet(acc)
+	if c, err := m.GetChat("acc", benJID.String()); err != nil || c.Title != "@ben.k" {
+		t.Fatalf("%q %v", c.Title, err)
+	}
+	if got := usernameIn(waBinary.Node{Tag: "user", Content: []waBinary.Node{{Tag: "username", Content: []byte("x")}}}); got != "x" {
+		t.Fatal(got)
 	}
 }

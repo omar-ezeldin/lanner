@@ -28,6 +28,7 @@ type Phone interface {
 	NewMessageID() string
 
 	Name(ctx context.Context, id string) string
+	AskUsernames(ctx context.Context, ids []string)
 	Chat(ctx context.Context, id, push string) domain.ChatSummary
 	Contacts(ctx context.Context) ([]domain.Contact, error)
 	Find(ctx context.Context, phone string) (string, error)
@@ -295,6 +296,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 				}
 			}
 			m.changed(acc)
+			go m.meet(acc)
 		})
 	}
 	c.OnLeft = func(chatID string) {
@@ -390,6 +392,27 @@ func (a *managedAccount) place(chatID string) bool {
 	}
 	pinned, archived, muted, until, found := phone.Place(context.Background(), chatID)
 	return found && a.store.SetPlace(chatID, pinned, archived, muted, until) == nil
+}
+
+// meet finds names for those who are only a number: from what came in since, or their username.
+func (m *Manager) meet(acc *managedAccount) {
+	phone := acc.phone()
+	ids, err := acc.store.Nameless()
+	if phone == nil || err != nil || len(ids) == 0 {
+		return
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer stop()
+	phone.AskUsernames(ctx, ids)
+	names := map[string]string{}
+	for _, id := range ids {
+		if name := phone.Name(ctx, id); name != "" && !strings.HasPrefix(name, "+") && name != nobody {
+			names[id] = name
+		}
+	}
+	if len(names) > 0 && acc.store.Rename(names) == nil {
+		m.changed(acc)
+	}
 }
 
 // settle takes over names, pins and mutes for everything that is here. They come on their

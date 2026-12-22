@@ -332,6 +332,10 @@ export interface LannerState {
   /** At its end: the next one, when somebody sent several and it wasn't heard yet. */
   finishVoiceNote: () => void;
   stopVoiceNote: () => void;
+  /** Its sound isn't there yet: it plays, and stands still. */
+  holdVoiceNote: () => void;
+  /** The sound goes on, from here. */
+  voiceGoesOn: (atMs: number) => void;
   /** Which voice message can be seen, of the one that plays. */
   setVoiceInView: (messageId: string | null) => void;
   /** For all that have no speed of their own. */
@@ -2323,6 +2327,20 @@ export const useLannerStore = create<LannerState>((set, get) => {
         },
       }));
     },
+
+    holdVoiceNote: () => {
+      if (get().voicePlayback.since === null) return;
+      set(({ voicePlayback: v }) => ({ voicePlayback: { ...v, progress: voicePlace(v), since: null } }));
+    },
+
+    voiceGoesOn: (atMs) =>
+      set(({ voicePlayback: v }) => ({
+        voicePlayback: {
+          ...v,
+          progress: Math.min(1, atMs / Math.max(1, v.note?.voiceNote?.durationMs ?? 0)),
+          since: v.isPlaying ? performance.now() : null,
+        },
+      })),
 
     stopVoiceNote: () => set(({ voicePlayback: v }) => ({ voicePlayback: { ...v, ...NO_VOICE } })),
 

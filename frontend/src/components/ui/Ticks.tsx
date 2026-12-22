@@ -23,7 +23,7 @@ export function Ticks({ status, className }: { status: MessageStatus; className?
   }
   const two = status !== 'sent';
   return (
-    <span className={cn('fade inline-flex', status === 'read' && 'text-(--c-read)', className)}>
+    <span className={cn('fade inline-flex', className, status === 'read' && 'text-(--c-read)')}>
       <svg
         width="17"
         height="12"

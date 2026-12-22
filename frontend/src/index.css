@@ -395,7 +395,40 @@
   transition: opacity calc(130ms * var(--slow, 1)) ease;
 }
 
+/* A row under the pointer: its colour comes up from a little smaller, and takes longer to go */
+.row-hover,
+.row-held {
+  position: relative;
+  isolation: isolate;
+}
+
+.row-hover::before,
+.row-held::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--c-hover);
+  opacity: 0;
+  transform: scale(0.96, 0.9);
+  transition:
+    opacity calc(260ms * var(--slow, 1)) ease,
+    transform calc(260ms * var(--slow, 1)) var(--ease);
+}
+
+.row-hover:hover::before,
+.row-held::before {
+  opacity: 1;
+  transform: none;
+  transition-duration: calc(120ms * var(--slow, 1)), calc(200ms * var(--slow, 1));
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .row-hover::before {
+    transform: none;
+  }
+
   .travel,
   .photo-row,
   .caret,

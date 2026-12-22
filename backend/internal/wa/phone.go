@@ -40,6 +40,7 @@ type ClientOptions struct {
 
 // WhatsmeowAdapter is one linked phone. Its keys are in <accountDir>/whatsmeow.db.
 type WhatsmeowAdapter struct {
+	usernames usernames
 	watched   atomic.Value // the chat that is open, as text
 	accountID string
 	db        *sql.DB
@@ -102,6 +103,7 @@ func NewWhatsmeowAdapter(ctx context.Context, accountID, accountDir string, call
 		return nil, fmt.Errorf("whatsmeow: get first device: %w", err)
 	}
 	a := &WhatsmeowAdapter{accountID: accountID, db: db, container: container, callbacks: callbacks, options: options}
+	a.usernames.load(filepath.Join(accountDir, "usernames.json"))
 	a.cli = whatsmeow.NewClient(device, waLog.Noop)
 	a.cli.InitialAutoReconnect = true
 	a.cli.AddEventHandler(a.handleEvent)

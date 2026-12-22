@@ -41,6 +41,46 @@ export function PhotoViewer({ onJumpToMessage }: { onJumpToMessage: (messageId: 
   return <AnimatePresence>{open && id && <Viewer key="viewer" id={id} photos={photos} onJumpToMessage={onJumpToMessage} />}</AnimatePresence>;
 }
 
+/** The small one until the photo is there, and in its place when it never comes. */
+function Picture({
+  photo,
+  imgRef,
+  className,
+  ...rest
+}: { photo: MediaItem; imgRef?: React.Ref<HTMLImageElement> } & React.ImgHTMLAttributes<HTMLImageElement>) {
+  const [state, setState] = useState<'loading' | 'there' | 'gone'>('loading');
+  const small = photo.thumbUrl && photo.thumbUrl !== photo.url ? photo.thumbUrl : undefined;
+  return (
+    <div className="relative flex h-full min-h-0 w-full items-center justify-center" onClick={(e) => e.target === e.currentTarget && useLannerStore.getState().setLightboxMediaId(null)}>
+      {small && (
+        <img
+          src={small}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
+          className="fade pointer-events-none absolute inset-0 h-full w-full object-contain blur-[6px]"
+          style={{ opacity: state === 'there' ? 0 : 0.75 }}
+        />
+      )}
+      <img
+        {...rest}
+        ref={imgRef}
+        src={photo.url ?? photo.thumbUrl ?? ''}
+        onLoad={() => setState('there')}
+        onError={() => setState('gone')}
+        className={className}
+        style={state === 'gone' ? { visibility: 'hidden', position: 'absolute' } : undefined}
+      />
+      {state !== 'there' && (
+        <p role="status" className="content-in absolute flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-[14px]">
+          {state === 'loading' ? 'Getting the photo' : 'This photo couldn’t be loaded'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** The photo flies out of its message, and back into it. */
 function Viewer({
   id,
@@ -94,7 +134,8 @@ function Viewer({
       const now = { transform: getComputedStyle(img).transform, opacity: getComputedStyle(back).opacity };
       for (const a of running.current) a.cancel();
       const box = img.getBoundingClientRect();
-      const from = prefersReducedMotion() ? null : placeOf(id);
+      // Not loaded yet, or never: it has no size to fly with
+      const from = prefersReducedMotion() || box.width < 8 || box.height < 8 ? null : placeOf(id);
       const away = from
         ? `translate(${from.left + from.width / 2 - box.left - box.width / 2}px, ${
             from.top + from.height / 2 - box.top - box.height / 2
@@ -113,8 +154,14 @@ function Viewer({
       };
     };
     // A video has its size at once
-    if (!(img instanceof HTMLImageElement) || img.complete) play();
-    else img.addEventListener('load', play, { once: true });
+    if (!isPresent || !(img instanceof HTMLImageElement) || img.complete) return play();
+    // Closed before it came: only the way out counts then
+    img.addEventListener('load', play, { once: true });
+    img.addEventListener('error', play, { once: true });
+    return () => {
+      img.removeEventListener('load', play);
+      img.removeEventListener('error', play);
+    };
     // Going to the next photo moves the row instead
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPresent]);
@@ -267,9 +314,9 @@ function Viewer({
                       <VideoPlayer video={p} on={here && isPresent} frameRef={here ? (imgRef as React.Ref<HTMLDivElement>) : undefined} />
                     </div>
                   ) : (
-                    <img
-                      ref={here ? (imgRef as React.Ref<HTMLImageElement>) : undefined}
-                      src={p.url ?? p.thumbUrl ?? ''}
+                    <Picture
+                      photo={p}
+                      imgRef={here ? (imgRef as React.Ref<HTMLImageElement>) : undefined}
                       data-viewing={here ? p.mediaId : undefined}
                       alt={here ? (p.caption ?? 'Photo') : ''}
                       draggable={false}

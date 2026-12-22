@@ -172,3 +172,27 @@ func TestDamagedFiles(t *testing.T) {
 		t.Fatal("ran a swapped file", err, ran)
 	}
 }
+
+func TestTheFeedIsEnough(t *testing.T) {
+	s, ran, ctx := newShop(t), []string{}, context.Background()
+	s.release("0.1.0-canary.9", nil)
+	s.release("0.1.0-canary.10", nil)
+	s.tags = nil // as good as an API that has had enough
+	s.files["/o/r/releases.atom"] = []byte(`<link rel="alternate" href="https://github.com/o/r/releases/tag/v0.1.0-canary.9"/>
+		<link href="https://github.com/o/r/releases/tag/v0.1.0-canary.10"/><link href="https://github.com/o/r/releases/tag/v9.0.0"/>`)
+	info, err := s.updater(t, "0.1.0-canary.2", &ran).Check(ctx)
+	if err != nil || info == nil || info.Version != "0.1.0-canary.10" {
+		t.Fatalf("%+v %v", info, err)
+	}
+}
+
+func TestItSaysWhatIsWrong(t *testing.T) {
+	for code, want := range map[int]string{403: "too many questions", 429: "too many questions", 502: "answered 502"} {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }))
+		u := New(Config{Version: "0.1.0-canary.2", Channel: "canary", Repo: "o/r", WebURL: s.URL, APIURL: s.URL})
+		if _, err := u.Check(context.Background()); err == nil || !strings.Contains(u.State().Error, want) {
+			t.Errorf("%d: %q", code, u.State().Error)
+		}
+		s.Close()
+	}
+}
