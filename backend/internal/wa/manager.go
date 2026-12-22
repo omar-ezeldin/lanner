@@ -41,6 +41,8 @@ type QRCodeEvent struct {
 type SendReceipt struct {
 	MessageID string
 	Timestamp time.Time
+	SenderJID string
+	Raw       []byte
 }
 
 // ClientCallbacks receives inbound WhatsApp events from an AccountClient.
@@ -54,6 +56,23 @@ type ClientCallbacks struct {
 	OnPollVote       func(chatID, pollMsgID, voterID string, selectedOptionHashes [][]byte)
 	OnReceipt        func(chatID string, msgIDs []string, status domain.MessageStatus)
 	OnPresence       func(chatID, participantID, participantName string, state domain.PresenceState, lastSeenAt string)
+
+	OnPaired        func(phone string)
+	OnMe            func(name string)
+	OnHistory       func(h store.History, progress int)
+	OnSettled       func() // names, pins and mutes from the phone are there
+	OnNames         func(names map[string]string)
+	OnGroups        func(groups []domain.ChatDetails, all bool)
+	OnLeft          func(chatID string)
+	OnPicture       func(id string)
+	OnPlace         func(chatID string)
+	OnStar          func(msgID string, starred bool)
+	OnPin           func(chatID, msgID string, pinned bool)
+	OnPersonReceipt func(chatID string, r store.Receipt)
+	OnReadElsewhere func(chatID string, read bool)
+	OnChatGone      func(chatID string, deleted bool)
+	OnSameChat      func(oldID string, chat domain.ChatSummary)
+	OnDisappear     func(chatID string, seconds uint32)
 }
 
 // AccountClient abstracts a single linked WhatsApp account session.
@@ -106,6 +125,8 @@ type managedAccount struct {
 	media   *media.Cache
 	client  AccountClient
 	dir     string
+
+	syncTimer *time.Timer
 }
 
 func (a *managedAccount) snapshot() domain.AccountSummary {
@@ -177,6 +198,8 @@ type Manager struct {
 	subsMu    sync.RWMutex
 	nextSubID int
 	subs      map[int]func(domain.TransportEvent)
+
+	live
 }
 
 // NewManager opens dataDir, loads any persisted account workspaces, and returns a Manager.
@@ -205,6 +228,7 @@ func NewManager(dataDir string, opts ...Option) (*Manager, error) {
 		}
 	}
 
+	m.loadSettings()
 	if err := m.loadRegistry(); err != nil {
 		_ = m.Close()
 		return nil, err
@@ -349,12 +373,21 @@ func (m *Manager) AttachClient(accountID string, client AccountClient) error {
 
 // CallbacksFor returns the inbound ClientCallbacks wired to accountID's store and event bus.
 func (m *Manager) CallbacksFor(accountID string) ClientCallbacks {
+	c := m.messageCallbacks(accountID)
+	m.addLiveCallbacks(accountID, &c)
+	return c
+}
+
+func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 	return ClientCallbacks{
 		OnConnection: func(state domain.ConnectionState, reason string) {
 			acc, err := m.getAccount(accountID)
 			if err != nil {
 				return
 			}
+			acc.mu.Lock()
+			acc.summary.Problem = reason
+			acc.mu.Unlock()
 			snap := acc.setConnection(state)
 			m.Emit(domain.TransportEvent{
 				Type:      "account.connection",
@@ -407,6 +440,13 @@ func (m *Manager) CallbacksFor(accountID string) ClientCallbacks {
 			if msg.CreatedAt == "" {
 				msg.CreatedAt = nowISO()
 			}
+			// The server repeats what it isn't sure arrived
+			if acc.store.HasMessage(msg.ID) {
+				return
+			}
+			if phone := acc.phone(); phone != nil {
+				m.ensureChat(acc, phone, msg)
+			}
 			if !acc.store.HasChat(msg.ChatID) {
 				title := msg.SenderName
 				if title == "" {
@@ -426,11 +466,15 @@ func (m *Manager) CallbacksFor(accountID string) ClientCallbacks {
 			}
 			if !msg.FromMe {
 				_ = acc.store.IncrementUnread(msg.ChatID)
+			} else {
+				// Whoever answers on the phone has read it there
+				_ = acc.store.MarkRead(msg.ChatID, "")
 			}
 			stored, err := acc.store.GetMessage(msg.ID)
 			if err != nil {
 				stored = msg
 			}
+			stored = acc.withQuotes([]domain.MessageRecord{stored})[0]
 			m.Emit(domain.TransportEvent{
 				Type:      "message.created",
 				AccountID: accountID,
@@ -512,31 +556,7 @@ func (m *Manager) CallbacksFor(accountID string) ClientCallbacks {
 			if err != nil {
 				return
 			}
-			if strings.TrimSpace(emoji) == "" {
-				// Empty emoji clears prior reaction by senderID.
-				msg, err := acc.store.GetMessage(msgID)
-				if err != nil {
-					return
-				}
-				filtered := make([]domain.Reaction, 0, len(msg.Reactions))
-				for _, r := range msg.Reactions {
-					if r.SenderID != senderID {
-						filtered = append(filtered, r)
-					}
-				}
-				msg.Reactions = filtered
-				if err := acc.store.UpsertMessage(msg); err != nil {
-					return
-				}
-				m.Emit(domain.TransportEvent{
-					Type:      "message.updated",
-					AccountID: accountID,
-					ChatID:    chatID,
-					Message:   &msg,
-				})
-				return
-			}
-			updated, err := acc.store.ToggleReaction(chatID, msgID, senderID, senderName, fromMe, emoji)
+			updated, err := acc.store.SetReaction(msgID, domain.Reaction{SenderID: senderID, SenderName: senderName, FromMe: fromMe, Emoji: emoji})
 			if err != nil {
 				return
 			}
@@ -770,6 +790,12 @@ func (m *Manager) GetChat(accountID, chatID string) (domain.ChatDetails, error) 
 	if d.Participants == nil {
 		d.Participants = []domain.ChatParticipant{}
 	}
+	if d.PhoneNumber == "" {
+		d.PhoneNumber = numberOf(chatID)
+	}
+	if phone := acc.phone(); phone != nil && !d.IsGroup {
+		go phone.Watch(context.Background(), chatID)
+	}
 	return d, nil
 }
 
@@ -777,6 +803,17 @@ func (m *Manager) GetChat(accountID, chatID string) (domain.ChatDetails, error) 
 func (m *Manager) TogglePin(accountID, chatID string, pinned *bool) (domain.ChatSummary, error) {
 	acc, err := m.getAccount(accountID)
 	if err != nil {
+		return domain.ChatSummary{}, err
+	}
+	if pinned == nil {
+		now, err := acc.store.GetChat(chatID)
+		if err != nil {
+			return domain.ChatSummary{}, mapStoreErr(err)
+		}
+		want := !now.IsPinned
+		pinned = &want
+	}
+	if err := acc.tellPhone(chatID, ChatSetting{Pinned: pinned}); err != nil {
 		return domain.ChatSummary{}, err
 	}
 	chat, err := acc.store.SetChatPin(chatID, pinned)
@@ -795,6 +832,17 @@ func (m *Manager) TogglePin(accountID, chatID string, pinned *bool) (domain.Chat
 func (m *Manager) ToggleArchive(accountID, chatID string, archived *bool) (domain.ChatSummary, error) {
 	acc, err := m.getAccount(accountID)
 	if err != nil {
+		return domain.ChatSummary{}, err
+	}
+	if archived == nil {
+		now, err := acc.store.GetChat(chatID)
+		if err != nil {
+			return domain.ChatSummary{}, mapStoreErr(err)
+		}
+		want := !now.IsArchived
+		archived = &want
+	}
+	if err := acc.tellPhone(chatID, ChatSetting{Archived: archived}); err != nil {
 		return domain.ChatSummary{}, err
 	}
 	chat, err := acc.store.SetChatArchive(chatID, archived)
@@ -820,6 +868,23 @@ func (m *Manager) ToggleMute(accountID, chatID string, muted *bool, mutedUntil *
 	if err != nil {
 		return domain.ChatSummary{}, err
 	}
+	if muted == nil {
+		now, err := acc.store.GetChat(chatID)
+		if err != nil {
+			return domain.ChatSummary{}, mapStoreErr(err)
+		}
+		want := !now.IsMuted
+		muted = &want
+	}
+	set := ChatSetting{Muted: muted}
+	if mutedUntil != nil {
+		if until, err := time.Parse(time.RFC3339, *mutedUntil); err == nil {
+			set.MutedUntil = &until
+		}
+	}
+	if err := acc.tellPhone(chatID, set); err != nil {
+		return domain.ChatSummary{}, err
+	}
 	chat, err := acc.store.SetChatMute(chatID, muted, mutedUntil)
 	if err != nil {
 		return domain.ChatSummary{}, mapStoreErr(err)
@@ -838,8 +903,13 @@ func (m *Manager) MarkRead(accountID, chatID, upToMessageID string) error {
 	if err != nil {
 		return err
 	}
+	unread, _ := acc.store.UnreadIncoming(chatID)
 	if err := acc.store.MarkRead(chatID, upToMessageID); err != nil {
 		return mapStoreErr(err)
+	}
+	_ = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) { e.MarkedUnread = false })
+	if phone := acc.phone(); phone != nil {
+		go func() { _ = phone.MarkRead(context.Background(), chatID, unread) }()
 	}
 	if details, err := acc.store.GetChat(chatID); err == nil {
 		cs := details.ChatSummary
@@ -911,7 +981,7 @@ func (m *Manager) ListMessages(accountID, chatID, beforeCursor, afterCursor stri
 	if items == nil {
 		items = []domain.MessageRecord{}
 	}
-	return items, prev, next, nil
+	return acc.withQuotes(items), prev, next, nil
 }
 
 // SendMessage persists an outgoing message, forwards to the live AccountClient when attached,
@@ -946,6 +1016,10 @@ func (m *Manager) SendMessage(ctx context.Context, input domain.SendMessageInput
 		if input.Poll == nil || strings.TrimSpace(input.Poll.Question) == "" || len(input.Poll.Options) < 2 {
 			return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, "poll requires a question and at least 2 options", false)
 		}
+	}
+
+	if phone := acc.phone(); phone != nil {
+		return m.sendLive(ctx, acc, phone, kind, input)
 	}
 
 	msgID := "msg-" + uuid.NewString()
@@ -1144,7 +1218,7 @@ func (m *Manager) ToggleReaction(ctx context.Context, accountID, chatID, message
 				break
 			}
 		}
-		if err := cli.SendReaction(ctx, chatID, target.SenderID, target.FromMe, messageID, sendEmoji); err != nil {
+		if err := cli.SendReaction(ctx, chatID, target.Sender(), target.FromMe, messageID, sendEmoji); err != nil {
 			return domain.MessageRecord{}, err
 		}
 	}
@@ -1167,6 +1241,15 @@ func (m *Manager) StarMessage(accountID, chatID, messageID string, starred bool)
 	acc, err := m.getAccount(accountID)
 	if err != nil {
 		return domain.MessageRecord{}, err
+	}
+	if phone := acc.phone(); phone != nil {
+		msg, err := acc.store.GetMessage(messageID)
+		if err != nil {
+			return domain.MessageRecord{}, mapStoreErr(err)
+		}
+		if err := phone.Star(context.Background(), chatID, msg.Sender(), msg.FromMe, messageID, starred); err != nil {
+			return domain.MessageRecord{}, err
+		}
 	}
 	updated, err := acc.store.StarMessage(chatID, messageID, starred)
 	if err != nil {
@@ -1200,7 +1283,7 @@ func (m *Manager) VotePoll(ctx context.Context, accountID, chatID, messageID, op
 		return domain.MessageRecord{}, err
 	}
 	if cli := acc.getClient(); cli != nil {
-		if err := cli.VotePoll(ctx, chatID, target.SenderID, target.FromMe, messageID, selected); err != nil {
+		if err := cli.VotePoll(ctx, chatID, target.Sender(), target.FromMe, messageID, selected); err != nil {
 			return domain.MessageRecord{}, err
 		}
 	}
@@ -1427,6 +1510,7 @@ func (m *Manager) Close() error {
 		return nil
 	}
 	m.closed = true
+	m.stopLinkLocked()
 	accs := make([]*managedAccount, 0, len(m.accounts))
 	for _, acc := range m.accounts {
 		accs = append(accs, acc)
@@ -1491,6 +1575,7 @@ func (m *Manager) openManagedAccountLocked(cfg AccountConfig) (*managedAccount, 
 		_ = st.Close()
 		return nil, domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
 	}
+	_ = st.FailUnsent()
 	return &managedAccount{
 		summary: domain.AccountSummary{
 			ID:              cfg.ID,

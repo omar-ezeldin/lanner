@@ -117,8 +117,8 @@ func (m *Manager) seedPersonal(base time.Time) error {
 		{
 			ID: "p-ziad-5", ChatID: "chat-ziad", AccountID: acc, SenderID: "me", SenderName: "Karim Adel", SenderColor: "#10B981",
 			FromMe: true, Kind: domain.MessageKindText,
-			Body:      "Per-message Unicode strong-character detection. Every bubble sets its own dir and lang=\"ar\" automatically. Check https://lanner.dev/docs/bidi",
-			Dir:       domain.TextDirectionLTR, Status: domain.MessageStatusRead, IsStarred: true,
+			Body: "Per-message Unicode strong-character detection. Every bubble sets its own dir and lang=\"ar\" automatically. Check https://lanner.dev/docs/bidi",
+			Dir:  domain.TextDirectionLTR, Status: domain.MessageStatusRead, IsStarred: true,
 			Reactions: []domain.Reaction{{Emoji: "🔥", SenderID: "user-ziad", SenderName: "Ziad Hany", FromMe: false, UpdatedAt: seedTime(base, 120)}},
 			CreatedAt: seedTime(base, 140),
 		},
@@ -135,8 +135,8 @@ func (m *Manager) seedPersonal(base time.Time) error {
 		{
 			ID: "p-ziad-7", ChatID: "chat-ziad", AccountID: acc, SenderID: "user-ziad", SenderName: "Ziad Hany", SenderColor: "#34D399",
 			FromMe: false, Kind: domain.MessageKindText,
-			Body:      "جاهز نجرب الـ Go daemon الجديد بالليل؟",
-			Dir:       domain.TextDirectionRTL, Status: domain.MessageStatusDelivered,
+			Body: "جاهز نجرب الـ Go daemon الجديد بالليل؟",
+			Dir:  domain.TextDirectionRTL, Status: domain.MessageStatusDelivered,
 			Reactions: []domain.Reaction{},
 			CreatedAt: seedTime(base, 4),
 		},
@@ -305,7 +305,7 @@ func (m *Manager) seedPersonal(base time.Time) error {
 
 	return st.UpsertBackup(domain.BackupInfo{
 		ID: "bkp-personal-001", AccountID: acc, AccountName: "Personal",
-		FilePath: "~/Lanner/backups/personal-2026-12-19.lanner-backup",
+		FilePath:  "~/Lanner/backups/personal-2026-12-19.lanner-backup",
 		SizeBytes: 2_480_192, MessageCount: 16, MediaCount: 2, ChatCount: 5,
 		Encrypted: true, IncludesMedia: true,
 		SHA256:    "9e12a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d8e0f2",
@@ -384,8 +384,8 @@ func (m *Manager) seedWork(base time.Time) error {
 		{
 			ID: "w-ops-1", ChatID: "chat-release-ops", AccountID: acc, SenderID: "user-hana", SenderName: "Hana Samir", SenderColor: "#34D399",
 			FromMe: false, Kind: domain.MessageKindText,
-			Body:      "Canary manifest signed with lanner-ed25519-2026: https://github.com/omar-ezeldin/lanner/releases/tag/v0.2.0-canary.4",
-			Dir:       domain.TextDirectionLTR, Status: domain.MessageStatusDelivered, Reactions: []domain.Reaction{},
+			Body: "Canary manifest signed with lanner-ed25519-2026: https://github.com/omar-ezeldin/lanner/releases/tag/v0.2.0-canary.4",
+			Dir:  domain.TextDirectionLTR, Status: domain.MessageStatusDelivered, Reactions: []domain.Reaction{},
 			CreatedAt: seedTime(base, 15),
 		},
 	}
@@ -410,7 +410,7 @@ func (m *Manager) seedWork(base time.Time) error {
 
 	return st.UpsertBackup(domain.BackupInfo{
 		ID: "bkp-work-001", AccountID: acc, AccountName: "Work",
-		FilePath: fmt.Sprintf("~/Lanner/backups/work-%s.lanner-backup", base.Format("2006-01-02")),
+		FilePath:  fmt.Sprintf("~/Lanner/backups/work-%s.lanner-backup", base.Format("2006-01-02")),
 		SizeBytes: 9_840_120, MessageCount: 6, MediaCount: 1, ChatCount: 3,
 		Encrypted: true, IncludesMedia: true,
 		SHA256:    "c7f19283a04be61d348f9a1c72e450b6d18a93f04c612e85ab9401d2e7365f09",

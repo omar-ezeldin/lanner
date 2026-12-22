@@ -1,0 +1,574 @@
+package store
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/omar-ezeldin/lanner/backend/internal/domain"
+)
+
+const schemaV2 = `
+ALTER TABLE chats ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';
+-- Opened from the contacts, nothing written yet: not in the list
+ALTER TABLE chats ADD COLUMN is_new INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE messages ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE messages ADD COLUMN sender_jid TEXT NOT NULL DEFAULT '';
+ALTER TABLE messages ADD COLUMN raw BLOB;
+CREATE INDEX idx_messages_sender ON messages (sender_id);
+CREATE TABLE receipts (
+	message_id   TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+	person_id    TEXT NOT NULL,
+	delivered_at TEXT NOT NULL DEFAULT '',
+	read_at      TEXT NOT NULL DEFAULT '',
+	played_at    TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (message_id, person_id)
+);
+`
+
+func readExtra(raw string, into any) {
+	if raw != "" && raw != "{}" {
+		_ = json.Unmarshal([]byte(raw), into)
+	}
+}
+
+func writeExtra(from any) string {
+	raw, err := json.Marshal(from)
+	if err != nil {
+		return "{}"
+	}
+	return string(raw)
+}
+
+func (s *AccountStore) write(do func(tx *sql.Tx) error) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if s.db == nil {
+		return errors.New("store: database closed")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := do(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// History is one piece of what the phone hands over after linking.
+type History struct {
+	Chats    []domain.ChatSummary
+	Messages []domain.MessageRecord
+	Receipts []Receipt
+}
+
+// AddHistory takes in old chats and messages. What is here already is newer and stays as it is.
+func (s *AccountStore) AddHistory(h History) error {
+	err := s.write(func(tx *sql.Tx) error {
+		add, err := tx.Prepare(`
+INSERT INTO chats (id, account_id, title, is_group, is_self_chat, avatar_color, avatar_url, unread_count,
+	is_pinned, is_archived, is_muted, muted_until, last_activity_at, extra, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO NOTHING;`)
+		if err != nil {
+			return err
+		}
+		defer add.Close()
+		for _, c := range h.Chats {
+			now := nowISO()
+			if _, err := add.Exec(c.ID, s.accountID, c.Title, boolToInt(c.IsGroup), boolToInt(c.IsSelfChat), c.AvatarColor,
+				c.AvatarURL, c.UnreadCount, boolToInt(c.IsPinned), boolToInt(c.IsArchived), boolToInt(c.IsMuted), c.MutedUntil,
+				"", writeExtra(c.ChatExtra), now, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	fresh := make([]domain.MessageRecord, 0, len(h.Messages))
+	for _, m := range h.Messages {
+		if !s.HasMessage(m.ID) {
+			fresh = append(fresh, m)
+		}
+	}
+	for len(fresh) > 0 {
+		n := min(len(fresh), 500)
+		if err := s.UpsertMessagesBatch(fresh[:n]); err != nil {
+			return err
+		}
+		fresh = fresh[n:]
+	}
+
+	return s.write(func(tx *sql.Tx) error {
+		for _, r := range h.Receipts {
+			if err := putReceipt(tx, r); err != nil {
+				return err
+			}
+		}
+		for _, c := range h.Chats {
+			at := normalizeTimestamp(c.LastActivityAt)
+			if at == "" {
+				at = nowISO()
+			}
+			if _, err := tx.Exec(`UPDATE chats SET last_activity_at = ?, is_new = (is_group = 0 AND is_self_chat = 0)
+				WHERE id = ? AND last_message_id IS NULL;`, at, c.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// HasMessage reports whether a message is stored.
+func (s *AccountStore) HasMessage(id string) bool {
+	var one int
+	return s.db.QueryRow("SELECT 1 FROM messages WHERE id = ?;", id).Scan(&one) == nil
+}
+
+// AddChat makes a chat that nothing is written in yet; one that exists stays as it is.
+func (s *AccountStore) AddChat(c domain.ChatSummary, listed bool) error {
+	return s.write(func(tx *sql.Tx) error {
+		now := nowISO()
+		at := normalizeTimestamp(c.LastActivityAt)
+		if at == "" {
+			at = now
+		}
+		_, err := tx.Exec(`
+INSERT INTO chats (id, account_id, title, is_group, is_self_chat, avatar_color, avatar_url, last_activity_at, extra, is_new, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING;`,
+			c.ID, s.accountID, c.Title, boolToInt(c.IsGroup), boolToInt(c.IsSelfChat), c.AvatarColor, c.AvatarURL, at,
+			writeExtra(c.ChatExtra), boolToInt(!listed), now, now)
+		return err
+	})
+}
+
+// ChangeExtra changes what is kept beside a chat's own columns.
+func (s *AccountStore) ChangeExtra(chatID string, change func(*domain.ChatExtra)) error {
+	return s.write(func(tx *sql.Tx) error {
+		var raw string
+		if err := tx.QueryRow("SELECT extra FROM chats WHERE id = ?;", chatID).Scan(&raw); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		var extra domain.ChatExtra
+		readExtra(raw, &extra)
+		change(&extra)
+		_, err := tx.Exec("UPDATE chats SET extra = ?, updated_at = ? WHERE id = ?;", writeExtra(extra), nowISO(), chatID)
+		return err
+	})
+}
+
+// PinMessage pins one message for the chat; the one pinned before gives way.
+func (s *AccountStore) PinMessage(chatID, messageID string, pinned bool) (changed []string, err error) {
+	err = s.write(func(tx *sql.Tx) error {
+		if pinned {
+			rows, err := tx.Query("SELECT id FROM messages WHERE chat_id = ? AND json_extract(extra, '$.isPinned') = 1;", chatID)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var id string
+				if err := rows.Scan(&id); err != nil {
+					rows.Close()
+					return err
+				}
+				changed = append(changed, id)
+			}
+			rows.Close()
+			if _, err := tx.Exec("UPDATE messages SET extra = json_remove(extra, '$.isPinned') WHERE chat_id = ? AND json_extract(extra, '$.isPinned') = 1;", chatID); err != nil {
+				return err
+			}
+			changed = append(changed, messageID)
+			_, err = tx.Exec("UPDATE messages SET extra = json_set(extra, '$.isPinned', json('true')) WHERE id = ? AND chat_id = ?;", messageID, chatID)
+			return err
+		}
+		changed = append(changed, messageID)
+		_, err := tx.Exec("UPDATE messages SET extra = json_remove(extra, '$.isPinned') WHERE id = ? AND chat_id = ?;", messageID, chatID)
+		return err
+	})
+	return changed, err
+}
+
+// SetReaction is one person's reaction on a message; no emoji takes it away.
+func (s *AccountStore) SetReaction(messageID string, r domain.Reaction) (domain.MessageRecord, error) {
+	if !s.HasMessage(messageID) {
+		return domain.MessageRecord{}, ErrNotFound
+	}
+	err := s.write(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("DELETE FROM message_reactions WHERE message_id = ? AND sender_id = ?;", messageID, r.SenderID); err != nil {
+			return err
+		}
+		if strings.TrimSpace(r.Emoji) == "" {
+			return nil
+		}
+		_, err := tx.Exec("INSERT INTO message_reactions (message_id, sender_id, emoji, sender_name, from_me, updated_at) VALUES (?, ?, ?, ?, ?, ?);",
+			messageID, r.SenderID, r.Emoji, r.SenderName, boolToInt(r.FromMe), nowISO())
+		return err
+	})
+	if err != nil {
+		return domain.MessageRecord{}, err
+	}
+	return s.GetMessage(messageID)
+}
+
+// Unread is a message that its sender could be told was read.
+type Unread struct{ ID, SenderJID string }
+
+// UnreadIncoming lists what others wrote in a chat and nobody read yet, newest first.
+func (s *AccountStore) UnreadIncoming(chatID string) ([]Unread, error) {
+	rows, err := s.db.Query("SELECT id, sender_jid FROM messages WHERE chat_id = ? AND from_me = 0 AND status != 'read' ORDER BY created_at DESC LIMIT 200;", chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Unread
+	for rows.Next() {
+		var u Unread
+		if err := rows.Scan(&u.ID, &u.SenderJID); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// Receipt says that somebody got, read or played a message.
+type Receipt struct {
+	MessageID, PersonID           string
+	DeliveredAt, ReadAt, PlayedAt string
+}
+
+func putReceipt(tx *sql.Tx, r Receipt) error {
+	_, err := tx.Exec(`
+INSERT INTO receipts (message_id, person_id, delivered_at, read_at, played_at)
+SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM messages WHERE id = ?)
+ON CONFLICT(message_id, person_id) DO UPDATE SET
+	delivered_at = CASE WHEN delivered_at = '' THEN excluded.delivered_at ELSE delivered_at END,
+	read_at      = CASE WHEN read_at = '' THEN excluded.read_at ELSE read_at END,
+	played_at    = CASE WHEN played_at = '' THEN excluded.played_at ELSE played_at END;`,
+		r.MessageID, r.PersonID, r.DeliveredAt, r.ReadAt, r.PlayedAt, r.MessageID)
+	return err
+}
+
+// AddReceipt keeps it and returns the message's status now. In a group that is
+// what everybody has done, not the first one.
+func (s *AccountStore) AddReceipt(chatID string, r Receipt) (domain.MessageStatus, error) {
+	msg, err := s.GetMessage(r.MessageID)
+	if err != nil {
+		return "", err
+	}
+	if !msg.FromMe || msg.ChatID != chatID {
+		return "", ErrNotFound
+	}
+	if err := s.write(func(tx *sql.Tx) error { return putReceipt(tx, r) }); err != nil {
+		return "", err
+	}
+	var others, got, read int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM chat_participants WHERE chat_id = ? AND id != 'me';", chatID).Scan(&others)
+	if err := s.db.QueryRow("SELECT COUNT(*), COALESCE(SUM(read_at != '' OR played_at != ''), 0) FROM receipts WHERE message_id = ?;", r.MessageID).Scan(&got, &read); err != nil {
+		return "", err
+	}
+	others = max(others, 1)
+	status := domain.MessageStatusSent
+	if read >= others {
+		status = domain.MessageStatusRead
+	} else if got >= others {
+		status = domain.MessageStatusDelivered
+	}
+	if err := s.UpdateMessageStatus(chatID, r.MessageID, status); err != nil {
+		return "", err
+	}
+	now, err := s.GetMessage(r.MessageID)
+	return now.Status, err
+}
+
+// MessageInfo says who got a message, and when.
+func (s *AccountStore) MessageInfo(chatID, messageID string) (domain.MessageInfo, error) {
+	msg, err := s.GetMessage(messageID)
+	if err != nil {
+		return domain.MessageInfo{}, err
+	}
+	if msg.ChatID != chatID {
+		return domain.MessageInfo{}, ErrNotFound
+	}
+	info := domain.MessageInfo{SentAt: msg.CreatedAt}
+	var group bool
+	_ = s.db.QueryRow("SELECT is_group FROM chats WHERE id = ?;", chatID).Scan(&group)
+	if !group {
+		err := s.db.QueryRow("SELECT delivered_at, read_at, played_at FROM receipts WHERE message_id = ? LIMIT 1;", messageID).
+			Scan(&info.DeliveredAt, &info.ReadAt, &info.PlayedAt)
+		if errors.Is(err, sql.ErrNoRows) {
+			err = nil
+		}
+		return info, err
+	}
+	rows, err := s.db.Query(`
+SELECT p.id, p.display_name, COALESCE(r.delivered_at, ''), COALESCE(r.read_at, '')
+FROM chat_participants p LEFT JOIN receipts r ON r.message_id = ? AND r.person_id = p.id
+WHERE p.chat_id = ? AND p.id != 'me' ORDER BY r.read_at DESC, p.display_name;`, messageID, chatID)
+	if err != nil {
+		return info, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p domain.MessageInfoPerson
+		if err := rows.Scan(&p.ID, &p.Name, &p.DeliveredAt, &p.ReadAt); err != nil {
+			return info, err
+		}
+		info.People = append(info.People, p)
+	}
+	return info, rows.Err()
+}
+
+// File is what has to be known to hand out a message's file.
+type File struct {
+	SHA256, Mime, Name string
+	Raw                []byte
+}
+
+// MessageFile finds the file of a message.
+func (s *AccountStore) MessageFile(messageID string) (File, error) {
+	var f File
+	var sha, media, voice sql.NullString
+	err := s.db.QueryRow("SELECT media_sha256, media_json, voice_note_json, raw FROM messages WHERE id = ? AND deleted_scope IS NULL;", messageID).
+		Scan(&sha, &media, &voice, &f.Raw)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !media.Valid && !voice.Valid) {
+		return f, ErrNotFound
+	}
+	if err != nil {
+		return f, err
+	}
+	f.SHA256 = sha.String
+	var m domain.MediaAttachment
+	readExtra(media.String, &m)
+	readExtra(voice.String, &m)
+	f.Mime, f.Name = m.MimeType, m.FileName
+	return f, nil
+}
+
+// SetFile notes under which hash a message's file is kept.
+func (s *AccountStore) SetFile(messageID, sha256 string) error {
+	return s.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE messages SET media_sha256 = ? WHERE id = ?;", sha256, messageID)
+		return err
+	})
+}
+
+// Raw is a message as WhatsApp sent it; nil when it wasn't kept.
+func (s *AccountStore) Raw(messageID string) []byte {
+	var raw []byte
+	_ = s.db.QueryRow("SELECT raw FROM messages WHERE id = ?;", messageID).Scan(&raw)
+	return raw
+}
+
+// SetRaw keeps a message as it went out.
+func (s *AccountStore) SetRaw(messageID string, raw []byte) error {
+	return s.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE messages SET raw = ? WHERE id = ?;", raw, messageID)
+		return err
+	})
+}
+
+// Fail notes that a message wasn't sent.
+func (s *AccountStore) Fail(messageID string) error {
+	return s.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE messages SET status = 'failed' WHERE id = ? AND status = 'sending';", messageID)
+		return err
+	})
+}
+
+// FailUnsent is for the start: what was on its way when the program ended didn't arrive.
+func (s *AccountStore) FailUnsent() error {
+	return s.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE messages SET status = 'failed' WHERE status = 'sending';")
+		return err
+	})
+}
+
+// Clear takes all messages of a chat away.
+func (s *AccountStore) Clear(chatID string) error {
+	return s.write(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("DELETE FROM messages WHERE chat_id = ?;", chatID); err != nil {
+			return err
+		}
+		_, err := tx.Exec("UPDATE chats SET last_message_id = NULL, unread_count = 0 WHERE id = ?;", chatID)
+		return err
+	})
+}
+
+// DeleteChat takes a chat away with everything in it.
+func (s *AccountStore) DeleteChat(chatID string) error {
+	return s.write(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("DELETE FROM messages WHERE chat_id = ?;", chatID); err != nil {
+			return err
+		}
+		_, err := tx.Exec("DELETE FROM chats WHERE id = ?;", chatID)
+		return err
+	})
+}
+
+// MoveChat puts a chat under another address: WhatsApp has two for the same person,
+// and sometimes the second one becomes known later.
+func (s *AccountStore) MoveChat(from string, to domain.ChatSummary) error {
+	if err := s.AddChat(to, true); err != nil {
+		return err
+	}
+	return s.write(func(tx *sql.Tx) error {
+		for _, q := range []string{
+			"UPDATE messages SET chat_id = ?2 WHERE chat_id = ?1;",
+			"UPDATE messages SET sender_id = ?2 WHERE sender_id = ?1;",
+			`UPDATE chats SET unread_count = unread_count + COALESCE((SELECT unread_count FROM chats WHERE id = ?1), 0) WHERE id = ?2;`,
+			`UPDATE chats SET (last_message_id, last_activity_at) =
+				(SELECT id, created_at FROM messages WHERE chat_id = ?2 ORDER BY created_at DESC, id DESC LIMIT 1)
+				WHERE id = ?2 AND EXISTS (SELECT 1 FROM messages WHERE chat_id = ?2);`,
+			"DELETE FROM chats WHERE id = ?1 AND ?2 != '';",
+		} {
+			if _, err := tx.Exec(q, from, to.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// PutGroups takes over names, members and rules of groups. The rest of the chat stays.
+func (s *AccountStore) PutGroups(groups []domain.ChatDetails) error {
+	return s.write(func(tx *sql.Tx) error {
+		for _, g := range groups {
+			now := nowISO()
+			created := normalizeTimestamp(g.CreatedAt)
+			if created == "" {
+				created = now
+			}
+			if _, err := tx.Exec(`
+INSERT INTO chats (id, account_id, title, is_group, avatar_color, avatar_url, last_activity_at, description, created_at, updated_at)
+VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET title = excluded.title, description = excluded.description, created_at = excluded.created_at,
+	is_group = 1, is_new = 0;`,
+				g.ID, s.accountID, g.Title, g.AvatarColor, g.AvatarURL, created, g.Description, created, now); err != nil {
+				return err
+			}
+			var raw string
+			if err := tx.QueryRow("SELECT extra FROM chats WHERE id = ?;", g.ID).Scan(&raw); err != nil {
+				return err
+			}
+			var extra domain.ChatExtra
+			readExtra(raw, &extra)
+			extra.Community, extra.AdminsOnly, extra.HasLeft = g.Community, g.AdminsOnly, false
+			if _, err := tx.Exec("UPDATE chats SET extra = ? WHERE id = ?;", writeExtra(extra), g.ID); err != nil {
+				return err
+			}
+			if _, err := tx.Exec("DELETE FROM chat_participants WHERE chat_id = ?;", g.ID); err != nil {
+				return err
+			}
+			for _, p := range g.Participants {
+				if _, err := tx.Exec(`INSERT OR REPLACE INTO chat_participants (chat_id, id, display_name, phone_number, avatar_color, avatar_url, role)
+					VALUES (?, ?, ?, ?, ?, ?, ?);`, g.ID, p.ID, p.DisplayName, p.PhoneNumber, p.AvatarColor, p.AvatarURL, p.Role); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// ids runs a query that gives one text a row.
+func (s *AccountStore) ids(query string, args ...any) ([]string, error) {
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ChatIDs lists the chats; groups only, or people only.
+func (s *AccountStore) ChatIDs(groups bool) ([]string, error) {
+	return s.ids("SELECT id FROM chats WHERE is_group = ?;", boolToInt(groups))
+}
+
+// People lists everybody who is named somewhere.
+func (s *AccountStore) People() ([]string, error) {
+	return s.ids(`SELECT id FROM chats WHERE is_group = 0 AND is_self_chat = 0
+		UNION SELECT DISTINCT sender_id FROM messages WHERE from_me = 0
+		UNION SELECT DISTINCT id FROM chat_participants WHERE id != 'me';`)
+}
+
+// Rename takes over names: as chats, as senders and as members.
+func (s *AccountStore) Rename(names map[string]string) error {
+	return s.write(func(tx *sql.Tx) error {
+		for _, q := range []string{
+			"UPDATE chats SET title = ?1 WHERE id = ?2 AND is_group = 0 AND is_self_chat = 0 AND title != ?1;",
+			"UPDATE messages SET sender_name = ?1 WHERE sender_id = ?2 AND from_me = 0 AND sender_name != ?1;",
+			"UPDATE chat_participants SET display_name = ?1 WHERE id = ?2 AND display_name != ?1;",
+		} {
+			do, err := tx.Prepare(q)
+			if err != nil {
+				return err
+			}
+			for id, name := range names {
+				if name == "" {
+					continue
+				}
+				if _, err := do.Exec(name, id); err != nil {
+					do.Close()
+					return err
+				}
+			}
+			do.Close()
+		}
+		return nil
+	})
+}
+
+// SetPlace takes over what another device set on a chat.
+func (s *AccountStore) SetPlace(chatID string, pinned, archived, muted bool, mutedUntil *string) error {
+	return s.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE chats SET is_pinned = ?, is_archived = ?, is_muted = ?, muted_until = ? WHERE id = ?;",
+			boolToInt(pinned), boolToInt(archived), boolToInt(muted), mutedUntil, chatID)
+		return err
+	})
+}
+
+// SetPhone notes the number behind a chat with one person.
+func (s *AccountStore) SetPhone(chatID, phone string) error {
+	return s.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE chats SET phone_number = ? WHERE id = ?;", phone, chatID)
+		return err
+	})
+}
+
+// Stickers lists the stickers somebody sent or got, each once, the newest first.
+func (s *AccountStore) Stickers(limit int) ([]domain.MessageRecord, error) {
+	ids, err := s.ids(fmt.Sprintf(`SELECT id FROM (
+		SELECT id, MAX(created_at) AS at FROM messages
+		WHERE kind = 'sticker' AND deleted_scope IS NULL AND media_sha256 IS NOT NULL GROUP BY media_sha256)
+		ORDER BY at DESC LIMIT %d;`, limit))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.MessageRecord, 0, len(ids))
+	for _, id := range ids {
+		if m, err := s.GetMessage(id); err == nil {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}

@@ -1,0 +1,373 @@
+package wa
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+
+	"github.com/omar-ezeldin/lanner/backend/internal/domain"
+)
+
+// WhatsApp knows a person by two addresses: the phone number, and a hidden one ("LID").
+// In Lanner everybody is the number, and the hidden address only while no number is known.
+
+func (a *WhatsmeowAdapter) isMe(jid types.JID) bool {
+	if a.cli.Store.ID == nil || jid.User == "" {
+		return false
+	}
+	return jid.User == a.cli.Store.ID.User && jid.Server == types.DefaultUserServer ||
+		jid.User == a.cli.Store.LID.User && jid.Server == types.HiddenUserServer
+}
+
+// known gives the address that Lanner uses for a chat or a person.
+func (a *WhatsmeowAdapter) known(ctx context.Context, jid, other types.JID) types.JID {
+	jid = jid.ToNonAD()
+	if jid.Server != types.HiddenUserServer {
+		return jid
+	}
+	if other.Server == types.DefaultUserServer && other.User != "" {
+		return other.ToNonAD()
+	}
+	if a.isMe(jid) {
+		return a.cli.Store.ID.ToNonAD()
+	}
+	if pn, err := a.cli.Store.LIDs.GetPNForLID(ctx, jid); err == nil && !pn.IsEmpty() {
+		return pn.ToNonAD()
+	}
+	return jid
+}
+
+func (a *WhatsmeowAdapter) personID(ctx context.Context, jid, other types.JID) string {
+	if a.isMe(jid) || a.isMe(other) {
+		return "me"
+	}
+	return a.known(ctx, jid, other).String()
+}
+
+func phoneOf(jid types.JID) string {
+	if jid.Server == types.DefaultUserServer {
+		return "+" + jid.User
+	}
+	return ""
+}
+
+// name is what to call somebody: as saved on the phone, else as they call themselves, else the number.
+func (a *WhatsmeowAdapter) name(ctx context.Context, jid types.JID, push string) string {
+	look := []types.JID{jid}
+	if jid.Server == types.DefaultUserServer {
+		if lid, err := a.cli.Store.LIDs.GetLIDForPN(ctx, jid); err == nil && !lid.IsEmpty() {
+			look = append(look, lid)
+		}
+	}
+	own, hidden := "", ""
+	for _, j := range look {
+		c, err := a.cli.Store.Contacts.GetContact(ctx, j)
+		if err != nil {
+			continue
+		}
+		if c.FullName != "" {
+			return c.FullName
+		}
+		if c.FirstName != "" {
+			return c.FirstName
+		}
+		for _, n := range []string{c.BusinessName, c.PushName} {
+			if own == "" {
+				own = n
+			}
+		}
+		hidden = c.RedactedPhone
+	}
+	for _, n := range []string{own, push, phoneOf(jid), hidden} {
+		if strings.TrimSpace(n) != "" {
+			return n
+		}
+	}
+	return "Somebody on WhatsApp"
+}
+
+// Name is the same for an address Lanner uses.
+func (a *WhatsmeowAdapter) Name(ctx context.Context, id string) string {
+	jid, err := parseNonADJID(id)
+	if err != nil {
+		return ""
+	}
+	return a.name(ctx, jid, "")
+}
+
+func (a *WhatsmeowAdapter) avatar(jid types.JID) string {
+	return "/api/avatar?accountId=" + url.QueryEscape(a.accountID) + "&id=" + url.QueryEscape(jid.String())
+}
+
+// chatWith describes a chat with one person, as an empty one.
+func (a *WhatsmeowAdapter) chatWith(ctx context.Context, jid types.JID, push string) domain.ChatSummary {
+	c := domain.ChatSummary{ID: jid.String(), AccountID: a.accountID, AvatarURL: a.avatar(jid)}
+	switch {
+	case jid.Server == types.GroupServer:
+		c.IsGroup, c.Title = true, "Group"
+	case a.isMe(jid):
+		c.IsSelfChat, c.Title, c.AvatarURL = true, "Notes to yourself", ""
+	default:
+		c.Title = a.name(ctx, jid, push)
+	}
+	return c
+}
+
+// Chat describes a chat that messages came for before anything else was known about it.
+func (a *WhatsmeowAdapter) Chat(ctx context.Context, id, push string) domain.ChatSummary {
+	jid, err := parseNonADJID(id)
+	if err != nil {
+		return domain.ChatSummary{ID: id, Title: id}
+	}
+	return a.chatWith(ctx, jid, push)
+}
+
+// Contacts lists the people saved on the phone.
+func (a *WhatsmeowAdapter) Contacts(ctx context.Context) ([]domain.Contact, error) {
+	all, err := a.cli.Store.Contacts.GetAllContacts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	out := make([]domain.Contact, 0, len(all))
+	for jid, c := range all {
+		if (c.FullName == "" && c.FirstName == "") || a.isMe(jid) {
+			continue
+		}
+		if jid.Server != types.DefaultUserServer && jid.Server != types.HiddenUserServer {
+			continue
+		}
+		who := a.known(ctx, jid, types.EmptyJID)
+		if seen[who.String()] {
+			continue
+		}
+		seen[who.String()] = true
+		name := c.FullName
+		if name == "" {
+			name = c.FirstName
+		}
+		out = append(out, domain.Contact{ID: who.String(), DisplayName: name, PhoneNumber: phoneOf(who), AvatarURL: a.avatar(who)})
+	}
+	return out, nil
+}
+
+// Find looks for a phone number on WhatsApp.
+func (a *WhatsmeowAdapter) Find(ctx context.Context, phone string) (string, error) {
+	if !a.IsConnected() {
+		return "", errOffline
+	}
+	found, err := a.cli.IsOnWhatsApp(ctx, []string{"+" + onlyDigits(phone)})
+	if err != nil {
+		return "", domain.NewTransportError(domain.ErrCodeInternal, "the number couldn't be looked up", true)
+	}
+	for _, f := range found {
+		if f.IsIn {
+			return a.known(ctx, f.JID, f.PhoneNumber).String(), nil
+		}
+	}
+	return "", domain.NewTransportError(domain.ErrCodeNotFound, "this number is not on WhatsApp", false)
+}
+
+// Avatar loads somebody's small picture; nil when there is none to be seen.
+func (a *WhatsmeowAdapter) Avatar(ctx context.Context, id string) ([]byte, error) {
+	if !a.IsConnected() {
+		return nil, errOffline
+	}
+	jid, err := parseNonADJID(id)
+	if err != nil {
+		return nil, err
+	}
+	info, err := a.cli.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: true})
+	if errors.Is(err, whatsmeow.ErrProfilePictureNotSet) || errors.Is(err, whatsmeow.ErrProfilePictureUnauthorized) || (err == nil && info == nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	ask, err := http.NewRequestWithContext(ctx, http.MethodGet, info.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	answer, err := http.DefaultClient.Do(ask)
+	if err != nil {
+		return nil, err
+	}
+	defer answer.Body.Close()
+	if answer.StatusCode != http.StatusOK {
+		return nil, errors.New("no picture")
+	}
+	return io.ReadAll(io.LimitReader(answer.Body, 2<<20))
+}
+
+// Watch asks to be told when somebody is online. WhatsApp only tells who is seen themselves.
+func (a *WhatsmeowAdapter) Watch(ctx context.Context, id string) {
+	if a.options.Quiet() || a.options.SelfOnly || !a.IsConnected() {
+		return
+	}
+	if jid, err := parseNonADJID(id); err == nil && jid.Server != types.GroupServer {
+		_ = a.cli.SubscribePresence(ctx, jid)
+	}
+}
+
+// Place is what the phone says about a chat's place in the list.
+func (a *WhatsmeowAdapter) Place(ctx context.Context, id string) (pinned, archived, muted bool, until *string, found bool) {
+	jid, err := parseNonADJID(id)
+	if err != nil {
+		return
+	}
+	look := []types.JID{jid}
+	if jid.Server == types.DefaultUserServer {
+		if lid, err := a.cli.Store.LIDs.GetLIDForPN(ctx, jid); err == nil && !lid.IsEmpty() {
+			look = append(look, lid)
+		}
+	}
+	for _, j := range look {
+		s, err := a.cli.Store.ChatSettings.GetChatSettings(ctx, j)
+		if err != nil || !s.Found {
+			continue
+		}
+		found = true
+		pinned, archived = pinned || s.Pinned, archived || s.Archived
+		if s.MutedUntil.After(time.Now()) {
+			muted = true
+			if s.MutedUntil.Year() < 9000 {
+				t := domain.FormatTimestamp(s.MutedUntil)
+				until = &t
+			}
+		}
+	}
+	return
+}
+
+// --- Groups ---
+
+func (a *WhatsmeowAdapter) loadGroups(ctx context.Context) {
+	groups, err := a.cli.GetJoinedGroups(ctx)
+	if err != nil || a.callbacks.OnGroups == nil {
+		return
+	}
+	parents := map[types.JID]*domain.ChatCommunity{}
+	for _, g := range groups {
+		if g.IsParent {
+			parents[g.JID] = &domain.ChatCommunity{ID: g.JID.String(), Title: g.Name, AvatarURL: a.avatar(g.JID)}
+		}
+	}
+	out := make([]domain.ChatDetails, 0, len(groups))
+	for _, g := range groups {
+		if !g.IsParent {
+			d := a.group(ctx, g)
+			d.Community = parents[g.LinkedParentJID]
+			out = append(out, d)
+		}
+	}
+	a.callbacks.OnGroups(out, true)
+}
+
+// Group asks about one group.
+func (a *WhatsmeowAdapter) Group(ctx context.Context, id string) (domain.ChatDetails, error) {
+	jid, err := parseNonADJID(id)
+	if err != nil {
+		return domain.ChatDetails{}, err
+	}
+	info, err := a.cli.GetGroupInfo(ctx, jid)
+	if err != nil {
+		return domain.ChatDetails{}, err
+	}
+	d := a.group(ctx, info)
+	if !info.LinkedParentJID.IsEmpty() {
+		if parent, err := a.cli.GetGroupInfo(ctx, info.LinkedParentJID); err == nil {
+			d.Community = &domain.ChatCommunity{ID: parent.JID.String(), Title: parent.Name, AvatarURL: a.avatar(parent.JID)}
+		}
+	}
+	return d, nil
+}
+
+func (a *WhatsmeowAdapter) group(ctx context.Context, g *types.GroupInfo) domain.ChatDetails {
+	if g.AddressingMode == types.AddressingModeLID {
+		a.hidden.Store(g.JID, true)
+	}
+	d := domain.ChatDetails{ChatSummary: a.chatWith(ctx, g.JID, ""), Description: g.Topic}
+	if g.Name != "" {
+		d.Title = g.Name
+	}
+	if !g.GroupCreated.IsZero() {
+		d.CreatedAt = domain.FormatTimestamp(g.GroupCreated)
+	}
+	if g.IsEphemeral {
+		d.DisappearAfter = g.DisappearingTimer
+	}
+	admin := false
+	for _, p := range g.Participants {
+		who := a.known(ctx, p.JID, p.PhoneNumber)
+		one := domain.ChatParticipant{ID: a.personID(ctx, p.JID, p.PhoneNumber), PhoneNumber: phoneOf(who), Role: "member", AvatarURL: a.avatar(who)}
+		if p.IsAdmin || p.IsSuperAdmin {
+			one.Role = "admin"
+		}
+		if one.ID == "me" {
+			admin = one.Role == "admin"
+			one.DisplayName = "You"
+		} else {
+			one.DisplayName = a.name(ctx, who, p.DisplayName)
+		}
+		d.Participants = append(d.Participants, one)
+	}
+	d.AdminsOnly = g.IsAnnounce && !admin
+	return d
+}
+
+func (a *WhatsmeowAdapter) handlePeople(ctx context.Context, raw any) {
+	named := func(jid types.JID) {
+		if a.callbacks.OnNames != nil {
+			who := a.known(ctx, jid, types.EmptyJID)
+			a.callbacks.OnNames(map[string]string{who.String(): a.name(ctx, who, "")})
+		}
+	}
+	switch evt := raw.(type) {
+	case *events.Contact:
+		if !evt.FromFullSync {
+			named(evt.JID)
+		}
+	case *events.PushName:
+		if !a.isMe(evt.JID) {
+			named(evt.JID)
+		}
+	case *events.BusinessName:
+		named(evt.JID)
+	case *events.PushNameSetting:
+		if a.callbacks.OnMe != nil {
+			a.callbacks.OnMe(evt.Action.GetName())
+		}
+		a.ShowOnline(ctx)
+	case *events.Picture:
+		if a.callbacks.OnPicture != nil {
+			a.callbacks.OnPicture(a.known(ctx, evt.JID, types.EmptyJID).String())
+		}
+	case *events.JoinedGroup:
+		if !evt.IsParent && a.callbacks.OnGroups != nil {
+			a.callbacks.OnGroups([]domain.ChatDetails{a.group(ctx, &evt.GroupInfo)}, false)
+		}
+	case *events.GroupInfo:
+		for _, gone := range evt.Leave {
+			if a.isMe(gone) {
+				if a.callbacks.OnLeft != nil {
+					a.callbacks.OnLeft(evt.JID.String())
+				}
+				return
+			}
+		}
+		// Asked on its own path: this one hands out the messages, which must not wait
+		go func() {
+			if d, err := a.Group(context.Background(), evt.JID.String()); err == nil && a.callbacks.OnGroups != nil {
+				a.callbacks.OnGroups([]domain.ChatDetails{d}, false)
+			}
+		}()
+	}
+}

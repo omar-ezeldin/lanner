@@ -24,7 +24,7 @@ func main() {
 	)
 	flag.Parse()
 
-	mgr, err := wa.NewManager(*dataDir, wa.WithClientFactory(wa.NewWhatsmeowClientFactory()))
+	mgr, err := wa.NewManager(*dataDir, wa.WithClientFactory(wa.NewWhatsmeowClientFactory(wa.ClientOptions{})))
 	if err != nil {
 		log.Fatalf("lannerd: failed to initialize account manager: %v", err)
 	}

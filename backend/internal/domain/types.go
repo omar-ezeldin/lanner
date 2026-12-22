@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -36,11 +37,14 @@ const (
 type ChatFilter string
 
 const (
-	ChatFilterAll      ChatFilter = "all"
-	ChatFilterUnread   ChatFilter = "unread"
-	ChatFilterGroups   ChatFilter = "groups"
-	ChatFilterPinned   ChatFilter = "pinned"
-	ChatFilterArchived ChatFilter = "archived"
+	ChatFilterAll       ChatFilter = "all"
+	ChatFilterUnread    ChatFilter = "unread"
+	ChatFilterGroups    ChatFilter = "groups"
+	ChatFilterPinned    ChatFilter = "pinned"
+	ChatFilterArchived  ChatFilter = "archived"
+	ChatFilterFavorites ChatFilter = "favorites"
+	// ChatFilterLabel is followed by the label.
+	ChatFilterLabel = "label:"
 )
 
 // MessageStatus represents delivery state for a message.
@@ -160,6 +164,10 @@ type AccountSummary struct {
 	ConnectionState ConnectionState `json:"connectionState"`
 	UnreadTotal     int             `json:"unreadTotal"`
 	LastSyncedAt    string          `json:"lastSyncedAt,omitempty"`
+	// SyncProgress is there while the phone still hands over old chats, 0 to 100.
+	SyncProgress *int `json:"syncProgress,omitempty"`
+	// Problem says why there is no connection, when waiting doesn't help.
+	Problem string `json:"problem,omitempty"`
 }
 
 // ChatSummary describes a conversation row in the sidebar.
@@ -182,6 +190,97 @@ type ChatSummary struct {
 	DraftText      string         `json:"draftText,omitempty"`
 	Presence       PresenceState  `json:"presence,omitempty"`
 	LastSeenAt     string         `json:"lastSeenAt,omitempty"`
+	ChatExtra
+}
+
+// ChatExtra is what is kept as one JSON value beside a chat's own columns.
+type ChatExtra struct {
+	MarkedUnread bool           `json:"markedUnread,omitempty"`
+	IsFavorite   bool           `json:"isFavorite,omitempty"`
+	IsBlocked    bool           `json:"isBlocked,omitempty"`
+	HasLeft      bool           `json:"hasLeft,omitempty"`
+	Community    *ChatCommunity `json:"community,omitempty"`
+	AdminsOnly   bool           `json:"adminsOnly,omitempty"`
+	Labels       []string       `json:"labels,omitempty"`
+	VoiceSpeed   float64        `json:"voiceSpeed,omitempty"`
+	// DisappearAfter: messages here vanish after so many seconds. What is sent has to say so too.
+	DisappearAfter uint32 `json:"disappearAfter,omitempty"`
+}
+
+// ChatCommunity is the community a group belongs to.
+type ChatCommunity struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	AvatarURL string `json:"avatarUrl,omitempty"`
+}
+
+// ChatChange is what can be set on a chat by hand; nil leaves it as it is.
+type ChatChange struct {
+	MarkedUnread *bool           `json:"markedUnread"`
+	IsFavorite   *bool           `json:"isFavorite"`
+	IsBlocked    *bool           `json:"isBlocked"`
+	Labels       *[]string       `json:"labels"`
+	VoiceSpeed   json.RawMessage `json:"voiceSpeed"`
+}
+
+// Contact is somebody this account can write to.
+type Contact struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"displayName"`
+	PhoneNumber string `json:"phoneNumber"`
+	About       string `json:"about,omitempty"`
+	AvatarColor string `json:"avatarColor"`
+	AvatarURL   string `json:"avatarUrl,omitempty"`
+}
+
+// ClipChoice is a sticker that can be sent.
+type ClipChoice struct {
+	ID        string `json:"id"`
+	Label     string `json:"label"`
+	URL       string `json:"url"`
+	MimeType  string `json:"mimeType"`
+	SizeBytes int64  `json:"sizeBytes"`
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+}
+
+// MessageInfo says who has got a message, and when.
+type MessageInfo struct {
+	SentAt      string              `json:"sentAt"`
+	DeliveredAt string              `json:"deliveredAt,omitempty"`
+	ReadAt      string              `json:"readAt,omitempty"`
+	PlayedAt    string              `json:"playedAt,omitempty"`
+	People      []MessageInfoPerson `json:"people,omitempty"`
+}
+
+// MessageInfoPerson is one line of a group message's info.
+type MessageInfoPerson struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	DeliveredAt string `json:"deliveredAt,omitempty"`
+	ReadAt      string `json:"readAt,omitempty"`
+}
+
+// LinkPhase is how far linking a phone is.
+type LinkPhase string
+
+const (
+	LinkIdle     LinkPhase = "idle"
+	LinkStarting LinkPhase = "starting"
+	LinkWaiting  LinkPhase = "waiting" // a code is there to be scanned or typed
+	LinkDone     LinkPhase = "done"
+	LinkExpired  LinkPhase = "expired"
+	LinkFailed   LinkPhase = "failed"
+)
+
+// LinkState is the one linking that can go on at a time.
+type LinkState struct {
+	Phase LinkPhase `json:"phase"`
+	// QR is what the square code says; PhoneCode is typed on the phone instead.
+	QR        string    `json:"qr,omitempty"`
+	PhoneCode string    `json:"phoneCode,omitempty"`
+	AccountID AccountId `json:"accountId,omitempty"`
+	Error     string    `json:"error,omitempty"`
 }
 
 // ChatParticipant describes a member of a chat or group.
@@ -253,6 +352,10 @@ type MediaAttachment struct {
 	DurationMs int    `json:"durationMs,omitempty"`
 	ThumbURL   string `json:"thumbUrl,omitempty"`
 	FullURL    string `json:"fullUrl,omitempty"`
+	// PreviewURL is a tiny picture that is there before the file is.
+	PreviewURL string `json:"previewUrl,omitempty"`
+	PageCount  int    `json:"pageCount,omitempty"`
+	Gif        bool   `json:"gif,omitempty"`
 }
 
 // MessageRecord represents a single persisted chat message.
@@ -278,6 +381,26 @@ type MessageRecord struct {
 	Deleted          bool             `json:"deleted,omitempty"`
 	DeletedScope     string           `json:"deletedScope,omitempty"` // "me" | "everyone"
 	CreatedAt        string           `json:"createdAt"`
+	MessageExtra
+
+	// SenderJID is the address WhatsApp knows the sender by in this chat; answers and receipts need exactly that one.
+	SenderJID string `json:"-"`
+	// Raw is the message as WhatsApp sent it, kept for what has a file: to load, quote and forward it.
+	Raw []byte `json:"-"`
+}
+
+// MessageExtra is what is kept as one JSON value beside a message's own columns.
+type MessageExtra struct {
+	Mentions  []Mention      `json:"mentions,omitempty"`
+	Forwarded bool           `json:"forwarded,omitempty"`
+	IsPinned  bool           `json:"isPinned,omitempty"`
+	Quoted    *MessageRecord `json:"quoted,omitempty"`
+}
+
+// Mention is somebody named in a text; the ID "all" is everybody in the group.
+type Mention struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // SendMessagePollInput represents poll creation parameters when sending a message.
@@ -298,6 +421,17 @@ type SendMessageInput struct {
 	Media            *MediaAttachment      `json:"media,omitempty"`
 	VoiceNote        *VoiceNote            `json:"voiceNote,omitempty"`
 	Poll             *SendMessagePollInput `json:"poll,omitempty"`
+	ReplyToChatID    ChatId                `json:"replyToChatId,omitempty"`
+	Mentions         []Mention             `json:"mentions,omitempty"`
+	Forwarded        bool                  `json:"forwarded,omitempty"`
+	KeepDraft        bool                  `json:"keepDraft,omitempty"`
+
+	// Filled in by the manager for the client.
+	Quoted         *MessageRecord `json:"-"`
+	File           []byte         `json:"-"`
+	Thumb          []byte         `json:"-"`
+	Raw            []byte         `json:"-"` // forwarded: the file is on WhatsApp's servers already
+	DisappearAfter uint32         `json:"-"`
 }
 
 // SearchHit represents an FTS5 search result item.
@@ -328,6 +462,7 @@ type MediaItem struct {
 	Width      int    `json:"width,omitempty"`
 	Height     int    `json:"height,omitempty"`
 	DurationMs int    `json:"durationMs,omitempty"`
+	Gif        bool   `json:"gif,omitempty"`
 	SenderName string `json:"senderName,omitempty"`
 	CreatedAt  string `json:"createdAt"`
 }
@@ -474,4 +609,14 @@ type TransportEvent struct {
 	Version         string          `json:"version,omitempty"`
 	BytesDownloaded *int64          `json:"bytesDownloaded,omitempty"`
 	TotalBytes      *int64          `json:"totalBytes,omitempty"`
+	Info            *MessageInfo    `json:"info,omitempty"`
+	Link            *LinkState      `json:"link,omitempty"`
+}
+
+// Sender is the address by which a message's sender is known to WhatsApp in its chat.
+func (m MessageRecord) Sender() string {
+	if m.SenderJID != "" {
+		return m.SenderJID
+	}
+	return m.SenderID
 }

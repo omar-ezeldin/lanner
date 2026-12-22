@@ -1,0 +1,647 @@
+package wa
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/appstate"
+	"go.mau.fi/whatsmeow/proto/waCommon"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waMmsRetry"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/omar-ezeldin/lanner/backend/internal/domain"
+	"github.com/omar-ezeldin/lanner/backend/internal/media"
+	"github.com/omar-ezeldin/lanner/backend/internal/store"
+)
+
+var (
+	errOffline  = domain.NewTransportError(domain.ErrCodeDisconnected, "WhatsApp is not connected", true)
+	errSelfOnly = domain.NewTransportError(domain.ErrCodeUnauthorized, "this test build only writes to yourself", false)
+)
+
+// may says whether something may leave this computer for a chat. Everything that others
+// could notice goes through here.
+func (a *WhatsmeowAdapter) may(chat types.JID) error {
+	if !a.IsConnected() {
+		return errOffline
+	}
+	if a.options.SelfOnly && !a.isMe(chat) {
+		return errSelfOnly
+	}
+	return nil
+}
+
+func (a *WhatsmeowAdapter) send(ctx context.Context, chat types.JID, msg *waE2E.Message, id string) (whatsmeow.SendResponse, error) {
+	if err := a.may(chat); err != nil {
+		return whatsmeow.SendResponse{}, err
+	}
+	extra := whatsmeow.SendRequestExtra{}
+	if id != "" {
+		extra.ID = id
+	}
+	resp, err := a.cli.SendMessage(ctx, chat, msg, extra)
+	if err != nil {
+		return resp, domain.NewTransportError(domain.ErrCodeInternal, fmt.Sprintf("not sent: %v", err), true)
+	}
+	return resp, nil
+}
+
+// NewMessageID makes the name a message will have on WhatsApp.
+func (a *WhatsmeowAdapter) NewMessageID() string { return a.cli.GenerateMessageID() }
+
+// own is the address others in a chat know this account by.
+func (a *WhatsmeowAdapter) own(chat types.JID) types.JID {
+	if _, hidden := a.hidden.Load(chat); hidden && !a.cli.Store.LID.IsEmpty() {
+		return a.cli.Store.LID.ToNonAD()
+	}
+	return a.cli.Store.ID.ToNonAD()
+}
+
+// SendMessage sends whatever input holds.
+func (a *WhatsmeowAdapter) SendMessage(ctx context.Context, input domain.SendMessageInput, id string) (SendReceipt, error) {
+	chat, err := parseNonADJID(input.ChatID)
+	if err != nil {
+		return SendReceipt{}, err
+	}
+	if err := a.may(chat); err != nil {
+		return SendReceipt{}, err
+	}
+	body, ci := a.context(ctx, chat, input)
+	msg, err := a.build(ctx, input, body, ci)
+	if err != nil {
+		return SendReceipt{}, err
+	}
+	if id == "" || strings.HasPrefix(id, "msg-") {
+		id = a.NewMessageID()
+	}
+	resp, err := a.send(ctx, chat, msg, id)
+	if err != nil {
+		return SendReceipt{}, err
+	}
+	out := SendReceipt{MessageID: id, Timestamp: resp.Timestamp, SenderJID: a.own(chat).String()}
+	if input.File != nil || input.Raw != nil || input.Poll != nil {
+		out.Raw = keep(msg)
+	}
+	return out, nil
+}
+
+// context says what a message answers and whom it names.
+func (a *WhatsmeowAdapter) context(ctx context.Context, chat types.JID, input domain.SendMessageInput) (string, *waE2E.ContextInfo) {
+	ci := &waE2E.ContextInfo{}
+	body, used := input.Body, false
+	if q := input.Quoted; q != nil {
+		used = true
+		ci.StanzaID = proto.String(q.ID)
+		from, _ := parseNonADJID(q.ChatID)
+		who := q.SenderJID
+		if q.FromMe || who == "" {
+			who = a.own(from).String()
+			if !q.FromMe {
+				who = q.SenderID
+			}
+		}
+		ci.Participant = proto.String(who)
+		if q.ChatID != input.ChatID {
+			ci.RemoteJID = proto.String(q.ChatID)
+		}
+		ci.QuotedMessage = &waE2E.Message{Conversation: proto.String(q.Body)}
+		if len(q.Raw) > 0 {
+			var full waE2E.Message
+			if proto.Unmarshal(q.Raw, &full) == nil {
+				strip(&full, nil)
+				ci.QuotedMessage = &full
+			}
+		}
+	}
+	for _, m := range input.Mentions {
+		used = true
+		if m.ID == "all" {
+			ci.NonJIDMentions = proto.Uint32(1)
+			continue
+		}
+		jid, err := parseNonADJID(m.ID)
+		if m.ID == "me" {
+			jid, err = a.own(chat), nil
+		}
+		if err != nil {
+			continue
+		}
+		if _, hidden := a.hidden.Load(chat); hidden && jid.Server == types.DefaultUserServer {
+			if lid, err := a.cli.Store.LIDs.GetLIDForPN(ctx, jid); err == nil && !lid.IsEmpty() {
+				jid = lid.ToNonAD()
+			}
+		}
+		body = strings.ReplaceAll(body, "@"+m.Name, "@"+jid.User)
+		ci.MentionedJID = append(ci.MentionedJID, jid.String())
+	}
+	if input.Forwarded {
+		used = true
+		ci.IsForwarded, ci.ForwardingScore = proto.Bool(true), proto.Uint32(1)
+	}
+	if input.DisappearAfter > 0 {
+		used = true
+		ci.Expiration = proto.Uint32(input.DisappearAfter)
+	}
+	if !used {
+		return body, nil
+	}
+	return body, ci
+}
+
+// strip takes over a message that had a context of its own, with another one.
+func strip(msg *waE2E.Message, ci *waE2E.ContextInfo) {
+	switch {
+	case msg.ImageMessage != nil:
+		msg.ImageMessage.ContextInfo = ci
+	case msg.VideoMessage != nil:
+		msg.VideoMessage.ContextInfo = ci
+	case msg.AudioMessage != nil:
+		msg.AudioMessage.ContextInfo = ci
+	case msg.DocumentMessage != nil:
+		msg.DocumentMessage.ContextInfo = ci
+	case msg.StickerMessage != nil:
+		msg.StickerMessage.ContextInfo = ci
+	}
+	msg.MessageContextInfo = nil
+}
+
+func (a *WhatsmeowAdapter) build(ctx context.Context, input domain.SendMessageInput, body string, ci *waE2E.ContextInfo) (*waE2E.Message, error) {
+	if input.Poll != nil {
+		choices := 1
+		if input.Poll.MultiSelect {
+			choices = 0
+		}
+		msg := a.cli.BuildPollCreation(input.Poll.Question, input.Poll.Options, choices)
+		if p := msg.GetPollCreationMessage(); p != nil {
+			p.ContextInfo = ci
+		}
+		return msg, nil
+	}
+	if input.Raw != nil {
+		msg := &waE2E.Message{}
+		if err := proto.Unmarshal(input.Raw, msg); err != nil {
+			return nil, domain.NewTransportError(domain.ErrCodeStorage, "the file can't be read any more", false)
+		}
+		strip(msg, ci)
+		caption := optional(body)
+		switch {
+		case msg.ImageMessage != nil:
+			msg.ImageMessage.Caption = caption
+		case msg.VideoMessage != nil:
+			msg.VideoMessage.Caption = caption
+		case msg.DocumentMessage != nil:
+			msg.DocumentMessage.Caption = caption
+		}
+		return msg, nil
+	}
+	if input.File != nil {
+		return a.buildFile(ctx, input, body, ci)
+	}
+	if ci == nil {
+		return &waE2E.Message{Conversation: proto.String(body)}, nil
+	}
+	return &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String(body), ContextInfo: ci}}, nil
+}
+
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func (a *WhatsmeowAdapter) buildFile(ctx context.Context, input domain.SendMessageInput, body string, ci *waE2E.ContextInfo) (*waE2E.Message, error) {
+	data := input.File
+	up := func(kind whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
+		resp, err := a.cli.Upload(ctx, data, kind)
+		if err != nil {
+			return resp, domain.NewTransportError(domain.ErrCodeInternal, fmt.Sprintf("the file wasn't uploaded: %v", err), true)
+		}
+		return resp, nil
+	}
+	if v := input.VoiceNote; v != nil {
+		if strings.HasPrefix(v.MimeType, "audio/webm") {
+			ogg, err := media.OggFromWebm(data)
+			if err != nil {
+				return nil, domain.NewTransportError(domain.ErrCodeValidation, "this recording can't be sent", false)
+			}
+			data = ogg
+		}
+		r, err := up(whatsmeow.MediaAudio)
+		if err != nil {
+			return nil, err
+		}
+		wave := make([]byte, 64)
+		for i := range wave {
+			if n := len(v.Waveform); n > 0 {
+				wave[i] = byte(max(0, min(100, v.Waveform[i*n/len(wave)]*100)))
+			}
+		}
+		return &waE2E.Message{AudioMessage: &waE2E.AudioMessage{
+			URL: &r.URL, DirectPath: &r.DirectPath, MediaKey: r.MediaKey, FileEncSHA256: r.FileEncSHA256, FileSHA256: r.FileSHA256, FileLength: &r.FileLength,
+			Mimetype: proto.String("audio/ogg; codecs=opus"), Seconds: proto.Uint32(uint32(max(1, (v.DurationMs+500)/1000))), PTT: proto.Bool(true),
+			Waveform: wave, ContextInfo: ci,
+		}}, nil
+	}
+	m := input.Media
+	mime, _, _ := strings.Cut(m.MimeType, ";")
+	kind := m.Kind
+	thumb := input.Thumb
+	switch kind {
+	case "image":
+		w, h := media.PictureSize(data)
+		if mime != "image/jpeg" && mime != "image/png" && w > 0 {
+			if out, _, _, err := media.Jpeg(data, 0, 88); err == nil {
+				data, mime = out, "image/jpeg"
+			}
+		}
+		if w == 0 {
+			kind = "document" // a photo in a format that phones may not know
+		} else {
+			m.Width, m.Height = w, h
+			thumb, _, _, _ = media.Jpeg(data, 72, 60)
+		}
+	case "video":
+		if mime != "video/mp4" && mime != "video/3gpp" {
+			kind = "document"
+		}
+		thumb, _, _, _ = media.Jpeg(thumb, 100, 60)
+	default:
+		thumb, _, _, _ = media.Jpeg(thumb, 480, 70)
+	}
+	switch kind {
+	case "image":
+		r, err := up(whatsmeow.MediaImage)
+		if err != nil {
+			return nil, err
+		}
+		return &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+			URL: &r.URL, DirectPath: &r.DirectPath, MediaKey: r.MediaKey, FileEncSHA256: r.FileEncSHA256, FileSHA256: r.FileSHA256, FileLength: &r.FileLength,
+			Mimetype: &mime, Caption: optional(body), Width: proto.Uint32(uint32(m.Width)), Height: proto.Uint32(uint32(m.Height)), JPEGThumbnail: thumb, ContextInfo: ci,
+		}}, nil
+	case "video":
+		r, err := up(whatsmeow.MediaVideo)
+		if err != nil {
+			return nil, err
+		}
+		return &waE2E.Message{VideoMessage: &waE2E.VideoMessage{
+			URL: &r.URL, DirectPath: &r.DirectPath, MediaKey: r.MediaKey, FileEncSHA256: r.FileEncSHA256, FileSHA256: r.FileSHA256, FileLength: &r.FileLength,
+			Mimetype: &mime, Caption: optional(body), Width: proto.Uint32(uint32(m.Width)), Height: proto.Uint32(uint32(m.Height)), JPEGThumbnail: thumb,
+			Seconds: proto.Uint32(uint32(m.DurationMs / 1000)), GifPlayback: proto.Bool(m.Gif), ContextInfo: ci,
+		}}, nil
+	case "sticker":
+		if mime != "image/webp" {
+			return nil, domain.NewTransportError(domain.ErrCodeValidation, "a sticker has to be a WebP picture", false)
+		}
+		r, err := up(whatsmeow.MediaImage)
+		if err != nil {
+			return nil, err
+		}
+		return &waE2E.Message{StickerMessage: &waE2E.StickerMessage{
+			URL: &r.URL, DirectPath: &r.DirectPath, MediaKey: r.MediaKey, FileEncSHA256: r.FileEncSHA256, FileSHA256: r.FileSHA256, FileLength: &r.FileLength,
+			Mimetype: &mime, Width: proto.Uint32(uint32(m.Width)), Height: proto.Uint32(uint32(m.Height)), ContextInfo: ci,
+		}}, nil
+	case "audio":
+		r, err := up(whatsmeow.MediaAudio)
+		if err != nil {
+			return nil, err
+		}
+		return &waE2E.Message{AudioMessage: &waE2E.AudioMessage{
+			URL: &r.URL, DirectPath: &r.DirectPath, MediaKey: r.MediaKey, FileEncSHA256: r.FileEncSHA256, FileSHA256: r.FileSHA256, FileLength: &r.FileLength,
+			Mimetype: &mime, Seconds: proto.Uint32(uint32(m.DurationMs / 1000)), ContextInfo: ci,
+		}}, nil
+	}
+	r, err := up(whatsmeow.MediaDocument)
+	if err != nil {
+		return nil, err
+	}
+	if mime == "" {
+		mime = "application/octet-stream"
+	}
+	name := m.FileName
+	if name == "" {
+		name = "File"
+	}
+	doc := &waE2E.DocumentMessage{
+		URL: &r.URL, DirectPath: &r.DirectPath, MediaKey: r.MediaKey, FileEncSHA256: r.FileEncSHA256, FileSHA256: r.FileSHA256, FileLength: &r.FileLength,
+		Mimetype: &mime, FileName: &name, Title: &name, Caption: optional(body), JPEGThumbnail: thumb, ContextInfo: ci,
+	}
+	if m.PageCount > 0 {
+		doc.PageCount = proto.Uint32(uint32(m.PageCount))
+	}
+	return &waE2E.Message{DocumentMessage: doc}, nil
+}
+
+// --- About a message that is there ---
+
+func (a *WhatsmeowAdapter) target(chatID, senderID string, fromMe bool) (chat, sender types.JID, err error) {
+	if chat, err = parseNonADJID(chatID); err != nil {
+		return
+	}
+	if fromMe {
+		return chat, a.own(chat), nil
+	}
+	if senderID == "" {
+		return chat, chat, nil
+	}
+	sender, err = parseNonADJID(senderID)
+	return
+}
+
+func (a *WhatsmeowAdapter) EditMessage(ctx context.Context, chatID, id, newText string) error {
+	chat, err := parseNonADJID(chatID)
+	if err != nil {
+		return err
+	}
+	_, err = a.send(ctx, chat, a.cli.BuildEdit(chat, id, &waE2E.Message{Conversation: proto.String(newText)}), "")
+	return err
+}
+
+func (a *WhatsmeowAdapter) DeleteMessage(ctx context.Context, chatID, id string) error {
+	chat, err := parseNonADJID(chatID)
+	if err != nil {
+		return err
+	}
+	_, err = a.send(ctx, chat, a.cli.BuildRevoke(chat, types.EmptyJID, id), "")
+	return err
+}
+
+func (a *WhatsmeowAdapter) SendReaction(ctx context.Context, chatID, senderID string, fromMe bool, id, emoji string) error {
+	chat, sender, err := a.target(chatID, senderID, fromMe)
+	if err != nil {
+		return err
+	}
+	_, err = a.send(ctx, chat, a.cli.BuildReaction(chat, sender, id, emoji), "")
+	return err
+}
+
+func (a *WhatsmeowAdapter) VotePoll(ctx context.Context, chatID, senderID string, fromMe bool, id string, options []string) error {
+	chat, sender, err := a.target(chatID, senderID, fromMe)
+	if err != nil {
+		return err
+	}
+	info := &types.MessageInfo{ID: id, MessageSource: types.MessageSource{Chat: chat, Sender: sender, IsFromMe: fromMe, IsGroup: chat.Server == types.GroupServer}}
+	vote, err := a.cli.BuildPollVote(ctx, info, options)
+	if err != nil {
+		return domain.NewTransportError(domain.ErrCodeInternal, "this poll can't be voted on here", false)
+	}
+	_, err = a.send(ctx, chat, vote, "")
+	return err
+}
+
+// PinMessage pins a message for everybody in the chat, for a week as the phone suggests.
+func (a *WhatsmeowAdapter) PinMessage(ctx context.Context, chatID, senderID string, fromMe bool, id string, pinned bool) error {
+	chat, sender, err := a.target(chatID, senderID, fromMe)
+	if err != nil {
+		return err
+	}
+	kind, long := waE2E.PinInChatMessage_PIN_FOR_ALL, uint32(7*24*3600)
+	if !pinned {
+		kind, long = waE2E.PinInChatMessage_UNPIN_FOR_ALL, 0
+	}
+	_, err = a.send(ctx, chat, &waE2E.Message{
+		PinInChatMessage:   &waE2E.PinInChatMessage{Key: a.cli.BuildMessageKey(chat, sender, id), Type: kind.Enum(), SenderTimestampMS: proto.Int64(time.Now().UnixMilli())},
+		MessageContextInfo: &waE2E.MessageContextInfo{MessageAddOnDurationInSecs: proto.Uint32(long)},
+	}, "")
+	return err
+}
+
+func (a *WhatsmeowAdapter) SendPresence(ctx context.Context, chatID string, state domain.OutboundPresenceState) error {
+	if a.options.Quiet() {
+		return nil
+	}
+	chat, err := parseNonADJID(chatID)
+	if err != nil {
+		return err
+	}
+	if a.may(chat) != nil {
+		return nil // nobody has to know that this didn't get out
+	}
+	kind, how := types.ChatPresencePaused, types.ChatPresenceMediaText
+	if state != domain.OutboundPresencePaused {
+		kind = types.ChatPresenceComposing
+	}
+	if state == domain.OutboundPresenceRecording {
+		how = types.ChatPresenceMediaAudio
+	}
+	return a.cli.SendChatPresence(ctx, chat, kind, how)
+}
+
+// MarkRead tells the senders. In quiet mode nobody is told.
+func (a *WhatsmeowAdapter) MarkRead(ctx context.Context, chatID string, unread []store.Unread) error {
+	if a.options.Quiet() || len(unread) == 0 {
+		return nil
+	}
+	chat, err := parseNonADJID(chatID)
+	if err != nil {
+		return err
+	}
+	if err := a.may(chat); err != nil {
+		return err
+	}
+	bySender := map[string][]types.MessageID{}
+	for _, u := range unread {
+		bySender[u.SenderJID] = append(bySender[u.SenderJID], u.ID)
+	}
+	for who, ids := range bySender {
+		sender := types.EmptyJID
+		if chat.Server == types.GroupServer {
+			if sender, err = parseNonADJID(who); err != nil {
+				continue
+			}
+		}
+		if err := a.cli.MarkRead(ctx, ids, time.Now(), chat, sender); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// --- About a chat: these reach the person's own other devices, nobody else ---
+
+// ChatSetting is one thing that is set on a chat.
+type ChatSetting struct {
+	Pinned, Archived, Muted, Read *bool
+	MutedUntil                    *time.Time
+	Deleted                       bool
+	// The last message, by which the other devices know how far this goes
+	Last *domain.MessageRecord
+}
+
+func (a *WhatsmeowAdapter) SetChat(ctx context.Context, chatID string, set ChatSetting) error {
+	chat, err := parseNonADJID(chatID)
+	if err != nil {
+		return err
+	}
+	if a.options.SelfOnly {
+		return nil // stays on this computer
+	}
+	if !a.IsConnected() {
+		return errOffline
+	}
+	at, key := time.Time{}, (*waCommon.MessageKey)(nil)
+	if m := set.Last; m != nil {
+		at, _ = time.Parse(domain.TimestampLayout, m.CreatedAt)
+		_, sender, err := a.target(chatID, m.SenderJID, m.FromMe)
+		if err == nil {
+			key = a.cli.BuildMessageKey(chat, sender, m.ID)
+		}
+	}
+	var patches []appstate.PatchInfo
+	if set.Pinned != nil {
+		patches = append(patches, appstate.BuildPin(chat, *set.Pinned))
+	}
+	if set.Archived != nil {
+		patches = append(patches, appstate.BuildArchive(chat, *set.Archived, at, key))
+	}
+	if set.Muted != nil {
+		var end *int64
+		if set.MutedUntil != nil {
+			ms := set.MutedUntil.UnixMilli()
+			end = &ms
+		}
+		patches = append(patches, appstate.BuildMuteAbs(chat, *set.Muted, end))
+	}
+	if set.Read != nil {
+		patches = append(patches, appstate.BuildMarkChatAsRead(chat, *set.Read, at, key))
+	}
+	if set.Deleted {
+		patches = append(patches, appstate.BuildDeleteChat(chat, at, key, true))
+	}
+	for _, p := range patches {
+		if err := a.cli.SendAppState(ctx, p); err != nil {
+			return domain.NewTransportError(domain.ErrCodeInternal, "your phone didn't take the change", true)
+		}
+	}
+	return nil
+}
+
+func (a *WhatsmeowAdapter) Star(ctx context.Context, chatID, senderID string, fromMe bool, id string, starred bool) error {
+	if a.options.SelfOnly {
+		return nil
+	}
+	chat, sender, err := a.target(chatID, senderID, fromMe)
+	if err != nil {
+		return err
+	}
+	if !a.IsConnected() {
+		return errOffline
+	}
+	return a.cli.SendAppState(ctx, appstate.BuildStar(chat, sender, id, fromMe, starred))
+}
+
+func (a *WhatsmeowAdapter) Block(ctx context.Context, id string, blocked bool) error {
+	jid, err := parseNonADJID(id)
+	if err != nil {
+		return err
+	}
+	if err := a.may(jid); err != nil {
+		return err
+	}
+	action := events.BlocklistChangeActionUnblock
+	if blocked {
+		action = events.BlocklistChangeActionBlock
+	}
+	_, err = a.cli.UpdateBlocklist(ctx, jid, action, "")
+	return err
+}
+
+func (a *WhatsmeowAdapter) Leave(ctx context.Context, id string) error {
+	jid, err := parseNonADJID(id)
+	if err != nil {
+		return err
+	}
+	if err := a.may(jid); err != nil {
+		return err
+	}
+	return a.cli.LeaveGroup(ctx, jid)
+}
+
+// SetMember makes somebody an admin or not, or takes them out of the group.
+func (a *WhatsmeowAdapter) SetMember(ctx context.Context, group, person string, role *string) error {
+	jid, err := parseNonADJID(group)
+	if err != nil {
+		return err
+	}
+	if err := a.may(jid); err != nil {
+		return err
+	}
+	who, err := parseNonADJID(person)
+	if err != nil {
+		return err
+	}
+	change := whatsmeow.ParticipantChangeRemove
+	if role != nil {
+		change = whatsmeow.ParticipantChangeDemote
+		if *role == "admin" {
+			change = whatsmeow.ParticipantChangePromote
+		}
+	}
+	_, err = a.cli.UpdateGroupParticipants(ctx, jid, []types.JID{who}, change)
+	return err
+}
+
+// --- Files ---
+
+// Download loads a message's file. When it is no longer on WhatsApp's servers, the phone is asked for it again.
+func (a *WhatsmeowAdapter) Download(ctx context.Context, m domain.MessageRecord, raw []byte) ([]byte, error) {
+	if !a.IsConnected() {
+		return nil, errOffline
+	}
+	var msg waE2E.Message
+	if err := proto.Unmarshal(raw, &msg); err != nil {
+		return nil, err
+	}
+	data, err := a.cli.DownloadAny(ctx, &msg)
+	if !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith403) && !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) && !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
+		return data, err
+	}
+	gone := domain.NewTransportError(domain.ErrCodeNotFound, "this file is no longer on your phone", false)
+	var key []byte
+	var move func(path string)
+	switch {
+	case msg.ImageMessage != nil:
+		key, move = msg.ImageMessage.MediaKey, func(p string) { msg.ImageMessage.DirectPath, msg.ImageMessage.URL = &p, nil }
+	case msg.VideoMessage != nil:
+		key, move = msg.VideoMessage.MediaKey, func(p string) { msg.VideoMessage.DirectPath, msg.VideoMessage.URL = &p, nil }
+	case msg.AudioMessage != nil:
+		key, move = msg.AudioMessage.MediaKey, func(p string) { msg.AudioMessage.DirectPath, msg.AudioMessage.URL = &p, nil }
+	case msg.DocumentMessage != nil:
+		key, move = msg.DocumentMessage.MediaKey, func(p string) { msg.DocumentMessage.DirectPath, msg.DocumentMessage.URL = &p, nil }
+	case msg.StickerMessage != nil:
+		key, move = msg.StickerMessage.MediaKey, func(p string) { msg.StickerMessage.DirectPath, msg.StickerMessage.URL = &p, nil }
+	default:
+		return nil, gone
+	}
+	chat, sender, err := a.target(m.ChatID, m.SenderJID, m.FromMe)
+	if err != nil {
+		return nil, err
+	}
+	answer := make(chan *events.MediaRetry, 1)
+	a.retries.Store(m.ID, answer)
+	defer a.retries.Delete(m.ID)
+	info := &types.MessageInfo{ID: m.ID, MessageSource: types.MessageSource{Chat: chat, Sender: sender, IsFromMe: m.FromMe, IsGroup: chat.Server == types.GroupServer}}
+	if err := a.cli.SendMediaRetryReceipt(ctx, info, key); err != nil {
+		return nil, err
+	}
+	select {
+	case evt := <-answer:
+		again, err := whatsmeow.DecryptMediaRetryNotification(evt, key)
+		if err != nil || again.GetResult() != waMmsRetry.MediaRetryNotification_SUCCESS {
+			return nil, gone
+		}
+		move(again.GetDirectPath())
+		return a.cli.DownloadAny(ctx, &msg)
+	case <-time.After(20 * time.Second):
+		return nil, domain.NewTransportError(domain.ErrCodeTimeout, "your phone didn't send the file. Is it online?", true)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}

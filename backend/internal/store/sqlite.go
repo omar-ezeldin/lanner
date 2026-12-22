@@ -20,7 +20,7 @@ import (
 	"github.com/omar-ezeldin/lanner/backend/internal/text"
 )
 
-const currentSchemaVersion = 1
+const currentSchemaVersion = 2
 
 var (
 	// ErrInvalidAccountID indicates an empty or unsafe account ID.
@@ -274,9 +274,14 @@ END;
 		if _, err := tx.Exec(schemaV1); err != nil {
 			return fmt.Errorf("store: apply schema v1: %w", err)
 		}
-		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d;", currentSchemaVersion)); err != nil {
-			return fmt.Errorf("store: set user_version: %w", err)
+	}
+	if version < 2 {
+		if _, err := tx.Exec(schemaV2); err != nil {
+			return fmt.Errorf("store: apply schema v2: %w", err)
 		}
+	}
+	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d;", currentSchemaVersion)); err != nil {
+		return fmt.Errorf("store: set user_version: %w", err)
 	}
 
 	return tx.Commit()
@@ -500,18 +505,18 @@ func (s *AccountStore) GetChat(chatID string) (domain.ChatDetails, error) {
 	var d domain.ChatDetails
 	var isGroup, isSelf, isPinned, isArchived, isMuted int
 	var mutedUntil, lastMsgID sql.NullString
-	var presence string
+	var presence, extra string
 
 	err := s.db.QueryRow(`
 SELECT id, account_id, title, subtitle, is_group, is_self_chat,
 	avatar_color, avatar_url, unread_count, is_pinned, is_archived,
 	is_muted, muted_until, last_message_id, last_activity_at,
-	draft_text, presence, last_seen_at, description, phone_number, created_at
+	draft_text, presence, last_seen_at, description, phone_number, created_at, extra
 FROM chats WHERE id = ?;`, chatID).Scan(
 		&d.ID, &d.AccountID, &d.Title, &d.Subtitle, &isGroup, &isSelf,
 		&d.AvatarColor, &d.AvatarURL, &d.UnreadCount, &isPinned, &isArchived,
 		&isMuted, &mutedUntil, &lastMsgID, &d.LastActivityAt,
-		&d.DraftText, &presence, &d.LastSeenAt, &d.Description, &d.PhoneNumber, &d.CreatedAt,
+		&d.DraftText, &presence, &d.LastSeenAt, &d.Description, &d.PhoneNumber, &d.CreatedAt, &extra,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -520,6 +525,7 @@ FROM chats WHERE id = ?;`, chatID).Scan(
 		return domain.ChatDetails{}, err
 	}
 
+	readExtra(extra, &d.ChatExtra)
 	d.IsGroup = isGroup == 1
 	d.IsSelfChat = isSelf == 1
 	d.IsPinned = isPinned == 1
@@ -583,14 +589,21 @@ func (s *AccountStore) ListChats(filter domain.ChatFilter, cursor string, limit 
 	case "", domain.ChatFilterAll:
 		conds = append(conds, "is_archived = 0")
 	case domain.ChatFilterUnread:
-		conds = append(conds, "is_archived = 0 AND unread_count > 0")
+		conds = append(conds, "is_archived = 0 AND (unread_count > 0 OR json_extract(extra, '$.markedUnread') = 1)")
 	case domain.ChatFilterGroups:
 		conds = append(conds, "is_archived = 0 AND is_group = 1")
 	case domain.ChatFilterPinned:
 		conds = append(conds, "is_archived = 0 AND is_pinned = 1")
 	case domain.ChatFilterArchived:
 		conds = append(conds, "is_archived = 1")
+	case domain.ChatFilterFavorites:
+		conds = append(conds, "is_archived = 0 AND json_extract(extra, '$.isFavorite') = 1")
 	default:
+		if label, ok := strings.CutPrefix(string(filter), domain.ChatFilterLabel); ok {
+			conds = append(conds, "is_archived = 0 AND EXISTS (SELECT 1 FROM json_each(extra, '$.labels') WHERE value = ?)")
+			args = append(args, label)
+			break
+		}
 		return nil, "", fmt.Errorf("%w: unsupported chat filter %q", ErrValidation, filter)
 	}
 
@@ -607,9 +620,9 @@ func (s *AccountStore) ListChats(filter domain.ChatFilter, cursor string, limit 
 SELECT id, account_id, title, subtitle, is_group, is_self_chat,
 	avatar_color, avatar_url, unread_count, is_pinned, is_archived,
 	is_muted, muted_until, last_message_id, last_activity_at,
-	draft_text, presence, last_seen_at
+	draft_text, presence, last_seen_at, extra
 FROM chats
-WHERE %s
+WHERE is_new = 0 AND %s
 ORDER BY is_pinned DESC, last_activity_at DESC, id ASC
 LIMIT ?;`, strings.Join(conds, " AND "))
 	args = append(args, limit+1)
@@ -626,15 +639,16 @@ LIMIT ?;`, strings.Join(conds, " AND "))
 		var c domain.ChatSummary
 		var isGroup, isSelf, isPinned, isArchived, isMuted int
 		var mutedUntil, lastMsgID sql.NullString
-		var presence string
+		var presence, extra string
 		if err := rows.Scan(
 			&c.ID, &c.AccountID, &c.Title, &c.Subtitle, &isGroup, &isSelf,
 			&c.AvatarColor, &c.AvatarURL, &c.UnreadCount, &isPinned, &isArchived,
 			&isMuted, &mutedUntil, &lastMsgID, &c.LastActivityAt,
-			&c.DraftText, &presence, &c.LastSeenAt,
+			&c.DraftText, &presence, &c.LastSeenAt, &extra,
 		); err != nil {
 			return nil, "", err
 		}
+		readExtra(extra, &c.ChatExtra)
 		c.IsGroup = isGroup == 1
 		c.IsSelfChat = isSelf == 1
 		c.IsPinned = isPinned == 1
@@ -943,8 +957,8 @@ INSERT INTO messages (
 	id, chat_id, account_id, sender_id, sender_name, sender_color,
 	from_me, kind, body, search_body, dir, status, reply_to_id,
 	media_sha256, media_json, voice_note_json, is_starred,
-	edited_at, deleted_scope, created_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	edited_at, deleted_scope, created_at, extra, sender_jid, raw
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
 	sender_name     = excluded.sender_name,
 	sender_color    = excluded.sender_color,
@@ -954,12 +968,15 @@ ON CONFLICT(id) DO UPDATE SET
 	dir             = excluded.dir,
 	status          = excluded.status,
 	reply_to_id     = excluded.reply_to_id,
-	media_sha256    = excluded.media_sha256,
+	media_sha256    = COALESCE(excluded.media_sha256, messages.media_sha256),
 	media_json      = excluded.media_json,
 	voice_note_json = excluded.voice_note_json,
 	is_starred      = excluded.is_starred,
 	edited_at       = excluded.edited_at,
-	deleted_scope   = excluded.deleted_scope;`)
+	deleted_scope   = excluded.deleted_scope,
+	extra           = excluded.extra,
+	sender_jid      = CASE WHEN excluded.sender_jid = '' THEN messages.sender_jid ELSE excluded.sender_jid END,
+	raw             = COALESCE(excluded.raw, messages.raw);`)
 	if err != nil {
 		return err
 	}
@@ -969,6 +986,7 @@ ON CONFLICT(id) DO UPDATE SET
 UPDATE chats
 SET last_message_id  = CASE WHEN last_activity_at <= ? THEN ? ELSE last_message_id END,
     last_activity_at = CASE WHEN last_activity_at <= ? THEN ? ELSE last_activity_at END,
+    is_new           = 0,
     updated_at       = ?
 WHERE id = ?;`)
 	if err != nil {
@@ -1041,6 +1059,7 @@ WHERE id = ?;`)
 			boolToInt(msg.FromMe), string(msg.Kind), msg.Body, searchBody, string(msg.Dir),
 			string(msg.Status), replyTo, mediaSHA, mediaJSON, voiceJSON,
 			boolToInt(msg.IsStarred), editedAt, deletedScope, msg.CreatedAt,
+			writeExtra(msg.MessageExtra), msg.SenderJID, msg.Raw,
 		); err != nil {
 			return err
 		}
@@ -1095,7 +1114,7 @@ func (s *AccountStore) GetMessage(messageID string) (domain.MessageRecord, error
 	row := s.db.QueryRow(`
 SELECT id, chat_id, account_id, sender_id, sender_name, sender_color,
 	from_me, kind, body, dir, status, reply_to_id,
-	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at
+	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at, extra, sender_jid
 FROM messages WHERE id = ?;`, messageID)
 	msg, err := scanMessageRow(row)
 	if err != nil {
@@ -1134,7 +1153,7 @@ func (s *AccountStore) ListMessages(chatID, beforeCursor, afterCursor string, li
 		query = `
 SELECT id, chat_id, account_id, sender_id, sender_name, sender_color,
 	from_me, kind, body, dir, status, reply_to_id,
-	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at
+	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at, extra, sender_jid
 FROM messages
 WHERE chat_id = ? AND (created_at > ? OR (created_at = ? AND id > ?))
 ORDER BY created_at ASC, id ASC
@@ -1149,7 +1168,7 @@ LIMIT ?;`
 		query = `
 SELECT id, chat_id, account_id, sender_id, sender_name, sender_color,
 	from_me, kind, body, dir, status, reply_to_id,
-	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at
+	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at, extra, sender_jid
 FROM messages
 WHERE chat_id = ? AND (created_at < ? OR (created_at = ? AND id < ?))
 ORDER BY created_at DESC, id DESC
@@ -1161,7 +1180,7 @@ LIMIT ?;`
 		query = `
 SELECT id, chat_id, account_id, sender_id, sender_name, sender_color,
 	from_me, kind, body, dir, status, reply_to_id,
-	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at
+	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at, extra, sender_jid
 FROM messages
 WHERE chat_id = ?
 ORDER BY created_at DESC, id DESC
@@ -1229,7 +1248,7 @@ func (s *AccountStore) AllMessagesForExport(chatID string) ([]domain.MessageReco
 	rows, err := s.db.Query(`
 SELECT id, chat_id, account_id, sender_id, sender_name, sender_color,
 	from_me, kind, body, dir, status, reply_to_id,
-	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at
+	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at, extra, sender_jid
 FROM messages
 WHERE chat_id = ?
 ORDER BY created_at ASC, id ASC;`, chatID)
@@ -1319,7 +1338,7 @@ func (s *AccountStore) DeleteMessage(chatID, messageID, scope string) (domain.Me
 	res, err := tx.Exec(`
 UPDATE messages
 SET deleted_scope = ?, body = '', search_body = '', dir = 'ltr',
-    media_sha256 = NULL, media_json = NULL, voice_note_json = NULL, is_starred = 0
+    media_sha256 = NULL, media_json = NULL, voice_note_json = NULL, is_starred = 0, raw = NULL, extra = '{}'
 WHERE id = ? AND chat_id = ?;`, scope, messageID, chatID)
 	if err != nil {
 		s.writeMu.Unlock()
@@ -1366,9 +1385,9 @@ func (s *AccountStore) ToggleReaction(chatID, messageID, senderID, senderName st
 	var exists int
 	_ = s.db.QueryRow("SELECT 1 FROM message_reactions WHERE message_id = ? AND sender_id = ? AND emoji = ?;", messageID, senderID, emoji).Scan(&exists)
 	var err error
-	if exists == 1 {
-		_, err = s.db.Exec("DELETE FROM message_reactions WHERE message_id = ? AND sender_id = ? AND emoji = ?;", messageID, senderID, emoji)
-	} else {
+	// One reaction a person, as on the phone: another emoji takes the place of the first
+	_, err = s.db.Exec("DELETE FROM message_reactions WHERE message_id = ? AND sender_id = ?;", messageID, senderID)
+	if exists == 0 && err == nil {
 		_, err = s.db.Exec(`
 INSERT INTO message_reactions (message_id, sender_id, emoji, sender_name, from_me, updated_at)
 VALUES (?, ?, ?, ?, ?, ?);`, messageID, senderID, emoji, senderName, boolToInt(fromMe), nowISO())
@@ -1605,6 +1624,7 @@ ORDER BY created_at DESC, id DESC;`, chatID)
 						Width:      m.Width,
 						Height:     m.Height,
 						DurationMs: m.DurationMs,
+						Gif:        m.Gif,
 						SenderName: senderName,
 						CreatedAt:  createdAt,
 					})
@@ -1827,12 +1847,13 @@ func scanMessageRow(r rowScanner) (domain.MessageRecord, error) {
 	var msg domain.MessageRecord
 	var fromMe, isStarred int
 	var replyTo, mediaJSON, voiceJSON, editedAt, deletedScope sql.NullString
-	var dir, status, kind string
+	var dir, status, kind, extra string
 
 	if err := r.Scan(
 		&msg.ID, &msg.ChatID, &msg.AccountID, &msg.SenderID, &msg.SenderName, &msg.SenderColor,
 		&fromMe, &kind, &msg.Body, &dir, &status, &replyTo,
 		&mediaJSON, &voiceJSON, &isStarred, &editedAt, &deletedScope, &msg.CreatedAt,
+		&extra, &msg.SenderJID,
 	); err != nil {
 		return domain.MessageRecord{}, err
 	}
@@ -1843,6 +1864,7 @@ func scanMessageRow(r rowScanner) (domain.MessageRecord, error) {
 	msg.Status = domain.MessageStatus(status)
 	msg.IsStarred = isStarred == 1
 	msg.Reactions = []domain.Reaction{}
+	readExtra(extra, &msg.MessageExtra)
 
 	if replyTo.Valid {
 		msg.ReplyToMessageID = replyTo.String

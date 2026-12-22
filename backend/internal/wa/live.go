@@ -1,0 +1,787 @@
+package wa
+
+import (
+	"context"
+	"encoding/json"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/omar-ezeldin/lanner/backend/internal/domain"
+	"github.com/omar-ezeldin/lanner/backend/internal/media"
+	"github.com/omar-ezeldin/lanner/backend/internal/store"
+	"github.com/omar-ezeldin/lanner/backend/internal/text"
+)
+
+// Phone is what a client can do beyond sending, when a real phone is behind it.
+type Phone interface {
+	AccountClient
+	IsLoggedIn() bool
+	Me() (phone, name string)
+	OnlyFor(allowed func(phone string) bool)
+	Unlink(ctx context.Context) error
+	ShowOnline(ctx context.Context)
+	NewMessageID() string
+
+	Name(ctx context.Context, id string) string
+	Chat(ctx context.Context, id, push string) domain.ChatSummary
+	Contacts(ctx context.Context) ([]domain.Contact, error)
+	Find(ctx context.Context, phone string) (string, error)
+	Avatar(ctx context.Context, id string) ([]byte, error)
+	Watch(ctx context.Context, id string)
+	Place(ctx context.Context, id string) (pinned, archived, muted bool, until *string, found bool)
+	Group(ctx context.Context, id string) (domain.ChatDetails, error)
+
+	MarkRead(ctx context.Context, chatID string, unread []store.Unread) error
+	SetChat(ctx context.Context, chatID string, set ChatSetting) error
+	Star(ctx context.Context, chatID, senderID string, fromMe bool, id string, starred bool) error
+	PinMessage(ctx context.Context, chatID, senderID string, fromMe bool, id string, pinned bool) error
+	Block(ctx context.Context, id string, blocked bool) error
+	Leave(ctx context.Context, id string) error
+	SetMember(ctx context.Context, group, person string, role *string) error
+	Download(ctx context.Context, m domain.MessageRecord, raw []byte) ([]byte, error)
+}
+
+// live is the part of the manager that only matters with a real phone.
+type live struct {
+	quiet   atomic.Bool
+	link    *linking
+	loads   sync.Map // what is being loaded now -> chan struct{}
+	avatars sync.Mutex
+}
+
+func (a *managedAccount) phone() Phone {
+	p, _ := a.getClient().(Phone)
+	return p
+}
+
+func numberOf(chatID string) string {
+	if user, ok := strings.CutSuffix(chatID, "@s.whatsapp.net"); ok {
+		return "+" + user
+	}
+	return ""
+}
+
+// --- Settings of the engine ---
+
+type settings struct {
+	Quiet bool `json:"quiet"`
+}
+
+func (m *Manager) settingsFile() string { return filepath.Join(m.dataDir, "settings.json") }
+
+func (m *Manager) loadSettings() {
+	s := settings{Quiet: true}
+	if raw, err := os.ReadFile(m.settingsFile()); err == nil {
+		_ = json.Unmarshal(raw, &s)
+	}
+	m.quiet.Store(s.Quiet)
+}
+
+// Quiet says whether others are kept from seeing what is read here, and that somebody is here.
+func (m *Manager) Quiet() bool { return m.quiet.Load() }
+
+// SetQuiet turns that on or off.
+func (m *Manager) SetQuiet(on bool) error {
+	raw, _ := json.Marshal(settings{Quiet: on})
+	if err := os.WriteFile(m.settingsFile(), raw, 0o600); err != nil {
+		return domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
+	}
+	m.quiet.Store(on)
+	for _, acc := range m.all() {
+		if p := acc.phone(); p != nil {
+			go p.ShowOnline(context.Background())
+		}
+	}
+	return nil
+}
+
+func (m *Manager) all() []*managedAccount {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]*managedAccount, 0, len(m.accounts))
+	for _, id := range m.accountOrder {
+		if acc, ok := m.accounts[id]; ok {
+			out = append(out, acc)
+		}
+	}
+	return out
+}
+
+// Start connects every linked phone.
+func (m *Manager) Start(ctx context.Context) {
+	for _, acc := range m.all() {
+		id := acc.snapshot().ID
+		cli, err := m.EnsureAccountClient(ctx, id)
+		if err != nil {
+			m.CallbacksFor(id).OnConnection(domain.ConnectionStateDisconnected, "storage")
+			continue
+		}
+		go func() { _ = cli.Connect(ctx) }()
+	}
+}
+
+// --- What comes in ---
+
+func (m *Manager) emitChat(acc *managedAccount, chatID string) {
+	d, err := acc.store.GetChat(chatID)
+	if err != nil {
+		return
+	}
+	m.Emit(domain.TransportEvent{Type: "chat.updated", AccountID: d.AccountID, Chat: &d.ChatSummary})
+}
+
+func (m *Manager) emitAccount(acc *managedAccount) {
+	snap := acc.snapshot()
+	m.Emit(domain.TransportEvent{Type: "account.updated", Account: &snap})
+}
+
+// changed says that so much is new that the list has to be read again.
+func (m *Manager) changed(acc *managedAccount) {
+	snap := acc.snapshot()
+	m.Emit(domain.TransportEvent{Type: "account.updated", Account: &snap})
+	m.Emit(domain.TransportEvent{Type: "chats.changed", AccountID: snap.ID})
+}
+
+// ensureChat makes the chat a message came for, and asks what a new group is.
+func (m *Manager) ensureChat(acc *managedAccount, phone Phone, msg domain.MessageRecord) {
+	if acc.store.HasChat(msg.ChatID) {
+		return
+	}
+	push := ""
+	if !msg.FromMe {
+		push = msg.SenderName
+	}
+	c := phone.Chat(context.Background(), msg.ChatID, push)
+	c.LastActivityAt = msg.CreatedAt
+	_ = acc.store.AddChat(c, true)
+	if c.IsGroup {
+		go func() {
+			if d, err := phone.Group(context.Background(), msg.ChatID); err == nil && acc.store.PutGroups([]domain.ChatDetails{d}) == nil {
+				m.emitChat(acc, msg.ChatID)
+			}
+		}()
+	}
+}
+
+func (a *managedAccount) setSync(progress *int) {
+	a.mu.Lock()
+	a.summary.SyncProgress = progress
+	a.mu.Unlock()
+}
+
+func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
+	with := func(do func(acc *managedAccount)) {
+		if acc, err := m.getAccount(accountID); err == nil {
+			do(acc)
+		}
+	}
+	c.OnPaired = func(phone string) { m.paired(accountID, phone) }
+	c.OnMe = func(name string) {
+		with(func(acc *managedAccount) {
+			if name = strings.TrimSpace(name); name == "" {
+				return
+			}
+			acc.mu.Lock()
+			acc.summary.DisplayName, acc.summary.Label = name, name
+			acc.mu.Unlock()
+			m.saveRegistry()
+			m.emitAccount(acc)
+		})
+	}
+	c.OnHistory = func(h store.History, progress int) {
+		with(func(acc *managedAccount) {
+			if err := acc.store.AddHistory(h); err != nil {
+				return
+			}
+			progress = max(0, min(progress, 100))
+			acc.mu.Lock()
+			if acc.syncTimer != nil {
+				acc.syncTimer.Stop()
+			}
+			acc.summary.SyncProgress = &progress
+			if progress == 100 {
+				acc.summary.SyncProgress = nil
+			}
+			// Not every phone says when it is done
+			acc.syncTimer = time.AfterFunc(40*time.Second, func() {
+				acc.setSync(nil)
+				m.settle(acc)
+			})
+			acc.mu.Unlock()
+			m.changed(acc)
+		})
+	}
+	c.OnSettled = func() { with(m.settle) }
+	c.OnNames = func(names map[string]string) {
+		with(func(acc *managedAccount) {
+			if acc.store.Rename(names) != nil {
+				return
+			}
+			for id := range names {
+				m.emitChat(acc, id)
+			}
+		})
+	}
+	c.OnGroups = func(groups []domain.ChatDetails, all bool) {
+		with(func(acc *managedAccount) {
+			if acc.store.PutGroups(groups) != nil {
+				return
+			}
+			if !all {
+				for _, g := range groups {
+					m.emitChat(acc, g.ID)
+				}
+				return
+			}
+			in := map[string]bool{}
+			for _, g := range groups {
+				in[g.ID] = true
+			}
+			ids, _ := acc.store.ChatIDs(true)
+			for _, id := range ids {
+				if !in[id] {
+					_ = acc.store.ChangeExtra(id, func(e *domain.ChatExtra) { e.HasLeft = true })
+				}
+			}
+			m.changed(acc)
+		})
+	}
+	c.OnLeft = func(chatID string) {
+		with(func(acc *managedAccount) {
+			_ = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) { e.HasLeft = true })
+			m.emitChat(acc, chatID)
+		})
+	}
+	c.OnPicture = func(id string) {
+		with(func(acc *managedAccount) {
+			_ = os.Remove(acc.avatarFile(id))
+			m.emitChat(acc, id)
+		})
+	}
+	c.OnPlace = func(chatID string) {
+		with(func(acc *managedAccount) {
+			if acc.place(chatID) {
+				m.emitChat(acc, chatID)
+				m.emitAccount(acc)
+			}
+		})
+	}
+	c.OnStar = func(msgID string, starred bool) {
+		with(func(acc *managedAccount) {
+			msg, err := acc.store.GetMessage(msgID)
+			if err != nil || msg.IsStarred == starred {
+				return
+			}
+			if msg, err = acc.store.StarMessage(msg.ChatID, msgID, starred); err == nil {
+				m.Emit(domain.TransportEvent{Type: "message.updated", AccountID: accountID, ChatID: msg.ChatID, Message: &msg})
+			}
+		})
+	}
+	c.OnPin = func(chatID, msgID string, pinned bool) {
+		with(func(acc *managedAccount) { m.pinned(acc, chatID, msgID, pinned) })
+	}
+	c.OnPersonReceipt = func(chatID string, r store.Receipt) {
+		with(func(acc *managedAccount) {
+			status, err := acc.store.AddReceipt(chatID, r)
+			if err != nil {
+				return
+			}
+			m.Emit(domain.TransportEvent{Type: "message.status", AccountID: accountID, ChatID: chatID, MessageID: r.MessageID, Status: status})
+			if info, err := acc.store.MessageInfo(chatID, r.MessageID); err == nil {
+				m.Emit(domain.TransportEvent{Type: "message.info", AccountID: accountID, ChatID: chatID, MessageID: r.MessageID, Info: &info})
+			}
+		})
+	}
+	c.OnReadElsewhere = func(chatID string, read bool) {
+		with(func(acc *managedAccount) {
+			if read {
+				_ = acc.store.MarkRead(chatID, "")
+			}
+			_ = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) { e.MarkedUnread = !read })
+			m.emitChat(acc, chatID)
+			m.emitAccount(acc)
+		})
+	}
+	c.OnChatGone = func(chatID string, deleted bool) {
+		with(func(acc *managedAccount) {
+			if deleted {
+				_ = acc.store.DeleteChat(chatID)
+				m.Emit(domain.TransportEvent{Type: "chat.removed", AccountID: accountID, ChatID: chatID})
+				return
+			}
+			_ = acc.store.Clear(chatID)
+			m.changed(acc)
+		})
+	}
+	c.OnSameChat = func(oldID string, chat domain.ChatSummary) {
+		with(func(acc *managedAccount) {
+			if !acc.store.HasChat(oldID) {
+				return
+			}
+			if acc.store.MoveChat(oldID, chat) == nil {
+				m.Emit(domain.TransportEvent{Type: "chat.removed", AccountID: accountID, ChatID: oldID})
+				m.emitChat(acc, chat.ID)
+			}
+		})
+	}
+	c.OnDisappear = func(chatID string, seconds uint32) {
+		with(func(acc *managedAccount) {
+			_ = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) { e.DisappearAfter = seconds })
+		})
+	}
+}
+
+func (a *managedAccount) place(chatID string) bool {
+	phone := a.phone()
+	if phone == nil {
+		return false
+	}
+	pinned, archived, muted, until, found := phone.Place(context.Background(), chatID)
+	return found && a.store.SetPlace(chatID, pinned, archived, muted, until) == nil
+}
+
+// settle takes over names, pins and mutes for everything that is here. They come on their
+// own path, before or after the chats they belong to.
+func (m *Manager) settle(acc *managedAccount) {
+	phone := acc.phone()
+	if phone == nil {
+		return
+	}
+	ctx := context.Background()
+	people, err := acc.store.People()
+	if err != nil {
+		return
+	}
+	names := make(map[string]string, len(people))
+	for _, id := range people {
+		names[id] = phone.Name(ctx, id)
+	}
+	_ = acc.store.Rename(names)
+	for _, groups := range []bool{false, true} {
+		ids, _ := acc.store.ChatIDs(groups)
+		for _, id := range ids {
+			acc.place(id)
+		}
+	}
+	m.changed(acc)
+}
+
+// withQuotes gives an answer the message it answers, when that one isn't among the others.
+func (a *managedAccount) withQuotes(items []domain.MessageRecord) []domain.MessageRecord {
+	here := make(map[string]bool, len(items))
+	for _, i := range items {
+		here[i.ID] = true
+	}
+	for i := range items {
+		id := items[i].ReplyToMessageID
+		if id == "" {
+			continue
+		}
+		if here[id] {
+			items[i].Quoted = nil
+			continue
+		}
+		if q, err := a.store.GetMessage(id); err == nil {
+			q.Quoted = nil
+			items[i].Quoted = &q
+		}
+	}
+	return items
+}
+
+func (m *Manager) pinned(acc *managedAccount, chatID, msgID string, on bool) {
+	changed, err := acc.store.PinMessage(chatID, msgID, on)
+	if err != nil {
+		return
+	}
+	for _, id := range changed {
+		if msg, err := acc.store.GetMessage(id); err == nil {
+			m.Emit(domain.TransportEvent{Type: "message.updated", AccountID: msg.AccountID, ChatID: chatID, Message: &msg})
+		}
+	}
+}
+
+// --- What goes out ---
+
+// tellPhone sets something on the phone first: when it refuses, nothing changes here either.
+func (a *managedAccount) tellPhone(chatID string, set ChatSetting) error {
+	phone := a.phone()
+	if phone == nil {
+		return nil
+	}
+	if d, err := a.store.GetChat(chatID); err == nil {
+		set.Last = d.LastMessage
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 12*time.Second)
+	defer stop()
+	return phone.SetChat(ctx, chatID, set)
+}
+
+// source finds the message a file address belongs to.
+func (m *Manager) source(address string) (*managedAccount, string) {
+	u, err := url.Parse(address)
+	if err != nil || u.Path != "/api/file" {
+		return nil, ""
+	}
+	acc, err := m.getAccount(u.Query().Get("accountId"))
+	if err != nil {
+		return nil, ""
+	}
+	return acc, u.Query().Get("messageId")
+}
+
+func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone, kind domain.MessageKind, input domain.SendMessageInput) (domain.MessageRecord, error) {
+	chat, err := acc.store.GetChat(input.ChatID)
+	if err != nil {
+		return domain.MessageRecord{}, mapStoreErr(err)
+	}
+	input.DisappearAfter = chat.DisappearAfter
+	id := phone.NewMessageID()
+	file := "/api/file?accountId=" + url.QueryEscape(input.AccountID) + "&messageId=" + id
+	msg := domain.MessageRecord{
+		ID: id, ChatID: input.ChatID, AccountID: input.AccountID, SenderID: "me", FromMe: true, Kind: kind, Body: input.Body,
+		Status: domain.MessageStatusSending, ReplyToMessageID: input.ReplyToMessageID, Reactions: []domain.Reaction{}, CreatedAt: nowISO(),
+		MessageExtra: domain.MessageExtra{Mentions: input.Mentions, Forwarded: input.Forwarded},
+	}
+	if input.ReplyToMessageID != "" {
+		q, err := acc.store.GetMessage(input.ReplyToMessageID)
+		if err == nil {
+			q.Raw, q.Quoted = acc.store.Raw(q.ID), nil
+			input.Quoted = &q
+			if q.ChatID != input.ChatID {
+				msg.Quoted = &q
+			}
+		} else if input.ReplyToChatID != "" {
+			return domain.MessageRecord{}, mapStoreErr(err)
+		}
+	}
+
+	// The file: uploaded a moment ago, or from a message that has it already
+	mediaID, address := "", ""
+	switch {
+	case input.VoiceNote != nil:
+		v := *input.VoiceNote
+		mediaID, address = v.MediaID, v.URL
+		input.VoiceNote = &v
+		shown := v
+		shown.MediaID, shown.URL = id, file
+		msg.VoiceNote = &shown
+	case input.Media != nil:
+		f := *input.Media
+		mediaID, address = f.MediaID, f.FullURL
+		input.Media = &f
+		shown := f
+		shown.MediaID, shown.FullURL = id, file
+		if !strings.HasPrefix(shown.ThumbURL, "data:") {
+			shown.ThumbURL = ""
+		}
+		input.Thumb = media.FromDataURL(shown.ThumbURL)
+		msg.Media = &shown
+	}
+	hasFile := input.VoiceNote != nil || input.Media != nil
+	hash := ""
+	if hasFile {
+		if from, source := m.source(address); from != nil {
+			f, err := from.store.MessageFile(source)
+			if err != nil || len(f.Raw) == 0 {
+				return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeNotFound, "the file is no longer here", false)
+			}
+			input.Raw, hash = f.Raw, f.SHA256
+		} else {
+			blob, err := acc.media.FindByHash(mediaID)
+			if err != nil {
+				return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, "the file wasn't handed over", false)
+			}
+			if input.File, err = os.ReadFile(blob.Path); err != nil {
+				return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
+			}
+			hash = blob.SHA256
+			if msg.Media != nil && kind == domain.MessageKindImage {
+				if small, _, _, err := media.Jpeg(input.File, 72, 60); err == nil {
+					msg.Media.PreviewURL = media.DataURL("image/jpeg", small)
+				}
+			}
+		}
+	}
+	source := input.Body
+	if input.Poll != nil {
+		source = input.Poll.Question
+		msg.Poll = &domain.PollData{Question: input.Poll.Question, MultiSelect: input.Poll.MultiSelect}
+		for i, label := range input.Poll.Options {
+			msg.Poll.Options = append(msg.Poll.Options, domain.PollOption{ID: "opt-" + string(rune('1'+i)), Label: label, VoterIDs: []string{}})
+		}
+		msg.Body = input.Poll.Question
+	}
+	msg.Dir = domain.TextDirection(text.DetectDirection(source))
+
+	finish := func(r SendReceipt) (domain.MessageRecord, error) {
+		msg.Status, msg.SenderJID, msg.Raw = domain.MessageStatusSent, r.SenderJID, r.Raw
+		if !r.Timestamp.IsZero() {
+			msg.CreatedAt = domain.FormatTimestamp(r.Timestamp)
+		}
+		if err := acc.store.UpsertMessage(msg); err != nil {
+			return msg, mapStoreErr(err)
+		}
+		if hash != "" {
+			_ = acc.store.SetFile(id, hash)
+		}
+		return acc.store.GetMessage(id)
+	}
+	tell := func(kind string, one domain.MessageRecord) {
+		one = acc.withQuotes([]domain.MessageRecord{one})[0]
+		m.Emit(domain.TransportEvent{Type: kind, AccountID: input.AccountID, ChatID: input.ChatID, ClientTempID: input.ClientTempID, Message: &one})
+		m.emitChat(acc, input.ChatID)
+	}
+
+	if !hasFile {
+		// Its own time: a closed window doesn't stop a message on its way
+		ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 14*time.Second)
+		defer stop()
+		r, err := phone.SendMessage(ctx, input, id)
+		if err != nil {
+			return domain.MessageRecord{}, err
+		}
+		out, err := finish(r)
+		if err != nil {
+			return out, err
+		}
+		tell("message.created", out)
+		return out, nil
+	}
+
+	if !phone.IsConnected() {
+		return domain.MessageRecord{}, errOffline
+	}
+	if err := acc.store.UpsertMessage(msg); err != nil {
+		return domain.MessageRecord{}, mapStoreErr(err)
+	}
+	_ = acc.store.SetFile(id, hash)
+	stored, err := acc.store.GetMessage(id)
+	if err != nil {
+		return domain.MessageRecord{}, mapStoreErr(err)
+	}
+	tell("message.created", stored)
+	go func() {
+		ctx, stop := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer stop()
+		r, err := phone.SendMessage(ctx, input, id)
+		if err == nil {
+			if out, err := finish(r); err == nil {
+				tell("message.updated", out)
+				return
+			}
+		}
+		_ = acc.store.Fail(id)
+		if out, err := acc.store.GetMessage(id); err == nil {
+			tell("message.updated", out)
+		}
+	}()
+	return stored, nil
+}
+
+// --- More that can be done with chats ---
+
+func offline() error { return errOffline }
+
+func (m *Manager) withPhone(accountID string) (*managedAccount, Phone, error) {
+	acc, err := m.getAccount(accountID)
+	if err != nil {
+		return nil, nil, err
+	}
+	phone := acc.phone()
+	if phone == nil {
+		return acc, nil, offline()
+	}
+	return acc, phone, nil
+}
+
+// Contacts lists the people saved on the phone, by name.
+func (m *Manager) Contacts(ctx context.Context, accountID string) ([]domain.Contact, error) {
+	_, phone, err := m.withPhone(accountID)
+	if err != nil {
+		return nil, err
+	}
+	return phone.Contacts(ctx)
+}
+
+// StartChat gives the chat with one person, a new one if need be.
+func (m *Manager) StartChat(ctx context.Context, accountID, contactID, number string) (domain.ChatDetails, error) {
+	acc, phone, err := m.withPhone(accountID)
+	if err != nil {
+		return domain.ChatDetails{}, err
+	}
+	if contactID == "" {
+		if contactID, err = phone.Find(ctx, number); err != nil {
+			return domain.ChatDetails{}, err
+		}
+	}
+	if !acc.store.HasChat(contactID) {
+		if err := acc.store.AddChat(phone.Chat(ctx, contactID, ""), false); err != nil {
+			return domain.ChatDetails{}, mapStoreErr(err)
+		}
+	}
+	return m.GetChat(accountID, contactID)
+}
+
+// UpdateChat changes what is set on a chat by hand.
+func (m *Manager) UpdateChat(ctx context.Context, accountID, chatID string, change domain.ChatChange) (domain.ChatSummary, error) {
+	acc, err := m.getAccount(accountID)
+	if err != nil {
+		return domain.ChatSummary{}, err
+	}
+	if change.IsBlocked != nil {
+		phone := acc.phone()
+		if phone == nil {
+			return domain.ChatSummary{}, offline()
+		}
+		if err := phone.Block(ctx, chatID, *change.IsBlocked); err != nil {
+			return domain.ChatSummary{}, err
+		}
+	}
+	if change.MarkedUnread != nil {
+		read := !*change.MarkedUnread
+		if err := acc.tellPhone(chatID, ChatSetting{Read: &read}); err != nil {
+			return domain.ChatSummary{}, err
+		}
+	}
+	err = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) {
+		if change.MarkedUnread != nil {
+			e.MarkedUnread = *change.MarkedUnread
+		}
+		if change.IsFavorite != nil {
+			e.IsFavorite = *change.IsFavorite
+		}
+		if change.IsBlocked != nil {
+			e.IsBlocked = *change.IsBlocked
+		}
+		if change.Labels != nil {
+			e.Labels = *change.Labels
+		}
+		if len(change.VoiceSpeed) > 0 {
+			e.VoiceSpeed = 0
+			_ = json.Unmarshal(change.VoiceSpeed, &e.VoiceSpeed)
+		}
+	})
+	if err != nil {
+		return domain.ChatSummary{}, mapStoreErr(err)
+	}
+	d, err := acc.store.GetChat(chatID)
+	if err != nil {
+		return domain.ChatSummary{}, mapStoreErr(err)
+	}
+	m.Emit(domain.TransportEvent{Type: "chat.updated", AccountID: accountID, Chat: &d.ChatSummary})
+	return d.ChatSummary, nil
+}
+
+// ClearChat takes the messages away on this computer.
+func (m *Manager) ClearChat(accountID, chatID string) error {
+	acc, err := m.getAccount(accountID)
+	if err != nil {
+		return err
+	}
+	if err := acc.store.Clear(chatID); err != nil {
+		return mapStoreErr(err)
+	}
+	m.emitChat(acc, chatID)
+	return nil
+}
+
+// DeleteChat takes a chat away here and on the phone.
+func (m *Manager) DeleteChat(accountID, chatID string) error {
+	acc, err := m.getAccount(accountID)
+	if err != nil {
+		return err
+	}
+	if err := acc.tellPhone(chatID, ChatSetting{Deleted: true}); err != nil {
+		return err
+	}
+	if err := acc.store.DeleteChat(chatID); err != nil {
+		return mapStoreErr(err)
+	}
+	m.Emit(domain.TransportEvent{Type: "chat.removed", AccountID: accountID, ChatID: chatID})
+	m.emitAccount(acc)
+	return nil
+}
+
+// LeaveGroup leaves; what was written stays.
+func (m *Manager) LeaveGroup(ctx context.Context, accountID, chatID string) error {
+	acc, phone, err := m.withPhone(accountID)
+	if err != nil {
+		return err
+	}
+	if err := phone.Leave(ctx, chatID); err != nil {
+		return err
+	}
+	_ = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) { e.HasLeft = true })
+	m.emitChat(acc, chatID)
+	return nil
+}
+
+// SetMember changes somebody's part in a group; no role takes them out.
+func (m *Manager) SetMember(ctx context.Context, accountID, chatID, person string, role *string) (domain.ChatDetails, error) {
+	acc, phone, err := m.withPhone(accountID)
+	if err != nil {
+		return domain.ChatDetails{}, err
+	}
+	if err := phone.SetMember(ctx, chatID, person, role); err != nil {
+		return domain.ChatDetails{}, err
+	}
+	if d, err := phone.Group(ctx, chatID); err == nil {
+		_ = acc.store.PutGroups([]domain.ChatDetails{d})
+	}
+	m.emitChat(acc, chatID)
+	return m.GetChat(accountID, chatID)
+}
+
+// PinMessage pins one message for everybody in the chat.
+func (m *Manager) PinMessage(ctx context.Context, accountID, chatID, msgID string, on bool) (domain.MessageRecord, error) {
+	acc, phone, err := m.withPhone(accountID)
+	if err != nil {
+		return domain.MessageRecord{}, err
+	}
+	msg, err := acc.store.GetMessage(msgID)
+	if err != nil {
+		return domain.MessageRecord{}, mapStoreErr(err)
+	}
+	if err := phone.PinMessage(ctx, chatID, msg.Sender(), msg.FromMe, msgID, on); err != nil {
+		return domain.MessageRecord{}, err
+	}
+	m.pinned(acc, chatID, msgID, on)
+	return acc.store.GetMessage(msgID)
+}
+
+// MessageInfo says who got a message, and when.
+func (m *Manager) MessageInfo(accountID, chatID, msgID string) (domain.MessageInfo, error) {
+	acc, err := m.getAccount(accountID)
+	if err != nil {
+		return domain.MessageInfo{}, err
+	}
+	info, err := acc.store.MessageInfo(chatID, msgID)
+	return info, mapStoreErr(err)
+}
+
+// Stickers lists the ones that were sent or received, to be sent again.
+func (m *Manager) Stickers(accountID string) ([]domain.ClipChoice, error) {
+	acc, err := m.getAccount(accountID)
+	if err != nil {
+		return nil, err
+	}
+	found, err := acc.store.Stickers(60)
+	if err != nil {
+		return nil, mapStoreErr(err)
+	}
+	out := make([]domain.ClipChoice, 0, len(found))
+	for _, s := range found {
+		c := domain.ClipChoice{ID: s.ID, Label: s.Media.Caption, URL: s.Media.FullURL, MimeType: s.Media.MimeType, SizeBytes: s.Media.SizeBytes, Width: s.Media.Width, Height: s.Media.Height}
+		if c.Label == "" {
+			c.Label = "Sticker"
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
