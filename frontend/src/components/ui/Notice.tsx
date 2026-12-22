@@ -5,13 +5,15 @@ import { usePopPresence } from '@/motion/usePopPresence';
 import { DELETE_UNDO_MS, useLannerStore, type Notice } from '@/store/useLannerStore';
 
 /** What just happened, and the way back. Rises from the bottom and sinks again. */
-export function NoticeBar() {
+export function NoticeBar({ above }: { above: number }) {
   const notice = useLannerStore((s) => s.notice);
   return (
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-24 z-40 flex justify-center"
+      // Over the message box however tall it is: attached photos stay in reach
+      className="travel pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center"
+      style={{ transform: `translateY(${-above - 16}px)` }}
     >
       <AnimatePresence>
         {notice && <NoticeBody key={notice.id} notice={notice} />}

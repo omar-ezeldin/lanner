@@ -1,4 +1,4 @@
-import type { Mark } from '@/lib/marks';
+import type { Drawing } from '@/lib/marks';
 import { create } from 'zustand';
 import {
   createTransport,
@@ -55,7 +55,7 @@ export interface PhotoToEdit {
   mimeType: string;
   fileName: string;
   sizeBytes: number;
-  marks?: Mark[];
+  drawing?: Drawing;
 }
 
 export function photoToEdit(item: MediaItem): PhotoToEdit {

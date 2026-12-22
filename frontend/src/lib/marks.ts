@@ -5,6 +5,15 @@ export type Mark =
   | { id: number; kind: 'line'; color: string; width: number; points: number[] }
   | { id: number; kind: 'text'; color: string; size: number; x: number; y: number; text: string };
 
+/** Every state of a drawing so far, and which one is shown: undo and redo walk through it. */
+export interface Drawing {
+  list: Mark[][];
+  at: number;
+}
+
+export const NO_DRAWING: Drawing = { list: [[]], at: 0 };
+export const marksOf = ({ list, at }: Drawing): Mark[] => list[at] ?? [];
+
 export const FONTS = {
   ltr: "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif",
   rtl: "'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif",

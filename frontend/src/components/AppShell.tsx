@@ -271,7 +271,7 @@ export function AppShell() {
       <QuickSearch onNewChat={newChat} onOpenChat={openChat} onOpenMessage={openMessage} />
       <Backups />
       <Updates />
-      <NoticeBar />
+      <NoticeBar above={dockHeight} />
     </div>
   );
 }

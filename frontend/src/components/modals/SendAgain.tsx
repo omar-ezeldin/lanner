@@ -2,7 +2,7 @@ import { AnimatePresence } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { PhotoEditor } from '@/components/modals/PhotoEditor';
 import { SendTo } from '@/components/modals/SendTo';
-import { drawOnto, type Mark } from '@/lib/marks';
+import { drawOnto, marksOf, type Mark } from '@/lib/marks';
 import { useLannerStore, type Recipient } from '@/store/useLannerStore';
 
 const sentTo = (to: Recipient[]) => (to.length === 1 ? `Sent to ${to[0]!.title}` : `Sent to ${to.length} chats`);
@@ -72,17 +72,17 @@ function EditSent() {
             url={ready.url}
             width={ready.width}
             height={ready.height}
-            marks={ready.marks ?? []}
+            drawing={ready.drawing}
             doneLabel="Send to…"
             covered={marks !== null}
             from={() =>
               document.querySelector(`[data-viewing="${CSS.escape(ready.mediaId)}"]`) ??
               document.querySelector(`[data-photo-id="${CSS.escape(ready.mediaId)}"]`)
             }
-            onDone={setMarks}
+            onDone={(drawing) => setMarks(marksOf(drawing))}
             onClose={(unsaved) => {
               setEditingPhoto(null);
-              if (unsaved) showNotice('Drawing not kept', () => setEditingPhoto({ ...editing!, marks: unsaved }));
+              if (unsaved) showNotice('Drawing not kept', () => setEditingPhoto({ ...editing!, drawing: unsaved }));
             }}
           />
         )}

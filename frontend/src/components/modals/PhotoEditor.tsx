@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Caret } from '@/components/ui/Caret';
 import { cn } from '@/lib/cn';
 import { focusMessageBox } from '@/lib/focus';
-import { edgeOf, FONTS, linePath, textDirection, type Mark } from '@/lib/marks';
+import { edgeOf, FONTS, linePath, textDirection, marksOf, NO_DRAWING, type Drawing, type Mark } from '@/lib/marks';
 import { EXIT, playGlide, prefersReducedMotion, scaleTransitionForSlowMo } from '@/motion/springs';
 import { useLannerStore } from '@/store/useLannerStore';
 
@@ -30,14 +30,15 @@ interface PhotoEditorProps {
   url: string;
   width: number;
   height: number;
-  marks: Mark[];
+  /** What was drawn on it before, with the way back through it. */
+  drawing?: Drawing;
   /** The small picture it opens out of, and goes back into. */
   from: () => Element | null;
-  onDone: (marks: Mark[]) => void;
+  onDone: (drawing: Drawing) => void;
   doneLabel?: string;
   /** A window lies over it and has the keys. */
   covered?: boolean;
-  onClose: (unsaved: Mark[] | null) => void;
+  onClose: (unsaved: Drawing | null) => void;
 }
 
 interface Writing {
@@ -48,8 +49,13 @@ interface Writing {
   old?: Mark;
 }
 
+const stepOn = ({ list, at }: Drawing, next: Mark[]): Drawing => ({
+  list: [...list.slice(0, at + 1), next],
+  at: at + 1,
+});
+
 /** Draw and write on a photo before it is sent. Use it inside `<AnimatePresence>`. */
-export function PhotoEditor({ url, width, height, marks: before, from, onDone, doneLabel = 'Done', covered, onClose }: PhotoEditorProps) {
+export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, from, onDone, doneLabel = 'Done', covered, onClose }: PhotoEditorProps) {
   const slowMo = useLannerStore((s) => s.slowMo);
   const [isPresent, safeToRemove] = usePresence();
   const backRef = useRef<HTMLDivElement>(null);
@@ -62,19 +68,18 @@ export function PhotoEditor({ url, width, height, marks: before, from, onDone, d
   const [tool, setTool] = useState<'pen' | 'text'>('pen');
   const [color, setColor] = useState(COLOURS[0]![0]);
   const [size, setSize] = useState(1);
-  /** Every state so far; undo and redo walk through it. */
-  const [steps, setSteps] = useState<{ list: Mark[][]; at: number }>({ list: [before], at: 0 });
+  const [steps, setSteps] = useState(before);
   const [writing, setWriting] = useState<Writing | null>(null);
   const [fit, setFit] = useState({ width: 0, height: 0 });
-  const marks = steps.list[steps.at]!;
-  const nextId = useRef(Math.max(0, ...before.map((m) => m.id)) + 1);
+  const marks = marksOf(steps);
+  const nextId = useRef(Math.max(0, ...before.list.flat().map((m) => m.id)) + 1);
   /** Drawn by hand just now: it is there already and must not fade in. */
   const fresh = useRef(0);
   const long = Math.max(width, height);
   const scale = fit.width / width || 0;
 
   const put = useCallback((next: Mark[]) => {
-    setSteps(({ list, at }) => ({ list: [...list.slice(0, at + 1), next], at: at + 1 }));
+    setSteps((s) => stepOn(s, next));
   }, []);
   const walk = (by: -1 | 1) => {
     fresh.current = 0;
@@ -148,15 +153,16 @@ export function PhotoEditor({ url, width, height, marks: before, from, onDone, d
     };
   }, [isPresent]);
 
-  /** Ends the writing; gives back the marks as they are then. */
-  const endWriting = (): Mark[] => {
-    if (!writing) return marks;
+  /** Ends the writing; gives back the drawing as it is then. */
+  const endWriting = (): Drawing => {
+    if (!writing) return steps;
     const text = writing.text.trim();
     setWriting(null);
     const others = marks.filter((m) => m.id !== writing.id);
     if (!text) {
-      if (writing.old) put(others);
-      return others;
+      if (!writing.old) return steps;
+      put(others);
+      return stepOn(steps, others);
     }
     const mark: Mark = {
       id: writing.id,
@@ -169,13 +175,14 @@ export function PhotoEditor({ url, width, height, marks: before, from, onDone, d
     };
     fresh.current = mark.id;
     const next = [...others, mark];
-    if (JSON.stringify(writing.old) !== JSON.stringify(mark)) put(next);
-    return next;
+    if (JSON.stringify(writing.old) === JSON.stringify(mark)) return steps;
+    put(next);
+    return stepOn(steps, next);
   };
 
   const leave = () => {
     const last = endWriting();
-    onClose(JSON.stringify(last) === JSON.stringify(before) ? null : last);
+    onClose(JSON.stringify(marksOf(last)) === JSON.stringify(marksOf(before)) ? null : last);
   };
 
   // All keys end here: behind it a letter would land in the message box

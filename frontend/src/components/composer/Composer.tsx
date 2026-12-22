@@ -12,7 +12,7 @@ import { cn } from '@/lib/cn';
 import type { DroppedFiles } from '@/lib/useFileDrop';
 import { focusMessageBox, setMessageBox } from '@/lib/focus';
 import { formatBytes, formatDuration } from '@/lib/format';
-import { drawOnto, type Mark } from '@/lib/marks';
+import { drawOnto, marksOf, type Drawing } from '@/lib/marks';
 import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
@@ -37,7 +37,7 @@ interface Attached {
   height: number;
   /** The photo without what was drawn on it, and the drawing: it can be changed again. */
   original?: { file: File; url: string };
-  marks?: Mark[];
+  drawing?: Drawing;
 }
 
 let lastId = 0;
@@ -428,13 +428,14 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
     });
   };
 
-  const finishEditing = async (item: Attached, marks: Mark[]) => {
+  const finishEditing = async (item: Attached, drawing: Drawing) => {
+    const marks = marksOf(drawing);
     const clean = item.original ?? { file: item.file, url: item.url };
     try {
       const file = marks.length > 0 ? await drawOnto(clean.file, clean.url, marks) : clean.file;
       const url = marks.length > 0 ? URL.createObjectURL(file) : clean.url;
       if (item.original && item.url !== url) URL.revokeObjectURL(item.url);
-      const done: Attached = { ...item, file, url, marks, original: marks.length > 0 ? clean : undefined };
+      const done: Attached = { ...item, file, url, drawing, original: marks.length > 0 ? clean : undefined };
       setAttached((now) => now.map((a) => (a.id === item.id ? done : a)));
       // The new picture is there before the large one lands on it
       await new Promise(requestAnimationFrame);
@@ -711,9 +712,9 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
               url={item.original?.url ?? item.url}
               width={item.width}
               height={item.height}
-              marks={item.marks ?? []}
+              drawing={item.drawing}
               from={() => document.querySelector(`[data-attached="${item.id}"]`)}
-              onDone={(marks) => void finishEditing(item, marks)}
+              onDone={(drawing) => void finishEditing(item, drawing)}
               onClose={(unsaved) => {
                 setEditing(null);
                 focusMessageBox();
