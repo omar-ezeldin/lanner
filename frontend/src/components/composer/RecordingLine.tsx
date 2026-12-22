@@ -1,8 +1,9 @@
+import { cubicBezier } from 'motion/react';
 import { useEffect, useRef } from 'react';
 import { formatDuration } from '@/lib/format';
 import { SLOT_MS, type Recorder } from '@/lib/recorder';
 import type { ListenBack } from '@/lib/useListenBack';
-import { prefersReducedMotion, SLOW_MO_FACTOR } from '@/motion/springs';
+import { DRAG_FROM_PX, GLIDE, prefersReducedMotion, SLOW_MO_FACTOR } from '@/motion/springs';
 import { useLannerStore } from '@/store/useLannerStore';
 
 const STEP = 6;
@@ -12,6 +13,7 @@ const GROW_MS = 200;
 const CALM_MS = 480;
 const TURN_MS = 260;
 const FADE = 28;
+const glide = cubicBezier(...GLIDE.ease);
 
 /**
  * A row of dots across the whole bar. What is said comes in at the right end as
@@ -32,10 +34,11 @@ export function RecordingLine({
   const ref = useRef<HTMLCanvasElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const theme = useLannerStore((s) => s.theme);
-  const now = useRef({ whole, place: listen.place, turned: whole ? 1 : 0 });
+  const now = useRef({ whole, listen, turned: whole ? 1 : 0 });
+  const press = useRef<{ x: number; dragged: boolean } | null>(null);
   useEffect(() => {
     now.current.whole = whole;
-    now.current.place = listen.place;
+    now.current.listen = listen;
   });
   useEffect(() => {
     const canvas = ref.current;
@@ -48,6 +51,20 @@ export function RecordingLine({
     const calm = prefersReducedMotion();
     let frame = 0;
     let last = performance.now();
+    /** The place of the last frame, and how far behind it the line is still seen. */
+    let was = 0;
+    let behind = { by: 0, since: 0 };
+    const seen = (time: number, passed: number, slow: number) => {
+      const { place, playing } = now.current.listen;
+      const at = place();
+      const left = () => behind.by * (1 - glide(Math.min(1, (time - behind.since) / (GLIDE.duration * 1000 * slow))));
+      const jump = at - was - (playing ? passed / Math.max(1, recorder?.time() ?? 1) : 0);
+      // A click, an arrow key, the end: it glides there. A finger is followed exactly
+      if (calm || press.current?.dragged) behind.by = 0;
+      else if (Math.abs(jump) > 0.01) behind = { by: left() - jump, since: time };
+      was = at;
+      return Math.max(0, Math.min(1, at + left()));
+    };
 
     const bar = (x: number, height: number, tall: number, colour: string) => {
       pen.fillStyle = colour;
@@ -73,10 +90,9 @@ export function RecordingLine({
       }
     };
     /** From the first word to the last, as wide as the line. */
-    const all = (width: number, height: number, seen: number, grown: number) => {
+    const all = (width: number, height: number, seen: number, grown: number, place: number) => {
       const levels = recorder?.levels ?? [];
       const count = Math.max(1, Math.floor((width + STEP - BAR) / STEP));
-      const place = now.current.place();
       for (let i = 0; i < count; i += 1) {
         const from = Math.floor((i * levels.length) / count);
         const to = Math.max(from + 1, Math.floor(((i + 1) * levels.length) / count));
@@ -105,7 +121,9 @@ export function RecordingLine({
       pen.setTransform(ratio, 0, 0, ratio, 0, 0);
       pen.clearRect(0, 0, width, height);
       const time = performance.now();
-      const step = (time - last) / (TURN_MS * (useLannerStore.getState().slowMo ? SLOW_MO_FACTOR : 1));
+      const slow = useLannerStore.getState().slowMo ? SLOW_MO_FACTOR : 1;
+      const step = (time - last) / (TURN_MS * slow);
+      const place = seen(time, time - last, slow);
       last = time;
       const s = now.current;
       s.turned = Math.max(0, Math.min(1, s.turned + (s.whole ? step : -step)));
@@ -113,7 +131,7 @@ export function RecordingLine({
       const out = Math.max(0, 1 - s.turned * 2);
       const come = Math.max(0, s.turned * 2 - 1);
       if (out > 0) running(width, height, out);
-      if (come > 0) all(width, height, come, calm ? 1 : 1 - (1 - come) ** 3);
+      if (come > 0) all(width, height, come, calm ? 1 : 1 - (1 - come) ** 3, place);
       frame = requestAnimationFrame(draw);
     };
     draw();
@@ -151,10 +169,20 @@ export function RecordingLine({
         onPointerDown: (e: React.PointerEvent) => {
           e.preventDefault();
           e.currentTarget.setPointerCapture?.(e.pointerId);
+          press.current = { x: e.clientX, dragged: false };
           to(e);
         },
         onPointerMove: (e: React.PointerEvent) => {
-          if (e.currentTarget.hasPointerCapture?.(e.pointerId)) to(e);
+          const from = press.current;
+          if (!from || (!from.dragged && Math.abs(e.clientX - from.x) < DRAG_FROM_PX)) return;
+          from.dragged = true;
+          to(e);
+        },
+        onPointerUp: () => {
+          press.current = null;
+        },
+        onPointerCancel: () => {
+          press.current = null;
         },
         onKeyDown: (e: React.KeyboardEvent) => {
           const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;

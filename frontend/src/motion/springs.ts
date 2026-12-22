@@ -190,3 +190,6 @@ export function scaleTransitionForSlowMo<T extends Transition>(
 
   return scaled as T;
 }
+
+/** From here on a press on a line is a drag and follows the finger; a click glides. */
+export const DRAG_FROM_PX = 4;

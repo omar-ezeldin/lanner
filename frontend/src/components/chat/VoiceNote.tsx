@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useRef } from 'react';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
-import { EXIT, SPRING_SNAPPY, scaleTransitionForSlowMo } from '@/motion/springs';
+import { DRAG_FROM_PX, EXIT, SPRING_SNAPPY, scaleTransitionForSlowMo } from '@/motion/springs';
 import { useVoiceProgress } from '@/motion/useVoiceProgress';
 import { SpeedWheel } from '@/components/ui/SpeedWheel';
 import { useLannerStore, type VoiceSpeed } from '@/store/useLannerStore';
@@ -73,7 +73,8 @@ export function VoiceNote({
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
   const trackRef = useRef<HTMLDivElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
-  const draggingRef = useRef(false);
+  /** Where the press began, and whether it has become a drag. */
+  const press = useRef<{ x: number; dragged: boolean } | null>(null);
 
   const onShow = useCallback(
     (ratio: number) => {
@@ -109,24 +110,27 @@ export function VoiceNote({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    draggingRef.current = true;
+    press.current = { x: e.clientX, dragged: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    moveTo(ratioFromClientX(e.clientX));
+    // The sound is there at once, the line glides after it
+    onSeek(ratioFromClientX(e.clientX));
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!draggingRef.current) return;
+    const from = press.current;
+    if (!from || (!from.dragged && Math.abs(e.clientX - from.x) < DRAG_FROM_PX)) return;
+    from.dragged = true;
     moveTo(ratioFromClientX(e.clientX), false);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!draggingRef.current) return;
-    draggingRef.current = false;
-    onSeek(ratioFromClientX(e.clientX));
+    const dragged = press.current?.dragged;
+    press.current = null;
+    if (dragged) onSeek(ratioFromClientX(e.clientX));
   };
 
   const handlePointerCancel = () => {
-    draggingRef.current = false;
+    press.current = null;
   };
 
   const initialRatio = isActive ? storeProgress : 0;
