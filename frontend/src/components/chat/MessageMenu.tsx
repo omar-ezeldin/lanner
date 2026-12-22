@@ -1,4 +1,4 @@
-import { Copy, Download, Pencil, Reply, Star, StarOff, Trash2 } from 'lucide-react';
+import { Copy, Download, Pencil, Plus, Reply, Star, StarOff, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
@@ -151,9 +151,9 @@ function Reactions({
         aria-label="More reactions"
         title="More reactions"
         onClick={() => setAll(true)}
-        className="press flex h-10 w-10 items-center justify-center rounded-full text-[20px] text-ink2 outline-none hover:bg-hover focus-visible:bg-hover"
+        className="press flex h-10 w-10 items-center justify-center rounded-full text-ink2 outline-none hover:bg-hover focus-visible:bg-hover"
       >
-        +
+        <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
       </button>
     </div>
   );
