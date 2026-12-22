@@ -33,9 +33,18 @@ export function Poll({ message }: { message: MessageRecord }) {
               role={poll.multiSelect ? 'checkbox' : 'radio'}
               aria-checked={option.votedByMe}
               onClick={() => void votePoll(message.chatId, message.id, option.id)}
-              className="focus-ring block rounded-lg py-1 text-start"
+              className="press focus-ring relative block overflow-hidden rounded-lg bg-inset px-2.5 py-2 text-start"
             >
-              <span className="flex items-center gap-2.5 text-[14px]">
+              {/* The share of the votes lies behind the words. It slides, so its corners stay round */}
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'travel absolute inset-0 rounded-lg',
+                  message.fromMe ? 'bg-ink/15' : 'bg-green/20',
+                )}
+                style={{ transform: `translateX(${(1 - share) * (dir.dir === 'rtl' ? 100 : -100)}%)` }}
+              />
+              <span className="relative flex items-center gap-2.5 text-[14px]">
                 <span
                   aria-hidden="true"
                   className={cn(
@@ -53,12 +62,6 @@ export function Poll({ message }: { message: MessageRecord }) {
                 </span>
                 <span className="flex-1">{option.label}</span>
                 <span className="text-[12px] text-(--meta) tabular-nums">{formatCount(votes)}</span>
-              </span>
-              <span aria-hidden="true" className="ms-[30px] mt-1.5 block h-1.5 overflow-hidden rounded-full bg-inset">
-                <span
-                  className={cn('travel block h-full w-full rounded-full bg-green', dir.dir === 'rtl' ? 'origin-right' : 'origin-left')}
-                  style={{ transform: `scaleX(${share})` }}
-                />
               </span>
             </button>
           );
