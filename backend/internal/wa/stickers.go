@@ -46,6 +46,7 @@ type shelf struct {
 	dir    string
 	Asked  bool                   `json:"asked"`  // the phone's favorites were asked for
 	People bool                   `json:"people"` // and its contacts
+	Mutes  bool                   `json:"mutes"`  // and its mutes
 	Kept   map[string]keptSticker `json:"kept"`
 }
 
@@ -364,8 +365,8 @@ func stickerPack(webp []byte) (name, owner string) {
 	return "", ""
 }
 
-// askOnce fetches what the library didn't tell the first time: the phone's favorite stickers, and the
-// contacts under a hidden address. Once per account; after that news come by themselves.
+// askOnce fetches what the library didn't tell the first time: the phone's mutes and favorite stickers, and
+// the contacts under a hidden address. Once per account; after that news come by themselves.
 func (m *Manager) askOnce(acc *managedAccount) {
 	phone := acc.phone()
 	if phone == nil {
@@ -374,7 +375,7 @@ func (m *Manager) askOnce(acc *managedAccount) {
 	for _, one := range []struct {
 		asked *bool
 		ask   func(context.Context) error
-	}{{&acc.shelf.People, phone.AskPeople}, {&acc.shelf.Asked, phone.AskStickers}} {
+	}{{&acc.shelf.Mutes, phone.AskMutes}, {&acc.shelf.People, phone.AskPeople}, {&acc.shelf.Asked, phone.AskStickers}} {
 		before := false
 		// Noted first: the answer leads here again
 		acc.shelf.with(acc.dir, func() bool { before, *one.asked = *one.asked, true; return !before })

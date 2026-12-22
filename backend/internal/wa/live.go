@@ -53,6 +53,7 @@ type Phone interface {
 	Sticker(ctx context.Context, raw []byte) ([]byte, error)
 	AskStickers(ctx context.Context) error
 	AskPeople(ctx context.Context) error
+	AskMutes(ctx context.Context) error
 	Download(ctx context.Context, m domain.MessageRecord, raw []byte) ([]byte, error)
 }
 

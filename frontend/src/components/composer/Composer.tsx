@@ -22,6 +22,7 @@ import { Caret } from '@/components/ui/Caret';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
+import { videoFrame } from '@/lib/videoFrame';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import type { DroppedFiles } from '@/lib/useFileDrop';
@@ -102,42 +103,9 @@ async function previewOf(plain: Attached): Promise<FilePreview | null> {
 }
 
 /** Its size, its length and a picture of it. A video this browser can't show goes as a file. */
-function readVideo(plain: Attached): Promise<Attached> {
-  return new Promise((resolve) => {
-    const video = document.createElement('video');
-    const give = (result: Attached) => {
-      window.clearTimeout(limit);
-      video.removeAttribute('src');
-      video.load();
-      resolve(result);
-    };
-    const limit = window.setTimeout(() => give(plain), 5000);
-    video.muted = true;
-    video.preload = 'auto';
-    video.onerror = () => give(plain);
-    video.onloadeddata = () => {
-      // The very first picture is often black
-      video.currentTime = Math.min(0.3, (Number.isFinite(video.duration) ? video.duration : 0) / 2);
-    };
-    video.onseeked = () => {
-      const { videoWidth: width, videoHeight: height } = video;
-      if (!width || !height) return give(plain);
-      const scale = Math.min(1, 720 / Math.max(width, height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(width * scale);
-      canvas.height = Math.round(height * scale);
-      canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
-      give({
-        ...plain,
-        kind: 'video',
-        width,
-        height,
-        durationMs: Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : undefined,
-        thumbUrl: canvas.toDataURL('image/jpeg', 0.8),
-      });
-    };
-    video.src = plain.url;
-  });
+async function readVideo(plain: Attached): Promise<Attached> {
+  const frame = await videoFrame(plain.url);
+  return frame ? { ...plain, kind: 'video', ...frame } : plain;
 }
 
 /**

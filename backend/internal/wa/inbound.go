@@ -75,7 +75,10 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) {
 		}
 	case *events.Pin:
 		a.moved(ctx, evt.JID, evt.FromFullSync)
+	case *events.AppStateSyncError:
+		go a.mend(evt)
 	case *events.Mute:
+		a.muted(ctx, evt)
 		a.moved(ctx, evt.JID, evt.FromFullSync)
 	case *events.Archive:
 		a.moved(ctx, evt.JID, evt.FromFullSync)

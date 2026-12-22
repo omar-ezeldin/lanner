@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	libstore "go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
@@ -259,13 +261,7 @@ func (a *WhatsmeowAdapter) Place(ctx context.Context, id string) (pinned, archiv
 	if err != nil {
 		return
 	}
-	look := []types.JID{jid}
-	if jid.Server == types.DefaultUserServer {
-		if lid, err := a.cli.Store.LIDs.GetLIDForPN(ctx, jid); err == nil && !lid.IsEmpty() {
-			look = append(look, lid)
-		}
-	}
-	for _, j := range look {
+	for _, j := range a.addresses(ctx, jid) {
 		s, err := a.cli.Store.ChatSettings.GetChatSettings(ctx, j)
 		if err != nil || !s.Found {
 			continue
@@ -421,6 +417,62 @@ func (a *WhatsmeowAdapter) namesInHistory(ctx context.Context, data *waHistorySy
 // AskPeople has WhatsApp send the list of contacts again, for who was left out the first time.
 func (a *WhatsmeowAdapter) AskPeople(ctx context.Context) error {
 	return a.again(ctx, appstate.WAPatchCriticalUnblockLow)
+}
+
+// AskMutes has WhatsApp send the part of the phone's settings with the mutes in it again.
+func (a *WhatsmeowAdapter) AskMutes(ctx context.Context) error {
+	return a.again(ctx, appstate.WAPatchRegularHigh)
+}
+
+// mend gets a broken part of the phone's settings again: from WhatsApp, and when that copy is broken too,
+// from the phone. Each once per start, never in a loop.
+func (a *WhatsmeowAdapter) mend(broken *events.AppStateSyncError) {
+	if _, before := a.mended.LoadOrStore(fmt.Sprint(broken.Name, broken.FullSync), true); before || !a.IsConnected() {
+		return
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer stop()
+	if !broken.FullSync {
+		_ = a.again(ctx, broken.Name)
+		return
+	}
+	_, _ = a.cli.SendPeerMessage(ctx, whatsmeow.BuildAppStateRecoveryRequest(broken.Name))
+}
+
+// muted keeps the two addresses of a private chat the same. The phone writes a mute under one of them and may
+// have an old one under the other: the newer counts.
+func (a *WhatsmeowAdapter) muted(ctx context.Context, evt *events.Mute) {
+	if evt.JID.Server != types.HiddenUserServer && evt.JID.Server != types.DefaultUserServer {
+		return
+	}
+	id := a.known(ctx, evt.JID, types.EmptyJID)
+	if old, ok := a.mutes.Load(id.String()); ok && old.(*events.Mute).Timestamp.After(evt.Timestamp) {
+		evt = old.(*events.Mute)
+	}
+	a.mutes.Store(id.String(), evt)
+	until := time.Time{}
+	if evt.Action.GetMuted() {
+		until = libstore.MutedForever
+		if end := evt.Action.GetMuteEndTimestamp(); end >= 0 {
+			until = time.UnixMilli(end)
+		}
+	}
+	for _, jid := range a.addresses(ctx, id) {
+		if s, err := a.cli.Store.ChatSettings.GetChatSettings(ctx, jid); err == nil && s.Found {
+			_ = a.cli.Store.ChatSettings.PutMutedUntil(ctx, jid, until)
+		}
+	}
+}
+
+// addresses are the ones a chat may be kept under: a person has a hidden one too.
+func (a *WhatsmeowAdapter) addresses(ctx context.Context, jid types.JID) []types.JID {
+	all := []types.JID{jid}
+	if jid.Server == types.DefaultUserServer {
+		if lid, err := a.cli.Store.LIDs.GetLIDForPN(ctx, jid); err == nil && !lid.IsEmpty() {
+			all = append(all, lid)
+		}
+	}
+	return all
 }
 
 // again fetches a whole part of the phone's settings, and tells about each thing in it.

@@ -10,6 +10,7 @@ import { Gif, Sticker, VideoMark } from '@/components/chat/Clip';
 import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
 import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { TICK_WORDS, Ticks } from '@/components/ui/Ticks';
+import { Still } from '@/components/ui/Still';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { saveFile, openFile } from '@/lib/copy';
@@ -184,6 +185,8 @@ export const Bubble = memo(function Bubble({
   const above = named || (Boolean(message.forwarded) && !deleted) || Boolean(quote);
   // A photo's bubble is a plain rounded box
   const tail = first && !wide;
+  // What has a box in it: the same thin edge on every side
+  const thin = Boolean(quote) || Boolean(file && !page);
   const quoteText = quote ? messagePreview(quote) : '';
   const quoteDir = getBidiProps(quoteText);
 
@@ -331,9 +334,9 @@ export const Bubble = memo(function Bubble({
               ? 'p-0'
               : sticker
               ? 'p-0'
-              : quote
+              : thin
               ? 'p-1'
-              : voice || file || poll
+              : voice || poll
                 ? 'px-2.5 py-1.5'
                 : 'px-2.5 pt-[5px] pb-[7px]', // Letters sit low in their line
           )}
@@ -364,7 +367,7 @@ export const Bubble = memo(function Bubble({
             >
             {named && (
               <p
-                className={cn('truncate text-[14px] leading-5 font-semibold', (wide || quote) && 'px-1.5')}
+                className={cn('truncate text-[14px] leading-5 font-semibold', (wide || thin) && 'px-1.5')}
                 style={{ color: nameColour(message.senderId, dark) }}
               >
                 <button
@@ -378,7 +381,7 @@ export const Bubble = memo(function Bubble({
             )}
 
             {message.forwarded && !deleted && (
-              <p className={cn('flex items-center gap-1 text-[12px] leading-5 text-(--meta)', (wide || quote) && 'px-1.5')}>
+              <p className={cn('flex items-center gap-1 text-[12px] leading-5 text-(--meta)', (wide || thin) && 'px-1.5')}>
                 <Forward size={13} strokeWidth={2} aria-hidden="true" />
                 Forwarded
               </p>
@@ -409,11 +412,15 @@ export const Bubble = memo(function Bubble({
                   </bdi>
                 </span>
                 {!quote.deleted && quote.media && (quote.media.thumbUrl || (quote.media.kind !== 'document' && quote.media.fullUrl)) && (
-                  <img
-                    src={quote.media.thumbUrl ?? quote.media.fullUrl}
-                    alt=""
-                    className={cn('h-12 w-12', quote.media.kind === 'sticker' ? 'object-contain p-1' : 'object-cover', quote.media.kind === 'document' && 'object-top')}
-                  />
+                  <span className="relative h-12 w-12 shrink-0 overflow-hidden">
+                    <Still
+                      kind={quote.media.kind}
+                      thumbUrl={quote.media.thumbUrl}
+                      url={quote.media.fullUrl}
+                      sizeBytes={quote.media.sizeBytes}
+                      className={cn(quote.media.kind === 'sticker' && 'object-contain p-1', quote.media.kind === 'document' && 'object-top')}
+                    />
+                  </span>
                 )}
               </button>
             )}
@@ -438,18 +445,12 @@ export const Bubble = memo(function Bubble({
                       className="focus-ring-in relative block w-full"
                       style={{ aspectRatio: `${image.width || 4} / ${image.height || 3}`, maxHeight: 420 }}
                     >
-                      {image.previewUrl && (
-                        <img src={image.previewUrl} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover blur-[6px]" />
-                      )}
-                      <img
-                        src={image.thumbUrl ?? image.fullUrl}
-                        alt={image.caption ?? ''}
-                        draggable={false}
-                        // The blurred one stays when it can't be loaded
-                        onError={(e) => {
-                          if (image.previewUrl) e.currentTarget.style.visibility = 'hidden';
-                        }}
-                        className="relative h-full w-full object-cover"
+                      <Still
+                        kind={image.kind}
+                        thumbUrl={image.thumbUrl}
+                        url={image.fullUrl}
+                        previewUrl={image.previewUrl}
+                        sizeBytes={image.sizeBytes}
                       />
                       {video && <VideoMark durationMs={image.durationMs} />}
                     </button>
@@ -528,7 +529,7 @@ export const Bubble = memo(function Bubble({
             )}
 
             {file && !page && (
-              <div className="-mx-1 flex w-[300px] max-w-[calc(100%+8px)] min-w-[calc(100%+8px)] items-center rounded-lg bg-inset">
+              <div className="flex w-[300px] max-w-full min-w-full items-center rounded-lg bg-inset">
               <a
                 href={file.fullUrl}
                 download={file.fileName}
@@ -581,7 +582,7 @@ export const Bubble = memo(function Bubble({
                 mentions={mentions}
                 dir={dir}
                 big={bigEmoji}
-                inset={wide ? 'photo' : quote ? 'quote' : undefined}
+                inset={wide ? 'photo' : thin ? 'quote' : undefined}
                 meta={meta}
                 edited={Boolean(message.editedAt)}
                 starred={message.isStarred}
@@ -595,7 +596,7 @@ export const Bubble = memo(function Bubble({
                   {meta}
                 </p>
               ) : (
-                (file || poll) && <p className="mt-1.5 flex justify-end">{meta}</p>
+                (file || poll) && <p className={cn('flex justify-end', thin ? 'px-1.5 pt-1 pb-0.5' : 'mt-1.5')}>{meta}</p>
               )
             )}
           </div>
