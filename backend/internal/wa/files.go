@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,4 +159,64 @@ func (m *Manager) Avatar(ctx context.Context, accountID, id string) (string, err
 		return "", none
 	}
 	return path, nil
+}
+
+func version(address, v string) string {
+	address, _, _ = strings.Cut(address, "&v=")
+	if v == "" {
+		return address
+	}
+	return address + "&v=" + v
+}
+
+// ownID is the account's own address, as its picture is asked for.
+func (a *managedAccount) ownID() string {
+	u, err := url.Parse(a.snapshot().AvatarURL)
+	if err != nil {
+		return ""
+	}
+	return u.Query().Get("id")
+}
+
+// ownPicture asks for the account's own picture. The window can't: it wants it at once
+// at the start, before there is a connection. The address changes with the picture.
+func (m *Manager) ownPicture(acc *managedAccount) {
+	id, phone := acc.ownID(), acc.phone()
+	if id == "" || phone == nil {
+		return
+	}
+	path := acc.avatarFile(id)
+	if st, err := os.Stat(path); err == nil && time.Since(st.ModTime()) < 10*time.Minute && strings.Contains(acc.snapshot().AvatarURL, "&v=") {
+		return // the connection was away for a moment
+	}
+	ctx, stop := context.WithTimeout(context.Background(), time.Minute)
+	defer stop()
+	m.avatars.Lock()
+	data, err := phone.Avatar(ctx, id)
+	if err == nil {
+		_ = os.MkdirAll(filepath.Dir(path), 0o700)
+		err = os.WriteFile(path, data, 0o600)
+	}
+	m.avatars.Unlock()
+	if err != nil {
+		return
+	}
+	v := ""
+	if len(data) > 0 {
+		sum := sha256.Sum256(data)
+		v = hex.EncodeToString(sum[:4])
+	}
+	m.mu.Lock()
+	acc.mu.Lock()
+	before := acc.summary.AvatarURL
+	acc.summary.AvatarURL = version(before, v)
+	same := acc.summary.AvatarURL == before
+	acc.mu.Unlock()
+	if !same {
+		_ = m.saveRegistryLocked()
+	}
+	m.mu.Unlock()
+	if !same {
+		m.emitAccount(acc)
+	}
 }

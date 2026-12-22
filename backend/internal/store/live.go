@@ -637,3 +637,9 @@ ORDER BY c.title COLLATE NOCASE;`, personID)
 	}
 	return out, rows.Err()
 }
+
+// SetAvatarURL gives a chat's picture another address, after it was changed.
+func (s *AccountStore) SetAvatarURL(chatID, address string) error {
+	_, err := s.db.Exec("UPDATE chats SET avatar_url = ? WHERE id = ?;", address, chatID)
+	return err
+}

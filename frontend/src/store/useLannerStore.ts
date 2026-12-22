@@ -7,6 +7,7 @@ import {
   type VoiceSpeeds,
 } from '@/lib/voiceSpeed';
 import type { Drawing } from '@/lib/marks';
+import { askAgain } from '@/lib/pictures';
 import { saveAs } from '@/lib/download';
 import { LannerTransportError } from '@/transport/types';
 import { create } from 'zustand';
@@ -769,6 +770,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
     switch (event.type) {
       case 'account.connection': {
+        if (event.state === 'connected') askAgain();
         set((prev) => ({
           accounts: prev.accounts.map((acc) =>
             acc.id === event.accountId

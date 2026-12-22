@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -316,7 +317,14 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 		with(func(acc *managedAccount) {
 			_ = os.Remove(acc.avatarFile(id))
 			_ = os.Remove(acc.avatarFile(communityPrefix + id))
+			if d, err := acc.store.GetChat(id); err == nil && d.AvatarURL != "" {
+				// Another address, or the window goes on showing the one it has
+				_ = acc.store.SetAvatarURL(id, version(d.AvatarURL, strconv.FormatInt(time.Now().Unix(), 36)))
+			}
 			m.emitChat(acc, id)
+			if id == acc.ownID() {
+				go m.ownPicture(acc)
+			}
 		})
 	}
 	c.OnStickers = func(news map[string]func(*keptSticker)) { with(func(acc *managedAccount) { acc.keep(news) }) }

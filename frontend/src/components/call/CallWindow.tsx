@@ -150,7 +150,7 @@ function Large({ call, ringing, onSmall }: { call: Call; ringing: boolean; onSma
           <AnimatePresence initial={false}>
             {live && call.camera && (
               <Pop key="me" away="scale(0.6)" className="absolute right-2.5 bottom-2.5 flex h-[68px] w-[92px] origin-bottom-right flex-col items-center justify-center gap-1 rounded-lg bg-raised text-[11px] text-ink2 shadow-(--c-shadow)">
-                <Avatar name={me?.label ?? 'You'} seed={call.accountId} size={28} />
+                <Avatar name={me?.label ?? 'You'} seed={call.accountId} url={me?.avatarUrl} size={28} />
                 Your camera
               </Pop>
             )}

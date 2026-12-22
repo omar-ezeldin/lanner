@@ -401,6 +401,9 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				Type:    "account.updated",
 				Account: &snap,
 			})
+			if state == domain.ConnectionStateConnected {
+				go m.ownPicture(acc)
+			}
 		},
 		OnChat: func(chat domain.ChatSummary) {
 			acc, err := m.getAccount(accountID)

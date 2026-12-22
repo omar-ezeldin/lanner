@@ -1,6 +1,9 @@
 package wa
 
 import (
+	"context"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -91,5 +94,46 @@ func TestForwardedVoicePlays(t *testing.T) {
 		if r.ID != "A3" && !r.Forwarded {
 			t.Errorf("%s isn't marked as forwarded", r.ID)
 		}
+	}
+}
+
+type pictured struct {
+	Phone
+	data []byte
+	err  error
+	asks int
+}
+
+func (p *pictured) Avatar(context.Context, string) ([]byte, error) { p.asks++; return p.data, p.err }
+
+// The own picture is fetched once there is a connection, and its address changes with it.
+func TestOwnPicture(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	acc.summary.AvatarURL = "/api/avatar?accountId=acc&id=15550000001%40s.whatsapp.net"
+	p := &pictured{Phone: a, err: errOffline}
+	acc.client = p
+	was := acc.snapshot().AvatarURL
+	m.ownPicture(acc)
+	if acc.snapshot().AvatarURL != was {
+		t.Fatal("changed without a picture")
+	}
+	p.data, p.err = []byte("one"), nil
+	m.ownPicture(acc)
+	one := acc.snapshot().AvatarURL
+	if one == was || acc.ownID() != "15550000001@s.whatsapp.net" {
+		t.Fatal(one)
+	}
+	if path, err := m.Avatar(context.Background(), "acc", acc.ownID()); err != nil || path != acc.avatarFile(acc.ownID()) {
+		t.Fatal(path, err)
+	}
+	m.ownPicture(acc)
+	if p.asks != 2 {
+		t.Errorf("asked %d times", p.asks)
+	}
+	_ = os.Remove(acc.avatarFile(acc.ownID())) // as when the phone says that it changed
+	p.data = []byte("two")
+	m.ownPicture(acc)
+	if two := acc.snapshot().AvatarURL; two == one || strings.Count(two, "&v=") != 1 {
+		t.Error(two)
 	}
 }

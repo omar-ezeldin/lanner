@@ -1,7 +1,7 @@
 import { Clock, Forward, Mic, Pencil } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Avatar } from '@/components/ui/Avatar';
+import { Face } from '@/components/ui/Face';
 import { Dialog } from '@/components/ui/Dialog';
 import { Ticks } from '@/components/ui/Ticks';
 import { getBidiProps } from '@/lib/bidi';
@@ -142,7 +142,7 @@ function People({ name, list }: { name: string; list: Array<{ id: string; name: 
       <ul>
         {list.map((p) => (
           <li key={p.id} data-row={p.id} className="flex h-12 items-center gap-3">
-            <Avatar name={p.name} seed={p.id} size={32} />
+            <Face id={p.id} name={p.name} size={32} />
             <bdi className="min-w-0 flex-1 truncate">{p.name}</bdi>
             {p.at && <span className="text-ink2 tabular-nums">{when(p.at)}</span>}
           </li>

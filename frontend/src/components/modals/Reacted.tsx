@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Avatar } from '@/components/ui/Avatar';
+import { Face } from '@/components/ui/Face';
 import { Dialog } from '@/components/ui/Dialog';
 import { cn } from '@/lib/cn';
 import { groupReactions } from '@/lib/reactions';
@@ -69,7 +69,7 @@ function Body({ message, first, onClose }: { message: MessageRecord; first?: str
             className="flex items-center gap-3 px-3 text-[14px] [content-visibility:auto]"
             style={{ height: ROW }}
           >
-            <Avatar name={r.senderName ?? 'Someone'} seed={r.senderId} size={36} />
+            <Face id={r.senderId} name={r.senderName ?? 'Someone'} mine={r.fromMe} size={36} />
             <bdi className="min-w-0 flex-1 truncate text-start">{r.fromMe ? 'You' : (r.senderName ?? 'Someone')}</bdi>
             {r.fromMe && (
               <button

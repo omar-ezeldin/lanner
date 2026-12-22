@@ -1,8 +1,9 @@
 import { Bookmark, User, Users } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { containsArabic } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { getInitials, isNumber } from '@/lib/format';
+import { asked, onPictureRound, pictureRound } from '@/lib/pictures';
 
 /** White letters on each are 5:1 or more. */
 const TONES = [
@@ -19,9 +20,6 @@ export function toneFor(seed: string): string {
   hash = (hash ^ (hash >>> 13)) >>> 0;
   return TONES[hash % TONES.length];
 }
-
-/** Pictures that were asked for already: whether there is one. */
-const asked = new Map<string, boolean>();
 
 interface AvatarProps {
   name: string;
@@ -44,6 +42,7 @@ export function Avatar({
   className,
 }: AvatarProps) {
   const [, answered] = useState(0);
+  useSyncExternalStore(onPictureRound, pictureRound);
   const has = url ? asked.get(url) : false;
   const tell = (there: boolean) => {
     if (!url || asked.get(url) === there) return;
