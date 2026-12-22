@@ -51,7 +51,8 @@ import {
 import { playReveal, prefersReducedMotion } from '@/motion/springs';
 
 export type ThemeMode = 'obsidian' | 'alabaster';
-export type RightDrawerTab = null | 'info' | 'media' | 'backup';
+/** 'person': only somebody's profile, with nothing to go back to. */
+export type RightDrawerTab = null | 'person' | 'info' | 'media' | 'backup';
 export type ComposerMode = 'idle' | 'reply' | 'edit' | 'voice';
 export { VOICE_SPEEDS, type VoiceSpeed };
 
@@ -1571,6 +1572,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const shouldResetTarget =
         composer.targetMessage !== null && composer.targetMessage.chatId !== chatId;
 
+      // Somebody's profile belongs to the chat it was opened from
+      if (get().activeChatId !== chatId && get().personCard) {
+        set((s) => (s.rightDrawer === 'person' ? { rightDrawer: null } : { personCard: null }));
+      }
+
       set((prev) => {
         if (!shouldResetTarget) {
           return {
@@ -2048,7 +2054,12 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
     setStickerCard: (stickerCard) => set({ stickerCard }),
 
-    setPersonCard: (personCard) => set({ personCard }),
+    // In the panel on the right: over the chat's details, or alone. Alone it goes with the whole
+    // panel and stays in it until that is gone
+    setPersonCard: (personCard) =>
+      set((s) =>
+        personCard ? { personCard, rightDrawer: s.rightDrawer ?? 'person' } : s.rightDrawer === 'person' ? { rightDrawer: null } : { personCard },
+      ),
 
     getPerson: async (id) => {
       const accountId = get().activeAccountId;
@@ -2507,7 +2518,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
     setSlowMo: (slowMo) => set({ slowMo }),
     toggleSlowMo: () => set((prev) => ({ slowMo: !prev.slowMo })),
-    setRightDrawer: (rightDrawer) => set({ rightDrawer }),
+    setRightDrawer: (rightDrawer) => set(rightDrawer && rightDrawer !== 'person' ? { rightDrawer, personCard: null } : { rightDrawer }),
     setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
     setBackupModalOpen: (backupModalOpen) => set({ backupModalOpen }),
     setUpdateModalOpen: (updateModalOpen) => set({ updateModalOpen }),

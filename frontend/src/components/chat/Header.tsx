@@ -34,7 +34,7 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
     focusMessageBox();
   };
   const typing = useLannerStore((s) => s.typingByChat[chat.id]);
-  const infoOpen = useLannerStore((s) => s.rightDrawer !== null);
+  const infoOpen = useLannerStore((s) => s.rightDrawer !== null && s.rightDrawer !== 'person');
   const setRightDrawer = useLannerStore((s) => s.setRightDrawer);
   const [searchOpen, setSearchOpen] = useState(false);
 

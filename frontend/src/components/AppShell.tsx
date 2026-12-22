@@ -15,7 +15,6 @@ import { Backups } from '@/components/modals/Backups';
 import { groupsCommunities, listRows } from '@/lib/communities';
 import { LinkWindow, Welcome } from '@/components/link/LinkPhone';
 import { MessageInfo } from '@/components/modals/MessageInfo';
-import { PersonCard } from '@/components/modals/PersonCard';
 import { StickerCard } from '@/components/modals/StickerCard';
 import { Reacted } from '@/components/modals/Reacted';
 import { PdfViewer } from '@/components/modals/PdfViewer';
@@ -159,6 +158,7 @@ export function AppShell() {
         else if (s.updateModalOpen) s.setUpdateModalOpen(false);
         else if (s.selected) s.setSelected(null);
         else if (s.composer.mode !== 'idle') s.clearComposerTarget();
+        else if (s.rightDrawer && s.personCard) s.setPersonCard(null);
         else if (s.rightDrawer === 'media') s.setRightDrawer('info');
         else if (s.rightDrawer) s.setRightDrawer(null);
         else setPage('chats');
@@ -351,7 +351,6 @@ export function AppShell() {
       <SendAgain />
       <MessageInfo />
       <StickerCard />
-      <PersonCard onOpenChat={openChat} />
       <Reacted />
       <Ask />
       <QuickSearch onNewChat={newChat} onOpenChat={openChat} onOpenMessage={openMessage} />

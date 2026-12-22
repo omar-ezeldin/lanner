@@ -32,6 +32,7 @@ import { focusMessageBox } from '@/lib/focus';
 import { formatBytes, formatCount, formatDuration, formatSidebarTime, isNumber } from '@/lib/format';
 import { saveChat } from '@/lib/saveChat';
 import { Member } from '@/components/drawer/Member';
+import { PersonPage } from '@/components/drawer/PersonPage';
 import { useSlidePresence } from '@/motion/useSlidePresence';
 import { useLannerStore, VOICE_SPEEDS } from '@/store/useLannerStore';
 import type { ChatCommunity, ChatDetails, ChatSummary, MediaItem } from '@/transport';
@@ -52,6 +53,8 @@ export function Details({
 }) {
   const { ref, isPresent } = useSlidePresence<HTMLElement>('x');
   const page = useLannerStore((s) => s.rightDrawer);
+  const person = useLannerStore((s) => s.personCard !== null);
+  const covered = person || page === 'media';
   const setRightDrawer = useLannerStore((s) => s.setRightDrawer);
   const media = useLannerStore((s) => s.mediaByChat[chat.id] ?? NOTHING);
   const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
@@ -79,20 +82,20 @@ export function Details({
   return (
     <aside
       ref={ref}
-      aria-label="Chat details"
+      aria-label={page === 'person' ? 'Profile' : 'Chat details'}
       className={cn(
         'z-40 flex h-full w-[320px] shrink-0 flex-col border-s border-line bg-panel max-[1100px]:absolute max-[1100px]:inset-y-0 max-[1100px]:right-0 max-[1100px]:shadow-(--c-shadow) max-[760px]:w-full',
         isPresent ? 'relative overflow-hidden' : 'pointer-events-none absolute inset-y-0 right-0',
       )}
     >
-      <header className="flex h-[60px] shrink-0 items-center gap-1 px-2.5">
+      <header inert={covered} className="flex h-[60px] shrink-0 items-center gap-1 px-2.5">
         <IconButton label="Close the details (Esc)" onClick={close}>
           <X size={20} strokeWidth={1.75} aria-hidden="true" />
         </IconButton>
         <h2 className="text-[15px] font-semibold">Details</h2>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
+      <div inert={covered} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
         <div className="flex flex-col items-center px-4 pt-2 pb-5 text-center">
           <Avatar
             name={chat.title}
@@ -241,6 +244,7 @@ export function Details({
             onJumpToMessage={onJumpToMessage}
           />
         )}
+        {person && <PersonPage key="person" onOpenChat={onOpenChat} />}
       </AnimatePresence>
     </aside>
   );
@@ -284,7 +288,7 @@ function CommunityGroups({
               className="focus-ring-in flex h-12 w-full items-center gap-3 rounded-xl px-3 text-start text-[14px] hover:bg-hover"
             >
               <Avatar name={g.title} seed={g.id} url={g.avatarUrl} isGroup size={32} />
-              <bdi className="min-w-0 flex-1 truncate">{g.title}</bdi>
+              <bdi className="min-w-0 flex-1 truncate text-left">{g.title}</bdi>
             </button>
           </li>
         ))}

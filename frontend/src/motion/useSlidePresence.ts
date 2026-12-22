@@ -15,10 +15,13 @@ export function useSlidePresence<T extends HTMLElement>(
   axis: 'x' | 'y',
   /** -1: from the left or the top edge instead of the right or the bottom one. */
   side: 1 | -1 = 1,
+  /** It comes in with what it lies in, so it is in its place from the start. */
+  inPlace = false,
 ) {
   const ref = useRef<T>(null);
   const [isPresent, safeToRemove] = usePresence();
   const running = useRef<Animation | null>(null);
+  const placed = useRef(inPlace);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -32,6 +35,9 @@ export function useSlidePresence<T extends HTMLElement>(
       }
       return;
     }
+
+    if (placed.current && isPresent) return;
+    placed.current = false;
 
     const at = (px: number) =>
       `translate${axis.toUpperCase()}(${Math.round(px * 100) / 100}px)`;

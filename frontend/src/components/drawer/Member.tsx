@@ -24,7 +24,7 @@ export function Member({
   const inside = (
     <>
       <Avatar name={person.displayName} seed={person.id} url={person.avatarUrl} size={36} />
-      <bdi className="min-w-0 flex-1 truncate text-start text-[14px]">{me ? 'You' : person.displayName}</bdi>
+      <bdi className="min-w-0 flex-1 truncate text-left text-[14px]">{me ? 'You' : person.displayName}</bdi>
       {admin && <span className="content-in text-[12px] text-ink2">Admin</span>}
     </>
   );

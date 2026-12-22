@@ -85,7 +85,7 @@ None at the moment. The filters, rows and panes move with `transform` instead, w
 - **Call window:** grows out of the top right corner and goes back into it; large and small change into each other from the same corner. Rings go out from the picture until somebody answers. Dragging follows the pointer with no animation.
 - **Pinned message:** its bar slides out from behind the header. The text under it stays where it is.
 - **Windows and quick search:** fade in, rise 12 px and take the same way back (`ui/Dialog.tsx`). The focus is inside from the first frame and goes back at once on closing.
-- **List and details:** slide their full width from the edge. The conversation changes width in one step and `usePaneShift` lets its content travel from the old place (FLIP). The header and the message box are the only elements whose `width` is animated.
+- **List and details:** slide their full width from the edge. The conversation changes width in one step and `usePaneShift` lets its content travel from the old place (FLIP). The header and the message box are the only elements whose `width` is animated. Somebody's profile (`drawer/PersonPage.tsx`) uses the details' panel: over open details it slides in alone, otherwise it comes in with the panel, already in place.
 - **Pages over the list** (new chat, settings, archive): slide over it and back.
 - **Theme:** a circle opens from the button that was pressed, and closes into it on the way back (`playReveal`).
 - **One icon for another** (play and pause, send and record): `ui/Swap.tsx`.
