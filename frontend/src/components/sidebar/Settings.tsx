@@ -1,4 +1,5 @@
 import {
+  Headphones,
   Monitor,
   CopyCheck,
   AppWindow,
@@ -29,6 +30,7 @@ import {
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { SoundDelay } from '@/components/sidebar/SoundDelay';
 import { GifKey } from '@/components/composer/GifKey';
 import { EmojiFont } from '@/components/modals/EmojiFont';
 import { Profile } from '@/components/sidebar/Profile';
@@ -40,7 +42,7 @@ import { MenuChoice } from '@/components/ui/SubMenu';
 import { Switch } from '@/components/ui/Switch';
 import { cn } from '@/lib/cn';
 import { emojiFontName } from '@/lib/emojiFont';
-import { useLannerStore, VOICE_SPEEDS } from '@/store/useLannerStore';
+import { soundDelayOf, useLannerStore, VOICE_SPEEDS } from '@/store/useLannerStore';
 import type { DesktopSettings } from '@/transport';
 
 const KEYS: Array<[string, string]> = [
@@ -291,6 +293,9 @@ function Chats() {
   const voiceSpeed = useLannerStore((s) => s.voiceSpeeds.all);
   const demo = useLannerStore((s) => s.demo);
   const { hasGifKey, setGifKey, showNotice, rehearseCall } = useLannerStore.getState();
+  const soundDelay = useLannerStore(soundDelayOf);
+  const [delayOpen, setDelayOpen] = useState(false);
+  useEffect(() => useLannerStore.getState().findSpeaker(), []);
   const [speedAt, setSpeedAt] = useState<MenuPoint | null>(null);
   const [gifKey, setHasKey] = useState(false);
   const [gifOpen, setGifOpen] = useState(false);
@@ -320,6 +325,8 @@ function Chats() {
           </MenuChoice>
         ))}
       </Menu>
+      <Row icon={<Headphones {...icon} />} title="Sound delay" value={`${soundDelay} ms`} onClick={() => setDelayOpen(true)} />
+      <SoundDelay open={delayOpen} onClose={() => setDelayOpen(false)} />
       <Row icon={<ImagePlay {...icon} />} title="GIF search" value={gifKey ? 'On' : 'Needs a key'} onClick={() => setGifOpen(true)} />
       {createPortal(
         <Dialog open={gifOpen} onClose={() => setGifOpen(false)} title="GIF search" width={420}>

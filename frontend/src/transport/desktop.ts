@@ -1,7 +1,7 @@
 import { LannerTransportError } from './types';
 import { askNotice } from './notice';
 import { WsTransport } from './wsTransport';
-import type { DesktopSettings, Transport, TransportEvent, UpdateInfo, UpdateState } from './types';
+import type { DesktopSettings, Speaker, Transport, TransportEvent, UpdateInfo, UpdateState } from './types';
 
 /** How often the window asks how far a download is, and otherwise whether there is something new. */
 const BUSY_MS = 400;
@@ -84,6 +84,11 @@ export function withDesktop(engine: Transport): Transport {
       return { keepRunning, notify, notifyText, notifyStyle, notifyPlace, notifyScreens, notifySeconds, screens, ...(canary && { alongside }) };
     },
     setDesktopSettings: async (change) => void (await settings(change)),
+    getSpeaker: async () => {
+      const answer = await fetch('/api/desktop/sound');
+      if (!answer.ok) throw new Error('no sound');
+      return (await answer.json()) as Speaker;
+    },
     previewNotification: () => askNotice({ do: 'preview' }),
     openFile: async (input) => void (await file({ do: 'open', ...input })),
     keepFile: (input) => file({ do: 'save', ...input }),

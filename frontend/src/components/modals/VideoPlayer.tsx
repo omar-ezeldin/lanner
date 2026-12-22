@@ -6,7 +6,8 @@ import { useVideoRetry } from '@/lib/useVideoRetry';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
 import { prefersReducedMotion, SLOW_MO_FACTOR } from '@/motion/springs';
-import { useLannerStore, VOICE_SPEEDS, type VoiceSpeed } from '@/store/useLannerStore';
+import { soundDelayOf, useLannerStore, VOICE_SPEEDS, type VoiceSpeed } from '@/store/useLannerStore';
+import { useLatePicture } from '@/lib/useLatePicture';
 import type { MediaItem } from '@/transport';
 
 const REST_MS = 2500;
@@ -58,6 +59,7 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
   const fillRef = useRef<HTMLSpanElement>(null);
   const loadedRef = useRef<HTMLSpanElement>(null);
   const knobRef = useRef<HTMLSpanElement>(null);
+  const lateRef = useRef<HTMLCanvasElement>(null);
   /** Where the hand holds the bar; null when it doesn't. */
   const held = useRef<number | null>(null);
 
@@ -74,6 +76,7 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
     const video = ref.current;
     if (!video) return;
     rests.current = false;
+    useLannerStore.getState().findSpeaker();
     video.play()?.catch((e: DOMException) => {
       // Only when the browser forbids it. A failed load is tried again.
       if (e.name === 'NotAllowedError') setPlaying(false);
@@ -85,6 +88,8 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
   const [full, setFull] = useState(false);
   const [awake, setAwake] = useState(true);
   const gif = Boolean(item.gif);
+  const delay = useLannerStore(soundDelayOf);
+  useLatePicture(ref, lateRef, gif || !on ? 0 : delay);
   const shown = awake || !playing || failed !== false;
 
   const toggle = useCallback(() => {
@@ -282,6 +287,7 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
         }}
         className="h-full w-full object-contain"
       />
+      <canvas ref={lateRef} hidden aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
 
       {failed ? (
         <div role="alert" className="content-in absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/70 px-6 text-center text-[15px]">

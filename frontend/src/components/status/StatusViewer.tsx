@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Eye, Pause, Play, SendHorizontal, Trash2, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { hasNews, statusTime } from '@/components/status/StatusPage';
 import { Avatar } from '@/components/ui/Avatar';
 import { Caret } from '@/components/ui/Caret';
@@ -9,7 +9,8 @@ import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { Pop } from '@/motion/Pop';
 import { SLOW_MO_FACTOR } from '@/motion/springs';
-import { useLannerStore } from '@/store/useLannerStore';
+import { soundDelayOf, useLannerStore } from '@/store/useLannerStore';
+import { useLatePicture } from '@/lib/useLatePicture';
 import type { StatusPerson, StatusPost } from '@/transport';
 
 const LOOK_MS = 6000;
@@ -275,6 +276,7 @@ function Viewer({ start }: { start: { personId: string; postId?: string } }) {
                     onEnded={() => step(1)}
                     className={cn('h-full w-full object-contain', post.kind !== 'video' && 'absolute h-0 w-0')}
                   />
+                  {post.kind === 'video' && !post.media?.gif && <LatePicture of={mediaRef} />}
                 </>
               )}
             </div>
@@ -401,4 +403,12 @@ function Viewer({ start }: { start: { personId: string; postId?: string } }) {
       </div>
     </Pop>
   );
+}
+
+/** Over a video, for headphones that play late. */
+function LatePicture({ of }: { of: RefObject<HTMLVideoElement | null> }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => useLannerStore.getState().findSpeaker(), []);
+  useLatePicture(of, ref, useLannerStore(soundDelayOf));
+  return <canvas ref={ref} hidden aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-contain" />;
 }

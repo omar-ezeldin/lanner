@@ -557,6 +557,8 @@ export interface Transport {
   setLooking(input: { on: boolean }): Promise<void>;
   /** What the installed app does by itself; null in a browser, where it can't. */
   getDesktopSettings(): Promise<DesktopSettings | null>;
+  /** `{ name, bluetooth }` of where the computer plays sound now. Only in the installed app. */
+  getSpeaker?(): Promise<Speaker>;
   setDesktopSettings(change: Partial<DesktopSettings>): Promise<void>;
   /** Shows a made-up notification in the chosen style. */
   previewNotification(): Promise<void>;

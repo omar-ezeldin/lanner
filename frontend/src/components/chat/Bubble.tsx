@@ -906,12 +906,14 @@ export function Voice({ message, meta }: { message: MessageRecord; meta?: React.
     return () => setVoiceInView(null);
   }, [active, message.id, setVoiceInView]);
   const voice = message.voiceNote!;
+  // While it plays its real length is known
+  const lasts = useLannerStore((s) => (s.voicePlayback.activeMessageId === message.id ? s.voicePlayback.note?.voiceNote?.durationMs : undefined)) ?? voice.durationMs;
   const bars = useMemo(() => resampleWaveform(voice.waveform, 34), [voice.waveform]);
   return (
     <div ref={ref}>
       <VoiceNote
         fromMe={message.fromMe}
-        durationMs={voice.durationMs}
+        durationMs={lasts}
         waveformBars={bars}
         isActive={active}
         isPlaying={playing}

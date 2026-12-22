@@ -6,6 +6,7 @@ import {
   type VoiceSpeed,
   type VoiceSpeeds,
 } from '@/lib/voiceSpeed';
+import { BLUETOOTH_MS, saveSoundDelays, savedSoundDelays, type SoundDelays } from '@/lib/soundDelay';
 import type { StartStep } from '@/lib/starting';
 import type { Drawing } from '@/lib/marks';
 import { withReaction } from '@/lib/channels';
@@ -17,6 +18,7 @@ import { create } from 'zustand';
 import { openKey, saveOpenCommunities, savedOpenCommunities } from '@/lib/communities';
 import { takeOldFavorites } from '@/lib/stickers';
 import {
+  type Speaker,
   openTransport,
   type LinkState,
   type AccountId,
@@ -157,6 +159,10 @@ export const voicePlace = (v: VoicePlaybackState): number =>
 
 const NO_VOICE = { activeMessageId: null, note: null, isPlaying: false, progress: 0, since: null };
 
+/** How late sound is heard where it is played now, in ms. */
+export const soundDelayOf = (s: Pick<LannerState, 'speaker' | 'soundDelays'>): number =>
+  s.soundDelays[s.speaker.name] ?? (s.speaker.bluetooth ? BLUETOOTH_MS : 0);
+
 /** Its own speed, then its chat's, then the one for all. */
 export function voiceSpeedOf(s: LannerState, message: MessageRecord): VoiceSpeed {
   const chat = s.chats.find((c) => c.id === message.chatId)?.voiceSpeed as VoiceSpeed | undefined;
@@ -248,6 +254,8 @@ export interface LannerState {
   composer: ComposerState;
   voicePlayback: VoicePlaybackState;
   voiceSpeeds: VoiceSpeeds;
+  speaker: Speaker;
+  soundDelays: SoundDelays;
   voiceInView: string | null;
   /** Played since the app was opened. */
   heardVoice: Record<string, true>;
@@ -444,10 +452,15 @@ export interface LannerState {
   /** Its sound isn't there yet: it plays, and stands still. */
   holdVoiceNote: () => void;
   /** The sound goes on, from here. */
+  /** How long the sound really is; WhatsApp gives whole seconds, and the bar would run ahead of it. */
+  voiceLasts: (ms: number) => void;
   voiceGoesOn: (atMs: number) => void;
   /** Which voice message can be seen, of the one that plays. */
   setVoiceInView: (messageId: string | null) => void;
   /** For all that have no speed of their own. */
+  /** Looks where sound is played now; headphones come and go. */
+  findSpeaker: () => void;
+  setSoundDelay: (ms: number) => void;
   setVoiceSpeedForAll: (speed: VoiceSpeed) => void;
   /** The next speed, for this message alone. */
   cycleVoiceSpeed: (message: MessageRecord) => void;
@@ -550,6 +563,8 @@ function createInitialDataState() {
       moved: 0,
     } as VoicePlaybackState,
     voiceSpeeds: savedVoiceSpeeds(),
+    speaker: { name: '', bluetooth: false } as Speaker,
+    soundDelays: savedSoundDelays(),
     voiceInView: null as string | null,
     heardVoice: {} as Record<string, true>,
   };
@@ -2738,6 +2753,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
     setReading: (reading) => set({ reading }),
 
     playVoiceNote: (messageId) => {
+      get().findSpeaker();
       const { voicePlayback, messagesByChat, activeChatId } = get();
       const same = voicePlayback.activeMessageId === messageId;
       const note = same
@@ -2797,6 +2813,21 @@ export const useLannerStore = create<LannerState>((set, get) => {
       set(({ voicePlayback: v }) => ({ voicePlayback: { ...v, progress: voicePlace(v), since: null } }));
     },
 
+    voiceLasts: (ms) =>
+      set((s) => {
+        const { voicePlayback: v } = s;
+        if (!v.note?.voiceNote || ms < 1 || v.note.voiceNote.durationMs === ms) return s;
+        const place = voicePlace(v);
+        return {
+          voicePlayback: {
+            ...v,
+            note: { ...v.note, voiceNote: { ...v.note.voiceNote, durationMs: ms } },
+            progress: place,
+            since: v.since === null ? null : performance.now(),
+          },
+        };
+      }),
+
     voiceGoesOn: (atMs) =>
       set(({ voicePlayback: v }) => ({
         voicePlayback: {
@@ -2829,6 +2860,21 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
     setVoiceInView: (messageId) => {
       if (get().voiceInView !== messageId) set({ voiceInView: messageId });
+    },
+
+    findSpeaker: () =>
+      void activeTransport
+        ?.getSpeaker?.()
+        .then((speaker) => {
+          const now = get().speaker;
+          if (now.name !== speaker.name || now.bluetooth !== speaker.bluetooth) set({ speaker });
+        })
+        .catch(() => {}),
+
+    setSoundDelay: (ms) => {
+      const soundDelays = { ...get().soundDelays, [get().speaker.name]: ms };
+      saveSoundDelays(soundDelays);
+      set({ soundDelays });
     },
 
     setVoiceSpeedForAll: (all) => {

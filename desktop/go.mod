@@ -41,7 +41,7 @@ require (
 require (
 	github.com/coder/websocket v1.8.16 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
-	github.com/go-ole/go-ole v1.3.0 // indirect
+	github.com/go-ole/go-ole v1.3.0
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/omar-ezeldin/lanner/backend v0.0.0
 	golang.org/x/term v0.49.0 // indirect

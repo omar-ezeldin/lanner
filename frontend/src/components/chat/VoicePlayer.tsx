@@ -3,7 +3,7 @@ import { AnimatePresence } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
 import { Pop } from '@/motion/Pop';
-import { soundOf, useLannerStore, voicePlace } from '@/store/useLannerStore';
+import { soundDelayOf, soundOf, useLannerStore, voicePlace } from '@/store/useLannerStore';
 
 export const PLAYER_HEIGHT = 56;
 
@@ -23,33 +23,58 @@ export function VoiceSound() {
     if (!url) return;
     const sound = new Audio(url);
     setLoaded({ url, sound });
-    const { holdVoiceNote, voiceGoesOn, finishVoiceNote, stopVoiceNote, showNotice } = useLannerStore.getState();
+    const { holdVoiceNote, voiceLasts, voiceGoesOn, finishVoiceNote, stopVoiceNote, showNotice } = useLannerStore.getState();
     // "playing" comes a moment before anything is heard: the bar starts with the first sound,
-    // or it would step back when that comes
+    // or it would step back when that comes. In headphones without a wire that is later still
     let frame = 0;
+    let late = 0;
+    const heard = () => sound.currentTime * 1000 - soundDelayOf(useLannerStore.getState()) * sound.playbackRate;
     const on = () => {
       cancelAnimationFrame(frame);
       const from = sound.currentTime;
+      const wait = soundDelayOf(useLannerStore.getState());
+      let moved = 0;
       const look = () => {
         if (sound.paused || sound.ended) return;
-        if (sound.currentTime === from) frame = requestAnimationFrame(look);
-        else voiceGoesOn(sound.currentTime * 1000);
+        if (!moved && sound.currentTime !== from) moved = performance.now();
+        if (!moved || performance.now() - moved < wait) frame = requestAnimationFrame(look);
+        else voiceGoesOn(Math.max(0, heard()));
       };
       look();
+    };
+    // Four times a second the sound says where it is. The bar goes by the clock in between
+    const check = () => {
+      const { voicePlayback: v } = useLannerStore.getState();
+      const should = voicePlace(v) * (v.note?.voiceNote?.durationMs ?? 0);
+      if (v.since !== null && !sound.paused && !sound.seeking && Math.abs(should - heard()) > 30) voiceGoesOn(Math.max(0, heard()));
     };
     const failed = () => {
       stopVoiceNote();
       showNotice('This voice message couldn’t be loaded. It may be gone from your phone.');
     };
+    // The headphones still say the end of it
+    const ended = () => {
+      late = window.setTimeout(finishVoiceNote, soundDelayOf(useLannerStore.getState()));
+    };
+    const long = () => {
+      if (Number.isFinite(sound.duration)) voiceLasts(Math.round(sound.duration * 1000));
+    };
+    sound.addEventListener('durationchange', long);
     sound.addEventListener('playing', on);
+    sound.addEventListener('seeked', on);
+    sound.addEventListener('timeupdate', check);
     sound.addEventListener('waiting', holdVoiceNote);
-    sound.addEventListener('ended', finishVoiceNote);
+    sound.addEventListener('ended', ended);
     sound.addEventListener('error', failed);
     return () => {
       cancelAnimationFrame(frame);
+      sound.removeEventListener('durationchange', long);
       sound.removeEventListener('playing', on);
+      sound.removeEventListener('seeked', on);
+      sound.removeEventListener('timeupdate', check);
       sound.removeEventListener('waiting', holdVoiceNote);
-      sound.removeEventListener('ended', finishVoiceNote);
+      sound.removeEventListener('ended', ended);
+      window.clearTimeout(late);
       sound.removeEventListener('error', failed);
       sound.pause();
       setLoaded(null);
@@ -60,9 +85,13 @@ export function VoiceSound() {
     if (!audio) return;
     // Only a hand moves the sound. The bar follows it and never the other way round: WhatsApp gives whole seconds, so the
     // bar is full a moment before the sound ends, and putting it "right" there played that moment twice
-    const at = (voicePlace(useLannerStore.getState().voicePlayback) * durationMs) / 1000;
-    if (Math.abs(audio.currentTime - at) > 0.02) audio.currentTime = at;
-  }, [audio, durationMs, moved]);
+    const { voicePlayback: v } = useLannerStore.getState();
+    const at = (voicePlace(v) * (v.note?.voiceNote?.durationMs ?? 0)) / 1000;
+    if (Math.abs(audio.currentTime - at) > 0.02) {
+      audio.currentTime = at;
+      if (soundDelayOf(useLannerStore.getState())) useLannerStore.getState().holdVoiceNote();
+    }
+  }, [audio, moved]);
 
   useEffect(() => {
     if (!audio) return;

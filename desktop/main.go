@@ -117,6 +117,12 @@ func main() {
 						back.cards.serve(w, r)
 						return
 					}
+					if r.URL.Path == "/api/desktop/sound" {
+						name, bluetooth := speaker()
+						w.Header().Set("Content-Type", "application/json")
+						_ = json.NewEncoder(w).Encode(map[string]any{"name": name, "bluetooth": bluetooth})
+						return
+					}
 					if r.URL.Path == "/api/desktop/settings" {
 						back.serveSettings(w, r)
 						return

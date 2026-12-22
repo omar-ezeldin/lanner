@@ -640,6 +640,12 @@ export interface DesktopSettings {
   alongside?: boolean;
 }
 
+/** Where the computer plays sound now. */
+export interface Speaker {
+  name: string;
+  bluetooth: boolean;
+}
+
 export type TransportEvent =
   | {
       seq: number;
@@ -842,6 +848,8 @@ export interface Transport {
   setLooking(input: { on: boolean }): Promise<void>;
   /** What the installed app does by itself; null in a browser, where it can't. */
   getDesktopSettings(): Promise<DesktopSettings | null>;
+  /** Only in the installed app; a browser doesn't know. */
+  getSpeaker?(): Promise<Speaker>;
   setDesktopSettings(change: Partial<DesktopSettings>): Promise<void>;
   /** Shows a made-up notification in the chosen style. */
   previewNotification(): Promise<void>;
