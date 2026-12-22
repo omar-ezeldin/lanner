@@ -4,6 +4,7 @@ import {
   Forward,
   Heart,
   HeartOff,
+  Info,
   Link2,
   ListChecks,
   Pencil,
@@ -21,10 +22,10 @@ import { EmojiGrid } from '@/components/composer/EmojiGrid';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { cn } from '@/lib/cn';
 import { focusMessageBox } from '@/lib/focus';
-import { MenuLine, SubMenu } from '@/components/ui/SubMenu';
+import { MenuLine } from '@/components/ui/SubMenu';
 import { copyPhoto, copyText, saveFile } from '@/lib/copy';
 import { isFavoriteSticker, setFavoriteSticker, stickerFrom } from '@/lib/stickers';
-import { canWriteIn, useLannerStore } from '@/store/useLannerStore';
+import { canDeleteForEveryone, canWriteIn, useLannerStore } from '@/store/useLannerStore';
 import type { MessageRecord } from '@/transport';
 
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
@@ -59,8 +60,8 @@ export function MessageMenu({ message, at, reactOnly, link, onClose }: MessageMe
 
 /**
  * At most nine, in the order they are needed: answer it, take it along, keep it,
- * remove it. "Copy" is one item that means what was pointed at. Who read it is
- * behind the ticks, drawing on a photo is in the viewer, and both info and the
+ * remove it. "Copy" is one item that means what was pointed at. Info on
+ * somebody else's message is behind its time, drawing on a photo is in the viewer, and both info and the
  * star are in the bar that "Select" opens.
  */
 function Items({ message, link, onClose }: { message: MessageRecord; link?: string; onClose: () => void }) {
@@ -77,11 +78,8 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
     onClose();
     void action();
   };
-  const remove = (scope: 'me' | 'everyone') =>
-    act(() => {
-      focusMessageBox();
-      return s.deleteMessage(chatId, id, scope);
-    });
+  // The likely one; your own message only for you is in the bar that "Select" opens
+  const forEveryone = !isNotes && canDeleteForEveryone(message);
   const copy: [string, () => unknown] | null = link
     ? ['Copy link', () => copyText(link, 'Link copied')]
     : media?.kind === 'image' && file
@@ -138,24 +136,25 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
       <MenuItem icon={message.isPinned ? PinOff : Pin} onSelect={act(() => s.pinMessage(chatId, id, !message.isPinned))}>
         {message.isPinned ? 'Unpin' : 'Pin'}
       </MenuItem>
+      {fromMe && !isNotes && (
+        <MenuItem icon={Info} onSelect={act(() => s.setInfoFor(message))}>
+          Message info
+        </MenuItem>
+      )}
       <MenuItem icon={ListChecks} onSelect={act(() => s.setSelected([id]))}>
         Select
       </MenuItem>
       <MenuLine />
-      {fromMe && !isNotes ? (
-        <SubMenu icon={Trash2} label="Delete" danger>
-          <MenuItem icon={Trash2} danger onSelect={remove('me')}>
-            For me
-          </MenuItem>
-          <MenuItem icon={Trash2} danger onSelect={remove('everyone')}>
-            For everyone
-          </MenuItem>
-        </SubMenu>
-      ) : (
-        <MenuItem icon={Trash2} danger onSelect={remove('me')}>
-          {isNotes ? 'Delete' : 'Delete for me'}
-        </MenuItem>
-      )}
+      <MenuItem
+        icon={Trash2}
+        danger
+        onSelect={act(() => {
+          focusMessageBox();
+          return s.deleteMessage(chatId, id, forEveryone ? 'everyone' : 'me');
+        })}
+      >
+        {isNotes ? 'Delete' : forEveryone ? 'Delete for everyone' : 'Delete for me'}
+      </MenuItem>
     </div>
   );
 }

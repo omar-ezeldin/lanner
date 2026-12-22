@@ -13,11 +13,12 @@ import { cn } from '@/lib/cn';
 import { focusMessageBox, focusNextMessage } from '@/lib/focus';
 import { formatBytes, formatMessageTime } from '@/lib/format';
 import { messagePreview } from '@/lib/preview';
+import { groupReactions, shortNames, shownReactions } from '@/lib/reactions';
 import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
 import { usePopPresence } from '@/motion/usePopPresence';
 import { Pop } from '@/motion/Pop';
-import { canWriteIn, useLannerStore } from '@/store/useLannerStore';
-import type { MessageRecord, Reaction } from '@/transport';
+import { canWriteIn, takenBackKey, useLannerStore } from '@/store/useLannerStore';
+import type { MessageRecord } from '@/transport';
 
 export type ClusterPosition = 'single' | 'first' | 'middle' | 'last';
 
@@ -33,18 +34,6 @@ function nameColour(seed: string, dark: boolean): string {
   for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   const list = dark ? NAMES_DARK : NAMES_LIGHT;
   return list[hash % list.length]!;
-}
-
-function groupReactions(reactions: Reaction[]) {
-  const map = new Map<string, { emoji: string; count: number; fromMe: boolean; names: string[] }>();
-  for (const r of reactions) {
-    const one = map.get(r.emoji) ?? { emoji: r.emoji, count: 0, fromMe: false, names: [] };
-    one.count += 1;
-    one.fromMe ||= r.fromMe;
-    one.names.push(r.fromMe ? 'You' : (r.senderName ?? 'Someone'));
-    map.set(r.emoji, one);
-  }
-  return [...map.values()];
 }
 
 /** At the top corner of the first message in a group. */
@@ -97,6 +86,8 @@ export const Bubble = memo(function Bubble({
   const slowMo = useLannerStore((s) => s.slowMo);
   const setComposerMode = useLannerStore((s) => s.setComposerMode);
   const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
+
+  const takenBack = useLannerStore((s) => (message.deleted ? s.takenBack[takenBackKey(s.activeAccountId, message.id)] : undefined));
 
   const [near, setNear] = useState(false);
   const [menu, setMenu] = useState<{ at: MenuPoint; reactOnly: boolean; link?: string } | null>(null);
@@ -160,19 +151,22 @@ export const Bubble = memo(function Bubble({
       {message.isPinned && !deleted && <Pin size={11} strokeWidth={2} aria-label="Pinned" />}
       <StarMark on={message.isStarred && !deleted} live={touched.current} />
       {message.editedAt && !deleted && <span>edited</span>}
-      <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
-      {fromMe && !deleted && (
+      {deleted ? (
+        <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
+      ) : (
         <button
           type="button"
+          dir="ltr"
           tabIndex={-1}
-          aria-label={`${TICK_WORDS[message.status]}. Message info`}
-          title="Who read it"
+          aria-label={`${formatMessageTime(message.createdAt)}${fromMe ? `, ${TICK_WORDS[message.status]}` : ''}. Message info`}
+          title="Message info"
           onClick={() => useLannerStore.getState().setInfoFor(message)}
           onDoubleClick={(e) => e.stopPropagation()}
           // Easier to hit than it looks
-          className="press pointer-events-auto relative inline-flex cursor-pointer after:absolute after:-inset-x-2 after:-inset-y-2.5"
+          className="press pointer-events-auto relative inline-flex cursor-pointer items-center gap-1 underline-offset-2 after:absolute after:-inset-x-1.5 after:-inset-y-2 hover:underline"
         >
-          <Ticks status={message.status} />
+          <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
+          {fromMe && <Ticks status={message.status} />}
         </button>
       )}
     </span>
@@ -394,11 +388,23 @@ export const Bubble = memo(function Bubble({
             {poll && <Poll message={message} />}
 
             {deleted ? (
-              <p className="flex items-baseline gap-2 text-[14px] leading-[21px] text-(--meta)">
+              <div className="flex items-baseline gap-2 text-[14px] leading-[21px] text-(--meta)">
                 <Ban size={15} strokeWidth={1.75} aria-hidden="true" className="shrink-0 self-center" />
                 <span className="flex-1 italic">{messagePreview(message)}</span>
+                {takenBack && !selecting && canWriteIn(message.chatId) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void useLannerStore.getState().bringBack(message);
+                      focusMessageBox();
+                    }}
+                    className="content-in press focus-ring-in -my-1 rounded-md px-1.5 py-1 font-semibold whitespace-nowrap text-green-text hover:bg-hover"
+                  >
+                    {takenBack.kind === 'text' ? 'Write again' : 'Send again'}
+                  </button>
+                )}
                 {meta}
-              </p>
+              </div>
             ) : text ? (
               <TextWithTime
                 text={text}
@@ -580,9 +586,11 @@ function StarMark({ on, live }: { on: boolean; live: boolean }) {
 
 /** Half on the bubble, half below it. */
 export function Reactions({ message, hidden }: { message: MessageRecord; hidden: boolean }) {
-  const toggleReaction = useLannerStore((s) => s.toggleReaction);
+  const see = (emoji?: string) =>
+    useLannerStore.getState().setReactedTo({ chatId: message.chatId, messageId: message.id, emoji });
   const slowMo = useLannerStore((s) => s.slowMo);
-  const groups = useMemo(() => groupReactions(message.reactions), [message.reactions]);
+  const all = useMemo(() => groupReactions(message.reactions), [message.reactions]);
+  const groups = shownReactions(all, 5);
   const had = useRef(false);
   const show = !hidden && groups.length > 0;
   if (show) had.current = true;
@@ -591,7 +599,7 @@ export function Reactions({ message, hidden }: { message: MessageRecord; hidden:
     <div className={cn('relative z-[5] flex gap-1 px-2', show && '-mt-1.5 pb-0.5')}>
       <AnimatePresence initial={false} mode="popLayout">
         {show &&
-          groups.map(({ emoji, count, fromMe, names }) => (
+          groups.map(({ emoji, count, names }) => (
             <motion.button
               key={emoji}
               type="button"
@@ -599,16 +607,32 @@ export function Reactions({ message, hidden }: { message: MessageRecord; hidden:
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.3, transition: scaleTransitionForSlowMo(EXIT, slowMo) }}
               transition={scaleTransitionForSlowMo(SPRING_BOUNCE, slowMo)}
-              onClick={() => void toggleReaction(message.chatId, message.id, emoji)}
-              aria-pressed={fromMe}
-              aria-label={`${emoji} from ${names.join(', ')}${fromMe ? '. Remove yours' : ''}`}
-              title={names.join(', ')}
+              onClick={() => see(emoji)}
+              aria-haspopup="dialog"
+              aria-label={`${emoji} from ${shortNames(names)}. See who reacted`}
+              title={shortNames(names)}
               className="focus-ring flex h-6 items-center gap-1 rounded-full border-2 border-bg bg-in px-1.5 text-[14px] leading-none text-ink2"
             >
               <span>{emoji}</span>
               {count > 1 && <span className="text-[12px] font-semibold tabular-nums">{count}</span>}
             </motion.button>
           ))}
+        {show && all.length > groups.length && (
+          <motion.button
+            key="more"
+            type="button"
+            initial={{ opacity: 0, scale: 0.3 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.3, transition: scaleTransitionForSlowMo(EXIT, slowMo) }}
+            transition={scaleTransitionForSlowMo(SPRING_BOUNCE, slowMo)}
+            onClick={() => see()}
+            aria-haspopup="dialog"
+            aria-label={`${all.length - groups.length} more. See who reacted`}
+            className="focus-ring flex h-6 items-center rounded-full border-2 border-bg bg-in px-1.5 text-[12px] leading-none font-semibold text-ink2 tabular-nums"
+          >
+            +{all.length - groups.length}
+          </motion.button>
+        )}
       </AnimatePresence>
     </div>
   );

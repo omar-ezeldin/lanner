@@ -12,6 +12,7 @@ import { Details } from '@/components/drawer/Details';
 import { Ask } from '@/components/modals/Ask';
 import { Backups } from '@/components/modals/Backups';
 import { MessageInfo } from '@/components/modals/MessageInfo';
+import { Reacted } from '@/components/modals/Reacted';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
 import { SendAgain } from '@/components/modals/SendAgain';
 import { Updates } from '@/components/modals/Updates';
@@ -286,6 +287,7 @@ export function AppShell() {
       <CallWindow />
       <SendAgain />
       <MessageInfo />
+      <Reacted />
       <Ask />
       <QuickSearch onNewChat={newChat} onOpenChat={openChat} onOpenMessage={openMessage} />
       <Backups />

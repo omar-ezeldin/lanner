@@ -7,7 +7,7 @@ import { copyText } from '@/lib/copy';
 import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
-import { useLannerStore } from '@/store/useLannerStore';
+import { canDeleteForEveryone, useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary, MessageRecord } from '@/transport';
 
 export const PINNED_HEIGHT = 48;
@@ -100,6 +100,7 @@ function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageReco
   const only = messages.length === 1 ? messages[0] : undefined;
   const starred = !none && messages.every((m) => m.isStarred);
   const texts = messages.map((m) => m.body || m.media?.caption).filter(Boolean);
+  const forEveryone = !none && !chat.isSelfChat && messages.every(canDeleteForEveryone);
   const remove = (scope: 'me' | 'everyone') => {
     setDeleteAt(null);
     setSelected(null);
@@ -114,7 +115,7 @@ function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageReco
         {none ? 'Click the messages you want' : messages.length}
         {!none && <span className="max-[560px]:sr-only"> selected</span>}
       </p>
-      {only?.fromMe && (
+      {only && (
         <IconButton
           label="Message info"
           className="content-in"
@@ -170,12 +171,14 @@ function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageReco
         <Forward size={21} strokeWidth={1.75} aria-hidden="true" />
       </IconButton>
       <IconButton
-        label="Delete"
+        label={forEveryone || none || chat.isSelfChat ? 'Delete' : 'Delete for me'}
         disabled={none}
-        aria-haspopup="menu"
-        aria-expanded={deleteAt !== null}
+        aria-haspopup={forEveryone ? 'menu' : undefined}
+        aria-expanded={forEveryone ? deleteAt !== null : undefined}
         className="hover:text-danger"
         onClick={(e) => {
+          // Nothing to choose, nothing to ask
+          if (!forEveryone) return remove('me');
           const box = e.currentTarget.getBoundingClientRect();
           setDeleteAt({ x: box.right, y: box.top - 8, byKey: e.detail === 0, up: true });
         }}
@@ -183,14 +186,12 @@ function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageReco
         <Trash2 size={20} strokeWidth={1.75} aria-hidden="true" />
       </IconButton>
       <Menu at={deleteAt} label="Delete" onClose={() => setDeleteAt(null)}>
-        <MenuItem icon={Trash2} danger onSelect={() => remove('me')}>
-          {chat.isSelfChat ? 'Delete' : 'Delete for me'}
+        <MenuItem icon={Trash2} danger onSelect={() => remove('everyone')}>
+          Delete for everyone
         </MenuItem>
-        {!chat.isSelfChat && messages.every((m) => m.fromMe) && (
-          <MenuItem icon={Trash2} danger onSelect={() => remove('everyone')}>
-            Delete for everyone
-          </MenuItem>
-        )}
+        <MenuItem icon={Trash2} danger onSelect={() => remove('me')}>
+          Delete for me
+        </MenuItem>
       </Menu>
     </>
   );

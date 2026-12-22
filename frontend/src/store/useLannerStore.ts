@@ -148,6 +148,8 @@ export interface LannerState {
   question: Question | null;
   /** The message whose readers are shown. */
   infoFor: MessageRecord | null;
+  /** Whose list of reactions is open, and the emoji it starts with. */
+  reactedTo: { chatId: ChatId; messageId: MessageId; emoji?: string } | null;
   /** The one call there is, in whichever account. */
   call: Call | null;
   /** What there is to filter by: the labels in use, and whether any chat is a favorite. */
@@ -218,6 +220,7 @@ export interface LannerState {
   setCall: (change: { muted?: boolean; camera?: boolean }) => Promise<void>;
   ask: (question: Question | null) => void;
   setInfoFor: (message: MessageRecord | null) => void;
+  setReactedTo: (reactedTo: LannerState['reactedTo']) => void;
   refreshChatTags: () => Promise<void>;
   getPhoneNumber: (chatId: ChatId) => Promise<string | undefined>;
   pinMessage: (chatId: ChatId, messageId: MessageId, pinned: boolean) => Promise<void>;
@@ -228,6 +231,10 @@ export interface LannerState {
   setSelected: (messageIds: MessageId[] | null) => void;
   toggleSelected: (messageId: MessageId) => void;
   deleteMessages: (chatId: ChatId, messageIds: MessageId[], scope: 'me' | 'everyone') => Promise<void>;
+  /** What you deleted for everyone since the app was opened, so it isn't lost to you. */
+  takenBack: Record<string, MessageRecord>;
+  /** A text goes back into the message box, anything else is sent once more. */
+  bringBack: (message: MessageRecord) => Promise<void>;
   markChatRead: (chatId: ChatId) => Promise<void>;
 
   setComposerMode: (mode: ComposerMode, targetMessage?: MessageRecord | null) => void;
@@ -313,9 +320,11 @@ function createInitialDataState() {
     selected: null as MessageId[] | null,
     question: null as Question | null,
     infoFor: null as MessageRecord | null,
+    reactedTo: null as LannerState['reactedTo'],
     call: null as Call | null,
     chatTags: { labels: [] as string[], favorites: false },
     notice: null as Notice | null,
+    takenBack: {} as Record<string, MessageRecord>,
     composer: {
       mode: 'idle' as ComposerMode,
       targetMessage: null as MessageRecord | null,
@@ -413,8 +422,36 @@ interface PendingDelete {
 }
 
 /**
- * Deleted on screen, not told to WhatsApp yet: "delete for everyone" can't be
- * taken back once it is sent, so undo has to come before it.
+ * How long WhatsApp takes a message back from everyone. Reports say two days and
+ * some hours; WhatsApp doesn't give a number, so this stays under it.
+ */
+const FOR_EVERYONE_MS = 48 * 60 * 60 * 1000;
+
+export function canDeleteForEveryone(message: MessageRecord): boolean {
+  return message.fromMe && !message.deleted && Date.now() - Date.parse(message.createdAt) < FOR_EVERYONE_MS;
+}
+
+/** Where a message that was taken back is kept, one account apart from the other. */
+export const takenBackKey = (accountId: AccountId | null, messageId: MessageId) => `${accountId}/${messageId}`;
+
+/** What it takes to send the same thing once more. */
+function asOutgoing(m: MessageRecord): OutgoingMessage {
+  return {
+    kind: m.kind as OutgoingMessage['kind'],
+    body: m.body,
+    media: m.media && { ...m.media, mediaId: undefined },
+    voiceNote: m.voiceNote && { ...m.voiceNote, mediaId: undefined, listened: false },
+    poll: m.poll && {
+      question: m.poll.question,
+      options: m.poll.options.map((o) => o.label),
+      multiSelect: m.poll.multiSelect,
+    },
+  };
+}
+
+/**
+ * Deleted for me: gone on screen, told to WhatsApp once the time for undo is
+ * over. Deleting for everyone never waits, or it could still be read.
  */
 const pendingDeletes = new Map<MessageId, PendingDelete>();
 
@@ -1083,6 +1120,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         selected: null,
         question: null,
         infoFor: null,
+        reactedTo: null,
         chatTags: { labels: [], favorites: false },
         composer: {
           mode: 'idle',
@@ -1380,6 +1418,35 @@ export const useLannerStore = create<LannerState>((set, get) => {
               : prev.chatDetailsById,
         };
       });
+      if (scope === 'everyone') {
+        const keep = (list: MessageRecord[], kept: boolean) =>
+          set((prev) => {
+            const takenBack = { ...prev.takenBack };
+            for (const m of list) {
+              if (kept) takenBack[takenBackKey(accountId, m.id)] = m;
+              else delete takenBack[takenBackKey(accountId, m.id)];
+            }
+            return { takenBack };
+          });
+        keep(originals, true);
+        const transport = ensureTransport();
+        const done = await Promise.allSettled(
+          originals.map((m) => transport.deleteMessage({ accountId, chatId, messageId: m.id, scope })),
+        );
+        const failed = originals.filter((_, i) => done[i]!.status === 'rejected');
+        // When it worked the bubble says so; a notice would cover the way back in it
+        if (failed.length > 0) {
+          put(failed);
+          keep(failed, false);
+          get().showNotice(
+            failed.length > 1
+              ? `Couldn’t delete ${failed.length} messages. Others can still see them.`
+              : 'Couldn’t delete the message. Others can still see it.',
+          );
+        }
+        await refresh();
+        return;
+      }
       for (const original of originals) {
         pendingDeletes.set(original.id, {
           accountId,
@@ -1398,7 +1465,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       }
       const many = originals.length > 1;
       get().showNotice(
-        `${many ? `${originals.length} messages` : 'Message'} deleted${scope === 'me' ? ' for you' : ''}`,
+        `${many ? `${originals.length} messages` : 'Message'} deleted for you`,
         () => {
           const back = originals.filter((m) => pendingDeletes.has(m.id));
           for (const { id } of back) {
@@ -1409,6 +1476,49 @@ export const useLannerStore = create<LannerState>((set, get) => {
           void refresh();
         },
       );
+    },
+
+    bringBack: async (message) => {
+      const { activeAccountId: accountId, takenBack } = get();
+      const key = takenBackKey(accountId, message.id);
+      const original = takenBack[key];
+      if (!accountId || !original) return;
+      const keep = (kept: boolean) =>
+        set((prev) => {
+          const next = { ...prev.takenBack };
+          if (kept) next[key] = original;
+          else delete next[key];
+          return { takenBack: next };
+        });
+      // At once, so a second press can't do it twice
+      keep(false);
+      const { chatId, quoted, replyToMessageId } = original;
+      if (original.kind === 'text') {
+        const answered = quoted
+          ? { ...quoted, chatId, quoted }
+          : get().messagesByChat[chatId]?.find((m) => m.id === replyToMessageId && !m.deleted);
+        if (answered) get().setComposerMode('reply', answered);
+        else if (get().composer.mode === 'edit') get().clearComposerTarget();
+        const typed = get().composer.draftByChat[chatId];
+        get().setDraft(chatId, typed ? `${original.body}\n${typed}` : original.body);
+        return;
+      }
+      try {
+        const transport = ensureTransport();
+        await transport.sendMessage({
+          ...asOutgoing(original),
+          accountId,
+          chatId,
+          forwarded: original.forwarded,
+          replyToMessageId,
+          replyToChatId: quoted?.chatId,
+          keepDraft: true,
+        });
+        await refreshChatMetaAndMedia(transport, accountId, chatId);
+      } catch {
+        keep(true);
+        get().showNotice('Couldn’t send it again. Try once more.');
+      }
     },
 
     toggleReaction: async (chatId, messageId, emoji) => {
@@ -1501,18 +1611,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         to,
         messages
           .filter((m) => !m.deleted && m.kind !== 'system')
-          .map((m) => ({
-            kind: m.kind as OutgoingMessage['kind'],
-            body: m.body,
-            media: m.media && { ...m.media, mediaId: undefined },
-            voiceNote: m.voiceNote && { ...m.voiceNote, mediaId: undefined, listened: false },
-            poll: m.poll && {
-              question: m.poll.question,
-              options: m.poll.options.map((o) => o.label),
-              multiSelect: m.poll.multiSelect,
-            },
-            forwarded: true,
-          })),
+          .map((m) => ({ ...asOutgoing(m), forwarded: true })),
       ),
 
     listContacts: async () => {
@@ -1623,6 +1722,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
     ask: (question) => set({ question }),
     setInfoFor: (infoFor) => set({ infoFor }),
+    setReactedTo: (reactedTo) => set({ reactedTo }),
 
     refreshChatTags: async () => {
       const { activeAccountId: accountId } = get();

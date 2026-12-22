@@ -340,12 +340,43 @@ describe('AppShell', () => {
 
     const spy = vi.spyOn(activeTransport, 'deleteMessage');
     const mine = store().messagesByChat[chat.id]!.filter((m) => m.fromMe).at(-1)!;
-    await store().deleteMessage(chat.id, mine.id);
+    await store().deleteMessage(chat.id, mine.id, 'me');
     const now = () => store().messagesByChat[chat.id]!.find((m) => m.id === mine.id)!;
     expect(now().deleted).toBe(true);
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
     expect(now()).toEqual(mine);
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('deletes for everyone without a wait, and puts the text back in the box', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const store = useLannerStore.getState;
+    const box = await screen.findByRole('textbox', { name: /write a message/i });
+    await user.type(box, 'Sent by mistake{Enter}');
+    const mine = () => store().messagesByChat[store().activeChatId!]!.filter((m) => m.fromMe).at(-1)!;
+    await waitFor(() => expect(mine().body).toBe('Sent by mistake'));
+    const spy = vi.spyOn(activeTransport, 'deleteMessage');
+    const sent = store().deleteMessage(mine().chatId, mine().id);
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ scope: 'everyone' }));
+    await sent;
+    await user.type(box, 'typed');
+    await user.click(await screen.findByRole('button', { name: 'Write again' }));
+    expect(box).toHaveValue('Sent by mistake\ntyped');
+    expect(screen.queryByRole('button', { name: 'Write again' })).not.toBeInTheDocument();
+    expect(mine().deleted).toBe(true);
+  });
+
+  it('says so when a delete did not reach the others', async () => {
+    renderShell();
+    const store = useLannerStore.getState;
+    const chat = store().chats[0]!;
+    const mine = store().messagesByChat[chat.id]!.filter((m) => m.fromMe).at(-1)!;
+    vi.spyOn(activeTransport, 'deleteMessage').mockRejectedValueOnce(new Error('offline'));
+    await store().deleteMessage(chat.id, mine.id);
+    expect(store().messagesByChat[chat.id]!.find((m) => m.id === mine.id)!.deleted).toBeFalsy();
+    expect(store().takenBack).toEqual({});
+    expect(await screen.findByText(/others can still see it/i)).toBeInTheDocument();
   });
 
   it('starts a chat with a contact or a number, and lists it once something is written', async () => {

@@ -11,12 +11,10 @@ const CLOSE_AFTER = 220;
 export function SubMenu({
   icon: Icon,
   label,
-  danger,
   children,
 }: {
   icon: LucideIcon;
   label: string;
-  danger?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState<false | 'pointer' | 'key'>(false);
@@ -47,11 +45,11 @@ export function SubMenu({
         }}
         className={cn(
           'flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-start text-[14px] outline-none hover:bg-hover focus:bg-hover',
-          danger ? 'text-danger' : 'text-ink',
+          'text-ink',
           open && 'bg-hover',
         )}
       >
-        <Icon size={17} strokeWidth={1.75} aria-hidden="true" className={danger ? '' : 'text-ink2'} />
+        <Icon size={17} strokeWidth={1.75} aria-hidden="true" className="text-ink2" />
         <span className="flex-1">{label}</span>
         <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" className="-me-1 text-ink3" />
       </button>

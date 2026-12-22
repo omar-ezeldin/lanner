@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { Clock, Forward, Pencil } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Avatar } from '@/components/ui/Avatar';
 import { Dialog } from '@/components/ui/Dialog';
 import { Ticks } from '@/components/ui/Ticks';
 import { getBidiProps } from '@/lib/bidi';
+import { cn } from '@/lib/cn';
 import { formatMessageTime, formatDateSeparator } from '@/lib/format';
 import { messagePreview } from '@/lib/preview';
 import { useLannerStore } from '@/store/useLannerStore';
@@ -11,7 +13,7 @@ import type { MessageInfo as Info, MessageRecord } from '@/transport';
 
 const when = (iso?: string) => (iso ? `${formatDateSeparator(iso)}, ${formatMessageTime(iso)}` : 'Not yet');
 
-/** Who has got it, and who has read it. */
+/** Yours: who has got it, and who has read it. Somebody else's: what is known about it. */
 export function MessageInfo() {
   const message = useLannerStore((s) => s.infoFor);
   const setInfoFor = useLannerStore((s) => s.setInfoFor);
@@ -28,6 +30,8 @@ function Body({ message }: { message: MessageRecord }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    // Nobody tells you who else has read somebody's message
+    if (!message.fromMe) return;
     let gone = false;
     getMessageInfo(message.chatId, message.id).then(
       (got) => !gone && setInfo(got),
@@ -38,25 +42,40 @@ function Body({ message }: { message: MessageRecord }) {
     };
   }, [getMessageInfo, message]);
   const text = messagePreview(message);
+  const extra = (
+    <>
+      {message.editedAt && <Line name="Edited" value={when(message.editedAt)} icon={<Pencil size={15} strokeWidth={1.75} />} />}
+      {message.forwarded && <Line name="Forwarded" icon={<Forward size={16} strokeWidth={1.75} />} />}
+    </>
+  );
   const read = info?.people?.filter((p) => p.readAt) ?? [];
   const got = info?.people?.filter((p) => !p.readAt && p.deliveredAt) ?? [];
   const waiting = info?.people?.filter((p) => !p.deliveredAt) ?? [];
   return (
     <div className="min-h-40 overflow-y-auto px-6 pt-2 pb-6 text-[14px]">
-      <p {...getBidiProps(text)} className="line-clamp-3 rounded-[10px] bg-out px-3 py-2 text-[15px] text-ink">
-        {text}
-      </p>
+      <div className={cn('rounded-[10px] px-3 py-2', message.fromMe ? 'bg-out' : 'bg-in')}>
+        <p {...getBidiProps(text)} className="line-clamp-3 text-[15px] text-ink">
+          {text}
+        </p>
+      </div>
       {failed && (
         <p role="alert" className="mt-4 text-danger">
           Couldn’t load this. Close it and try again.
         </p>
       )}
+      {!message.fromMe && (
+        <dl className="mt-3">
+          <Line name="Sent" value={when(message.createdAt)} icon={<Clock size={15} strokeWidth={1.75} />} />
+          {extra}
+        </dl>
+      )}
       {info && (
         <div className="content-in">
           <dl className="mt-3">
-            <Line name="Sent" value={when(info.sentAt)} status="sent" />
-            {!info.people && <Line name="Delivered" value={when(info.deliveredAt)} status="delivered" />}
-            {!info.people && <Line name="Read" value={when(info.readAt)} status="read" />}
+            <Line name="Sent" value={when(info.sentAt)} icon={<Ticks status="sent" />} />
+            {!info.people && <Line name="Delivered" value={when(info.deliveredAt)} icon={<Ticks status="delivered" />} />}
+            {!info.people && <Line name="Read" value={when(info.readAt)} icon={<Ticks status="read" />} />}
+            {extra}
           </dl>
           <People name="Read by" list={read.map((p) => ({ ...p, at: p.readAt }))} />
           <People name="Delivered to" list={got.map((p) => ({ ...p, at: p.deliveredAt }))} />
@@ -67,11 +86,11 @@ function Body({ message }: { message: MessageRecord }) {
   );
 }
 
-function Line({ name, value, status }: { name: string; value: string; status: MessageRecord['status'] }) {
+function Line({ name, value, icon }: { name: string; value?: string; icon: ReactNode }) {
   return (
     <div className="flex h-10 items-center gap-3">
-      <span className="flex w-5 justify-center text-ink3">
-        <Ticks status={status} />
+      <span aria-hidden="true" className="flex w-5 justify-center text-ink3">
+        {icon}
       </span>
       <dt className="flex-1">{name}</dt>
       <dd className="text-ink2 tabular-nums">{value}</dd>

@@ -79,6 +79,28 @@ interface MessageSeed {
   minutesAgo: number;
 }
 
+/** A big group to look at long lists with. All of these names are made up. */
+const CLASSMATES: ChatParticipant[] = ['Hana', 'Yara', 'Seif', 'Malak', 'Adham', 'Jana', 'Marwan', 'Farida', 'Hazem'].flatMap((first, i) =>
+  ['Mansour', 'Fouad', 'El Naggar', 'Zaki', 'Shawky'].map((last, k) => ({
+    id: `user-class-${i * 5 + k}`,
+    displayName: `${first} ${last}`,
+    phoneNumber: `+20 100 000 0${200 + i * 5 + k}`,
+    avatarColor: '#64748B',
+    role: 'member' as const,
+  })),
+);
+
+function classReactions(): Reaction[] {
+  const emojis = ['👍', '👍', '❤️', '👍', '😭', '🙏', '👍', '😂', '👍', '😭', '🔥', '👍', '😮'];
+  return CLASSMATES.map((p, i) => ({
+    emoji: emojis[i % emojis.length]!,
+    senderId: p.id,
+    senderName: p.displayName,
+    fromMe: false,
+    updatedAt: isoMinutesAgo(1900 - i * 7),
+  }));
+}
+
 function buildMessages(
   accountId: AccountId,
   chatId: ChatId,
@@ -674,6 +696,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#38BDF8',
       fromMe: false,
       body: 'Reminder: Lab 6 on smart pointers and RAII is due Thursday at 23:59.',
+      reactions: classReactions(),
       minutesAgo: 1920,
     },
     {
@@ -910,6 +933,7 @@ export function createInitialFixtureState(): InitialFixtureState {
         mePersonal,
         { id: 'user-tarek', displayName: 'Tarek Samir', phoneNumber: '+20 100 000 0041', avatarColor: '#38BDF8', role: 'admin' },
         { id: 'user-mostafa', displayName: 'Mostafa Ali', phoneNumber: '+20 100 000 0042', avatarColor: '#FB923C', role: 'member' },
+        ...CLASSMATES,
       ],
       messages: cse131Messages,
       createdAt: isoMinutesAgo(40_000),
