@@ -1,4 +1,5 @@
 import { MockEngine, type MockEngineOptions } from './mockEngine';
+import { fitIntoWindow, withDesktop } from './desktop';
 import type { Transport } from './types';
 import { WsTransport, type WsTransportOptions } from './wsTransport';
 
@@ -6,7 +7,7 @@ export * from './types';
 export { WsTransport, type WsTransportOptions };
 export type { MockEngineOptions };
 
-export type TransportMode = 'mock' | 'ws';
+export type TransportMode = 'mock' | 'ws' | 'desktop';
 
 export interface CreateTransportOptions extends MockEngineOptions, WsTransportOptions {
   mode?: TransportMode;
@@ -22,10 +23,15 @@ export interface CreateTransportOptions extends MockEngineOptions, WsTransportOp
  */
 export function createTransport(options?: CreateTransportOptions): Transport {
   const envMode = import.meta.env.VITE_TRANSPORT_MODE as string | undefined;
-  const mode: TransportMode = options?.mode ?? (envMode === 'ws' ? 'ws' : 'mock');
+  const mode: TransportMode = options?.mode ?? (envMode === 'ws' || envMode === 'desktop' ? envMode : 'mock');
 
   if (mode === 'ws') {
     return new WsTransport(options);
+  }
+  if (mode === 'desktop') {
+    fitIntoWindow();
+    // The made-up engine until the real one is wired in
+    return withDesktop(new MockEngine(options));
   }
   return new MockEngine(options);
 }

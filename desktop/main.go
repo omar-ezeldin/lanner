@@ -1,0 +1,169 @@
+// Lanner for the desktop: the window, and the updater behind it.
+package main
+
+import (
+	"context"
+	"embed"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+
+	"github.com/omar-ezeldin/lanner/desktop/updater"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+//go:embed all:web
+var web embed.FS
+
+//go:embed updater.pub
+var publicKey string
+
+// Set by build.sh.
+var (
+	version = "0.0.0-canary.0"
+	repo    = "omar-ezeldin/lanner"
+	// Only for trying an update on one's own computer; empty in a release.
+	feed = ""
+)
+
+func main() {
+	channel, name, id := "stable", "Lanner", "com.lanner.stable"
+	if strings.Contains(version, "-canary.") {
+		channel, name, id = "canary", "Lanner Canary", "com.lanner.canary"
+	}
+	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(publicKey))
+	if err != nil {
+		log.Fatal(err)
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		log.Fatal(err)
+	}
+	data := filepath.Join(cache, name)
+
+	var app *application.App
+	var window *application.WebviewWindow
+	up := updater.New(updater.Config{
+		Version: version, Channel: channel, AppID: id, Repo: repo, PublicKey: key,
+		Dir: filepath.Join(data, "update"), OS: runtime.GOOS, Arch: runtime.GOARCH, Kind: "nsis",
+		WebURL: feed, APIURL: feed,
+		Install: install, Quit: func() { app.Quit() },
+	})
+
+	screens, err := fs.Sub(web, "web")
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	app = application.New(application.Options{
+		Name:        name,
+		Description: "WhatsApp on the desktop",
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(screens),
+			Middleware: func(next http.Handler) http.Handler {
+				api := up.Handler()
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Method == http.MethodPost && r.URL.Path == "/api/desktop/open" {
+						openOutside(app, w, r)
+						return
+					}
+					if r.Method == http.MethodPost && r.URL.Path == "/api/desktop/frame" {
+						paintFrame(window, w, r)
+						return
+					}
+					if strings.HasPrefix(r.URL.Path, "/api/updater") {
+						api.ServeHTTP(w, r)
+						return
+					}
+					next.ServeHTTP(w, r)
+				})
+			},
+			DisableLogging: true,
+		},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: id,
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				if window != nil {
+					window.Restore()
+					window.Focus()
+				}
+			},
+		},
+		Windows:    application.WindowsOptions{WebviewUserDataPath: filepath.Join(data, "window")},
+		OnShutdown: stop,
+	})
+	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title: name, URL: "/",
+		Width: 1240, Height: 800, MinWidth: 400, MinHeight: 520,
+		BackgroundColour: application.NewRGB(11, 15, 13),
+		Windows: application.WindowsWindow{
+			Theme: application.Dark,
+			// A question from the browser part would look foreign: pressing the button is the yes
+			Permissions: map[application.CoreWebView2PermissionKind]application.CoreWebView2PermissionState{
+				application.CoreWebView2PermissionKindMicrophone:    application.CoreWebView2PermissionStateAllow,
+				application.CoreWebView2PermissionKindCamera:        application.CoreWebView2PermissionStateAllow,
+				application.CoreWebView2PermissionKindClipboardRead: application.CoreWebView2PermissionStateAllow,
+			},
+		},
+	})
+	go up.Run(ctx)
+	err = app.Run()
+	// The window is gone: nobody waits for this
+	up.Closing()
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+// openOutside shows a web address in the person's browser. Only web addresses: a
+// message must not be able to start a program.
+func openOutside(app *application.App, w http.ResponseWriter, r *http.Request) {
+	var ask struct {
+		URL string `json:"url"`
+	}
+	err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&ask)
+	address, bad := url.Parse(ask.URL)
+	if err != nil || bad != nil || (address.Scheme != "https" && address.Scheme != "http") || address.Host == "" {
+		http.Error(w, "not a web address", http.StatusBadRequest)
+		return
+	}
+	if err := app.Browser.OpenURL(address.String()); err != nil {
+		http.Error(w, "no browser", http.StatusInternalServerError)
+	}
+}
+
+// paintFrame gives the title bar the colours of the theme that is on.
+func paintFrame(window *application.WebviewWindow, w http.ResponseWriter, r *http.Request) {
+	var ask struct {
+		Bar  string `json:"bar"`
+		Text string `json:"text"`
+		Dark bool   `json:"dark"`
+	}
+	err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&ask)
+	bar, badBar := colour(ask.Bar)
+	text, badText := colour(ask.Text)
+	if err != nil || badBar != nil || badText != nil || window == nil || window.NativeWindow() == nil {
+		http.Error(w, "not a colour", http.StatusBadRequest)
+		return
+	}
+	frame(window.NativeWindow(), bar, text, ask.Dark)
+}
+
+// colour turns #rrggbb into the 0x00bbggrr that Windows wants.
+func colour(hex string) (uint32, error) {
+	v, err := strconv.ParseUint(strings.TrimPrefix(hex, "#"), 16, 32)
+	if err != nil || len(hex) != 7 {
+		return 0, errors.New("not a colour")
+	}
+	return uint32(v&0xff<<16 | v&0xff00 | v>>16), nil
+}

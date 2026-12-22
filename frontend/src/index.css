@@ -167,8 +167,14 @@
 
   * {
     border-color: var(--c-line);
-    scrollbar-width: thin;
-    scrollbar-color: var(--c-scroll) transparent;
+  }
+
+  /* Firefox. Elsewhere these two would win over the slim bar below, and Windows adds arrows */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--c-scroll) transparent;
+    }
   }
 
   /* Our search fields have their own clear button */

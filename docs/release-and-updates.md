@@ -72,33 +72,30 @@ Every release publishes:
 
 ---
 
-## 4. End-to-End Update Flow
+## 4. How an update goes (Windows, built)
 
-```text
-1. Check       Background check on launch + periodic interval (or manual click)
-     │
-     ▼
-2. Update Pill Restrained pill appears in the UI when a newer verified version exists
-     │
-     ▼
-3. Changelog   User clicks pill → Changelog modal shows version, channel & release notes
-     │
-     ▼
-4. Download    User confirms → Streams asset with live progress (`update.progress` event)
-     │
-     ▼
-5. Verify      Validate exact size + SHA-256 digest + Ed25519 signature of manifest.json
-     │
-     ▼
-6. WAL Flush   Close active whatsmeow loops cleanly; run `PRAGMA wal_checkpoint(TRUNCATE)`
-     │         on every account's `messages.db` and `whatsmeow.db`
-     ▼
-7. Apply       • Windows: spawn NSIS installer with `/S` (per-user, no UAC)
-     │         • macOS:   extract `.tar.gz` and atomically swap `.app` bundle
-     │         • Linux:   atomically swap `.AppImage` (or prompt `.deb` install)
-     ▼
-8. Relaunch    Updated binary starts automatically and restores previous window/account state
+1. **Look**: 5 seconds after the start, then every 4 hours, or when somebody presses Check again.
+2. **Check**: the signature of `manifest.json`, the app, the channel, and that the version is strictly newer.
+3. **Download**: by itself, into `%LOCALAPPDATA%\<name>\update`. Size and SHA-256 must fit, and are checked again right before it runs.
+4. **Install**: quietly when Lanner is closed, or at once with "Restart to update". The installer waits up to 15 seconds for the program to end.
+
+The code is `desktop/updater` (tests beside it) and `desktop/packaging/windows/installer.nsi`.
+macOS and Linux are not built yet. Before real accounts are wired in, closing must also finish the
+databases (`PRAGMA wal_checkpoint(TRUNCATE)`) before the installer starts.
+
+## 5. Making a release
+
+```bash
+git tag -a v0.1.0-canary.1     # the message is what people read under "New in"
+git push origin v0.1.0-canary.1
 ```
+
+`.github/workflows/release.yml` tests, builds, signs and publishes. It stops when the secret
+`LANNER_UPDATER_ED25519_KEY` is missing or doesn't belong to `desktop/updater.pub`.
+**Lose that key and no installed Lanner can update itself again**: everybody would have to install by hand.
+
+The installer has no Windows certificate, so SmartScreen warns at the first install:
+"More info", then "Run anyway". Updates after that don't ask.
 
 ### Rollback & Safety
 - Keep the previous installer/bundle backup until the new binary completes its first healthy bootstrap, cleaning it up automatically afterward.

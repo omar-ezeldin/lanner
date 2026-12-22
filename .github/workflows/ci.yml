@@ -103,3 +103,20 @@ jobs:
       - name: Go build
         if: steps.check_go.outputs.exists == 'true'
         run: go build -tags fts5 ./...
+
+  desktop:
+    name: Desktop (updater tests, Windows build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - run: go vet ./updater ./cmd/...
+      - run: go test -count=1 ./updater
+      - name: Compiles for Windows
+        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags production -o /dev/null .

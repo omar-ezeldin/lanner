@@ -60,7 +60,7 @@ function Body() {
     available: update ? formatBytes(update.assetSizeBytes) : '',
     downloading: `${formatBytes(state.bytesDownloaded)} of ${formatBytes(state.totalBytes)}`,
     verifying: 'Checking that it really comes from Lanner',
-    ready: 'Downloaded and checked',
+    ready: 'Installs when you close Lanner',
     restarting: 'Restarting',
     'up-to-date': '',
     error: '',

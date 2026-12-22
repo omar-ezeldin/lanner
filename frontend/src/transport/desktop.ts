@@ -1,0 +1,130 @@
+import type { Transport, TransportEvent, UpdateInfo, UpdateState } from './types';
+
+/** How often the window asks how far a download is, and otherwise whether there is something new. */
+const BUSY_MS = 400;
+const QUIET_MS = 30_000;
+
+type Listener = (event: TransportEvent) => void;
+
+async function call(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown): Promise<UpdateState> {
+  const answer = await fetch(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!answer.ok) throw new Error(`The app answered ${answer.status}`);
+  return (await answer.json()) as UpdateState;
+}
+
+/**
+ * In the installed app: updates are the program's own work (desktop/updater), everything
+ * else is whatever engine is behind it. The calls stay inside the window, there is no port.
+ */
+export function withDesktop(engine: Transport): Transport {
+  const listeners = new Set<Listener>();
+  let seq = 0;
+  let last = '';
+  let timer = 0;
+  let gone = false;
+
+  const tell = (state: UpdateState) => {
+    const now = JSON.stringify([state.phase, state.bytesDownloaded, state.availableUpdate?.version]);
+    if (now === last) return;
+    last = now;
+    const head = () => ({ seq: (seq += 1), emittedAt: new Date().toISOString() });
+    const update = state.availableUpdate;
+    if (!update) return;
+    const events: TransportEvent[] = [{ ...head(), type: 'update.available', update }];
+    if (['downloading', 'verifying', 'ready', 'restarting'].includes(state.phase)) {
+      events.push({
+        ...head(),
+        type: 'update.progress',
+        version: update.version,
+        phase: state.phase as 'downloading' | 'verifying' | 'ready' | 'restarting',
+        progress: state.progress,
+        bytesDownloaded: state.bytesDownloaded,
+        totalBytes: state.totalBytes,
+      });
+    }
+    for (const event of events) for (const listener of listeners) listener(event);
+  };
+  const look = async () => {
+    window.clearTimeout(timer);
+    let wait = QUIET_MS;
+    try {
+      const state = await call('/api/updater');
+      tell(state);
+      if (state.phase === 'downloading' || state.phase === 'verifying') wait = BUSY_MS;
+    } catch {
+      // Asked again later
+    }
+    if (!gone) timer = window.setTimeout(() => void look(), wait);
+  };
+
+  const own: Partial<Transport> = {
+    getUpdateState: () => call('/api/updater'),
+    checkForUpdates: async (): Promise<UpdateInfo | null> => {
+      const state = await call('/api/updater/check', 'POST');
+      if (state.phase === 'error') throw new Error(state.error);
+      return state.availableUpdate;
+    },
+    downloadUpdate: async () => {
+      const state = await call('/api/updater/download', 'POST');
+      window.setTimeout(() => void look(), BUSY_MS);
+      return state;
+    },
+    applyUpdate: () => call('/api/updater/apply', 'POST'),
+    getBootstrapSnapshot: async () => {
+      const [snapshot, state] = await Promise.all([engine.getBootstrapSnapshot(), call('/api/updater')]);
+      return { ...snapshot, appVersion: state.currentVersion, channel: state.channel };
+    },
+    subscribe: (listener) => {
+      const stop = engine.subscribe(listener);
+      listeners.add(listener);
+      if (listeners.size === 1) timer = window.setTimeout(() => void look(), 7_000);
+      return () => {
+        stop();
+        listeners.delete(listener);
+        if (listeners.size === 0) window.clearTimeout(timer);
+      };
+    },
+    destroy: () => {
+      gone = true;
+      window.clearTimeout(timer);
+      engine.destroy();
+    },
+  };
+  return new Proxy(engine, {
+    get(target, key) {
+      if (key in own) return own[key as keyof Transport];
+      const value = Reflect.get(target, key, target) as unknown;
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
+/** What a page does by itself in a browser, and an app of its own must not. */
+export function fitIntoWindow(): void {
+  // The title bar has the colours of the theme
+  const root = document.documentElement;
+  const paint = () => {
+    const style = getComputedStyle(root);
+    const body = JSON.stringify({
+      bar: style.getPropertyValue('--c-rail').trim(),
+      text: style.getPropertyValue('--c-ink2').trim(),
+      dark: root.classList.contains('dark'),
+    });
+    void fetch('/api/desktop/frame', { method: 'POST', body });
+  };
+  new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  // The menu of a web page (Reload, Print) stays away. Text keeps it: copy, paste, spelling
+  document.addEventListener('contextmenu', (e) => {
+    const at = e.target as Element | null;
+    if (!at?.closest?.('input, textarea, [contenteditable]') && !window.getSelection()?.toString()) e.preventDefault();
+  });
+  // A file dropped beside the chat would replace the whole app
+  for (const type of ['dragover', 'drop'] as const) window.addEventListener(type, (e) => e.preventDefault());
+  // A link opens in the person's own browser
+  document.addEventListener('click', (e) => {
+    const link = (e.target as Element | null)?.closest?.('a[target="_blank"]');
+    if (!(link instanceof HTMLAnchorElement) || e.defaultPrevented) return;
+    e.preventDefault();
+    void fetch('/api/desktop/open', { method: 'POST', body: JSON.stringify({ url: link.href }) });
+  });
+}
