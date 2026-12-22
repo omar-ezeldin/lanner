@@ -12,15 +12,17 @@ export const PLAYER_HEIGHT = 56;
  * and the player are two views of the same place in the same message.
  */
 export function VoiceSound() {
-  const { note, isPlaying, progress, since, speed } = useLannerStore((s) => s.voicePlayback);
+  const { note, isPlaying, progress, since, speed, moved } = useLannerStore((s) => s.voicePlayback);
   const url = soundOf(note?.voiceNote?.url);
   const durationMs = note?.voiceNote?.durationMs ?? 0;
-  const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
+  // With its address: right after a change this is still the sound of the message before
+  const [loaded, setLoaded] = useState<{ url: string; sound: HTMLAudioElement } | null>(null);
+  const audio = loaded && loaded.url === url ? loaded.sound : null;
 
   useEffect(() => {
     if (!url) return;
     const sound = new Audio(url);
-    setAudio(sound);
+    setLoaded({ url, sound });
     const { holdVoiceNote, voiceGoesOn, finishVoiceNote, stopVoiceNote, showNotice } = useLannerStore.getState();
     // "playing" comes a moment before anything is heard: the bar starts with the first sound,
     // or it would step back when that comes
@@ -50,20 +52,25 @@ export function VoiceSound() {
       sound.removeEventListener('ended', finishVoiceNote);
       sound.removeEventListener('error', failed);
       sound.pause();
-      setAudio(null);
+      setLoaded(null);
     };
   }, [url]);
 
   useEffect(() => {
     if (!audio) return;
-    audio.playbackRate = speed;
+    // Only a hand moves the sound. The bar follows it and never the other way round: WhatsApp gives whole seconds, so the
+    // bar is full a moment before the sound ends, and putting it "right" there played that moment twice
     const at = (voicePlace(useLannerStore.getState().voicePlayback) * durationMs) / 1000;
-    // Moved by hand; a new speed goes on from where it is
-    if (Math.abs(audio.currentTime - at) > 0.12) audio.currentTime = at;
+    if (Math.abs(audio.currentTime - at) > 0.02) audio.currentTime = at;
+  }, [audio, durationMs, moved]);
+
+  useEffect(() => {
+    if (!audio) return;
+    audio.playbackRate = speed;
     if (!isPlaying) return audio.pause();
     if (audio.paused || audio.readyState < 3) useLannerStore.getState().holdVoiceNote();
     if (audio.paused) audio.play()?.catch(() => {});
-  }, [audio, durationMs, isPlaying, progress, since, speed]);
+  }, [audio, isPlaying, moved, speed]);
 
   useEffect(() => {
     // Real sound says itself when it has ended

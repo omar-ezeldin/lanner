@@ -141,6 +141,8 @@ export interface VoicePlaybackState {
   since: number | null;
   /** That message's speed. */
   speed: VoiceSpeed;
+  /** Counts how often it was put somewhere else by hand. */
+  moved: number;
 }
 
 const voicePerMs = (v: VoicePlaybackState) => v.speed / Math.max(1000, v.note?.voiceNote?.durationMs ?? 1000);
@@ -545,6 +547,7 @@ function createInitialDataState() {
     voicePlayback: {
       ...NO_VOICE,
       speed: 1 as VoiceSpeed,
+      moved: 0,
     } as VoicePlaybackState,
     voiceSpeeds: savedVoiceSpeeds(),
     voiceInView: null as string | null,
@@ -2757,6 +2760,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           // Real sound says itself when it is heard
           since: soundOf(note.voiceNote?.url) ? null : performance.now(),
           speed: voiceSpeedOf(prev, note),
+          moved: prev.voicePlayback.moved,
         },
       }));
     },
@@ -2782,6 +2786,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         voicePlayback: {
           ...v,
           progress: Math.max(0, Math.min(1, progress)),
+          moved: v.moved + 1,
           since: v.isPlaying ? performance.now() : null,
         },
       }));
