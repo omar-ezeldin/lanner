@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/coder/websocket"
@@ -210,6 +211,47 @@ func (s *Server) registerLiveRoutes() {
 		}
 		if decodeJSON(w, r, &in) {
 			done(w, s.mgr.SetProfile(r.Context(), in.AccountID, in.Change))
+		}
+	})
+	s.mux.HandleFunc("GET /api/channels", func(w http.ResponseWriter, r *http.Request) {
+		answer(w)(s.mgr.Channels(r.Context(), r.URL.Query().Get("accountId")))
+	})
+	s.mux.HandleFunc("GET /api/channels/posts", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		before, _ := strconv.Atoi(q.Get("before"))
+		answer(w)(s.mgr.ChannelPosts(r.Context(), q.Get("accountId"), q.Get("channelId"), max(0, before)))
+	})
+	s.mux.HandleFunc("POST /api/channels/look", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ AccountID, Link string }
+		if decodeJSON(w, r, &in) {
+			answer(w)(s.mgr.LookAtChannel(r.Context(), in.AccountID, in.Link))
+		}
+	})
+	s.mux.HandleFunc("POST /api/channels/seen", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			AccountID, ChannelID string
+			ServerIDs            []int
+		}
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.SeeChannel(r.Context(), in.AccountID, in.ChannelID, in.ServerIDs))
+		}
+	})
+	s.mux.HandleFunc("POST /api/channels/follow", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			AccountID, ChannelID string
+			On                   bool
+		}
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.FollowChannel(r.Context(), in.AccountID, in.ChannelID, in.On))
+		}
+	})
+	s.mux.HandleFunc("POST /api/channels/react", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			AccountID, ChannelID, PostID, Emoji string
+			ServerID                            int
+		}
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.ReactToPost(r.Context(), in.AccountID, in.ChannelID, in.PostID, in.ServerID, in.Emoji))
 		}
 	})
 	s.mux.HandleFunc("/api/calls", noCalls)

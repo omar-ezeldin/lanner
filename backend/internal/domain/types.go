@@ -227,6 +227,30 @@ type ChatCommunity struct {
 	AvatarURL string `json:"avatarUrl,omitempty"`
 }
 
+// Channel is something to follow and read.
+type Channel struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	AvatarURL   string `json:"avatarUrl,omitempty"`
+	Link        string `json:"link,omitempty"`
+	Followers   int    `json:"followers"`
+	Verified    bool   `json:"verified,omitempty"`
+	Following   bool   `json:"following,omitempty"`
+	Unread      int    `json:"unread,omitempty"`
+	// Last is the newest post, once one is here.
+	Last *ChannelPost `json:"last,omitempty"`
+}
+
+// ChannelPost is a message in a channel. Who reacted isn't known, only how many.
+type ChannelPost struct {
+	MessageRecord
+	ServerID   int            `json:"serverId"`
+	Views      int            `json:"views,omitempty"`
+	Counts     map[string]int `json:"counts,omitempty"`
+	MyReaction string         `json:"myReaction,omitempty"`
+}
+
 // GroupRules says what only admins may do in a group.
 type GroupRules struct {
 	AdminsWrite bool `json:"adminsWrite,omitempty"`

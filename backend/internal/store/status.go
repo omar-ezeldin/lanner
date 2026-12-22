@@ -140,50 +140,30 @@ func (s *AccountStore) DropStatus(id string) (files []string, err error) {
 		where, arg = "created_at <= ?", oldestStatus()
 	}
 	err = s.write(func(tx *sql.Tx) error {
-		rows, err := tx.Query("SELECT DISTINCT sha256 FROM statuses WHERE sha256 != '' AND "+where+";", arg)
+		all, err := shas(tx, "SELECT DISTINCT sha256 FROM statuses WHERE sha256 != '' AND "+where+";", arg)
 		if err != nil {
 			return err
 		}
-		var all []string
-		for rows.Next() {
-			var f string
-			if err := rows.Scan(&f); err != nil {
-				rows.Close()
-				return err
-			}
-			all = append(all, f)
-		}
-		rows.Close()
 		if _, err := tx.Exec("DELETE FROM statuses WHERE "+where+";", arg); err != nil {
 			return err
 		}
-		for _, f := range all {
-			var used bool
-			if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM messages WHERE media_sha256 = ?1) OR EXISTS(SELECT 1 FROM statuses WHERE sha256 = ?1);", f).Scan(&used); err != nil {
-				return err
-			}
-			if !used {
-				files = append(files, f)
-			}
-		}
-		return nil
+		files, err = unused(tx, all)
+		return err
 	})
 	return files, err
 }
 
 func (s *AccountStore) statusFile(id string) (File, error) {
 	p, err := s.Status(id)
+	if errors.Is(err, ErrNotFound) {
+		return s.postFile(id)
+	}
 	if err != nil {
 		return File{}, err
 	}
-	f := File{Raw: p.Raw}
-	switch {
-	case p.Media != nil:
-		f.Mime, f.Name = p.Media.MimeType, p.Media.FileName
-	case p.VoiceNote != nil:
-		f.Mime = p.VoiceNote.MimeType
-	default:
-		return File{}, ErrNotFound
+	f, err := fileOf(File{Raw: p.Raw}, p.MessageRecord)
+	if err != nil {
+		return f, err
 	}
 	err = s.db.QueryRow("SELECT sha256 FROM statuses WHERE id = ?;", id).Scan(&f.SHA256)
 	return f, err

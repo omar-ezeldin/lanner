@@ -1,3 +1,4 @@
+import { withReaction } from '@/lib/channels';
 import { saveGifKey, savedGifKey, searchGiphy } from './giphy';
 import { detectTextDirection } from '@/lib/bidi';
 import { normalizeSearchText } from '@/lib/format';
@@ -43,6 +44,8 @@ import {
   type UpdateState,
   type MediaAttachment,
   type StatusPerson,
+  type Channel,
+  type ChannelPost,
   type ChatParticipant,
   type GroupChange,
   type GroupInvite,
@@ -65,6 +68,7 @@ type EventPayloadWithoutMeta =
   | Omit<Extract<TransportEvent, { type: 'link.changed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'chats.changed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'status.changed' }>, 'seq' | 'emittedAt'>
+  | Omit<Extract<TransportEvent, { type: 'channels.changed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'chat.updated' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'chat.removed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'call.changed' }>, 'seq' | 'emittedAt'>
@@ -454,7 +458,7 @@ export class MockEngine implements Transport {
           chats: {},
           messagesByChat: {},
           backups: [],
-          contacts: [], statuses: [],
+          contacts: [], statuses: [], channels: [],
         };
         this.state.accountOrder.push(id);
       }
@@ -719,6 +723,51 @@ export class MockEngine implements Transport {
     if (about !== undefined) this.abouts.set(account.id, about);
     if (picture !== undefined) account.avatarUrl = picture || undefined;
     this.emit({ type: 'account.updated', account: clone(account) });
+  }
+
+  async listChannels(input: { accountId: AccountId }): Promise<Channel[]> {
+    const { channels } = this.getAccountStore(input.accountId);
+    return clone(
+      channels
+        .filter((c) => c.following)
+        .map(({ posts, ...c }) => ({ ...c, last: posts.at(-1) }))
+        .sort((a, b) => (b.last?.createdAt ?? '').localeCompare(a.last?.createdAt ?? '')),
+    );
+  }
+
+  private channel(accountId: AccountId, id: string) {
+    const found = this.getAccountStore(accountId).channels.find((c) => c.id === id);
+    if (!found) this.refuse('This isn’t a channel.');
+    return found!;
+  }
+
+  async listChannelPosts(input: { accountId: AccountId; channelId: string; before?: number }): Promise<ChannelPost[]> {
+    const { posts } = this.channel(input.accountId, input.channelId);
+    return clone(posts.filter((p) => !input.before || p.serverId < input.before).slice(-30));
+  }
+
+  async seeChannel(input: { accountId: AccountId; channelId: string; serverIds: number[] }): Promise<void> {
+    const channel = this.channel(input.accountId, input.channelId);
+    if (!channel.unread) return;
+    channel.unread = 0;
+    this.emit({ type: 'channels.changed', accountId: input.accountId });
+  }
+
+  /** Every link leads to the one channel that isn't followed at first. */
+  async lookAtChannel(input: { accountId: AccountId; link: string }): Promise<Channel> {
+    if (input.link.endsWith('old')) this.refuse('There is no channel behind this link.');
+    const { posts, ...channel } = this.channel(input.accountId, 'channel-kitchen');
+    return clone({ ...channel, last: posts.at(-1) });
+  }
+
+  async followChannel(input: { accountId: AccountId; channelId: string; on: boolean }): Promise<void> {
+    this.channel(input.accountId, input.channelId).following = input.on;
+    this.emit({ type: 'channels.changed', accountId: input.accountId });
+  }
+
+  async reactToPost(input: { accountId: AccountId; channelId: string; postId: string; serverId: number; emoji: string }): Promise<void> {
+    const post = this.channel(input.accountId, input.channelId).posts.find((p) => p.id === input.postId);
+    if (post) Object.assign(post, withReaction(post, input.emoji));
   }
 
   async listStatuses(input: { accountId: AccountId }): Promise<StatusPerson[]> {

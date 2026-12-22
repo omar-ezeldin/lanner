@@ -860,7 +860,7 @@ export function Reactions({ message, hidden }: { message: MessageRecord; hidden:
   );
 }
 
-function Voice({ message, meta }: { message: MessageRecord; meta?: React.ReactNode }) {
+export function Voice({ message, meta }: { message: MessageRecord; meta?: React.ReactNode }) {
   // Plain values for this message: another note playing must not render it
   const active = useLannerStore((s) => s.voicePlayback.activeMessageId === message.id);
   const playing = useLannerStore(

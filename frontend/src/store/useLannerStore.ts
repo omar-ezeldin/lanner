@@ -7,6 +7,7 @@ import {
   type VoiceSpeeds,
 } from '@/lib/voiceSpeed';
 import type { Drawing } from '@/lib/marks';
+import { withReaction } from '@/lib/channels';
 import { askAgain } from '@/lib/pictures';
 import { detectTextDirection } from '@/lib/bidi';
 import { downloadText, saveAs } from '@/lib/download';
@@ -33,6 +34,8 @@ import {
   type Contact,
   type Person,
   type StatusPerson,
+  type Channel,
+  type ChannelPost,
   type GroupChange,
   type GroupInvite,
   type GroupResult,
@@ -314,6 +317,19 @@ export interface LannerState {
   lookAtInvite: (link: string) => Promise<GroupInvite>;
   joinGroup: (link: string) => Promise<GroupResult | null>;
   setProfile: (change: ProfileChange) => Promise<void>;
+  /** Followed channels; nothing until they were asked for. */
+  channels: Channel[] | null;
+  /** One that was looked at through its link, and may not be followed. */
+  lookedChannel: Channel | null;
+  openChannel: string | null;
+  setOpenChannel: (id: string | null) => void;
+  refreshChannels: () => Promise<void>;
+  /** The newest posts, or older ones before a post; says whether there were any. */
+  loadPosts: (channelId: string, before?: number) => Promise<boolean>;
+  seeChannel: (channelId: string) => Promise<void>;
+  lookAtChannel: (code: string) => Promise<void>;
+  followChannel: (channelId: string, on: boolean) => Promise<void>;
+  reactToPost: (post: ChannelPost, emoji: string) => Promise<void>;
   /** Who posted a status in the last 24 hours, for the account in front. */
   statuses: StatusPerson[];
   refreshStatuses: () => Promise<void>;
@@ -496,6 +512,9 @@ function createInitialDataState() {
     stickerCard: null as StickerShown | null,
     personCard: null as { id: string; name: string } | null,
     joining: null as string | null,
+    channels: null as Channel[] | null,
+    lookedChannel: null as Channel | null,
+    openChannel: null as string | null,
     statuses: [] as StatusPerson[],
     watching: null as { personId: string; postId?: string } | null,
     postingStatus: false,
@@ -900,6 +919,14 @@ export const useLannerStore = create<LannerState>((set, get) => {
             if (get().link === link) set({ linking: null, link: { phase: 'idle' } });
           }, 1400);
         }
+        return;
+      }
+
+      case 'channels.changed': {
+        if (event.accountId !== state.activeAccountId) return;
+        // Nothing is asked for before their page was open once
+        if (state.channels) void state.refreshChannels().catch(() => {});
+        if (state.openChannel) void state.loadPosts(state.openChannel).catch(() => {});
         return;
       }
 
@@ -1507,6 +1534,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
         personCard: null,
         statuses: [],
         joining: null,
+        channels: null,
+        lookedChannel: null,
+        openChannel: null,
         watching: null,
         postingStatus: false,
         reactedTo: null,
@@ -2136,6 +2166,60 @@ export const useLannerStore = create<LannerState>((set, get) => {
       if (accountId) await ensureTransport().setProfile({ accountId, change });
     },
 
+    setOpenChannel: (openChannel) => set(openChannel ? { openChannel, rightDrawer: null, personCard: null } : { openChannel }),
+    refreshChannels: async () => {
+      const accountId = get().activeAccountId;
+      if (!accountId) return;
+      const channels = await ensureTransport().listChannels({ accountId });
+      if (get().activeAccountId === accountId) set({ channels });
+    },
+    loadPosts: async (channelId, before) => {
+      const accountId = get().activeAccountId;
+      if (!accountId) return false;
+      const got = await ensureTransport().listChannelPosts({ accountId, channelId, before });
+      if (get().activeAccountId !== accountId) return false;
+      // Kept beside the messages of the chats, so that a voice message is found when it plays
+      set((prev) => {
+        const all = new Map([...(prev.messagesByChat[channelId] ?? []), ...got].map((p) => [p.id, p as ChannelPost]));
+        const posts = [...all.values()].sort((a, b) => a.serverId - b.serverId);
+        return { messagesByChat: { ...prev.messagesByChat, [channelId]: posts } };
+      });
+      return got.length > 0;
+    },
+    seeChannel: async (channelId) => {
+      const accountId = get().activeAccountId;
+      const posts = (get().messagesByChat[channelId] ?? []) as ChannelPost[];
+      if (accountId) await ensureTransport().seeChannel({ accountId, channelId, serverIds: posts.slice(-30).map((p) => p.serverId) });
+    },
+    lookAtChannel: async (code) => {
+      const accountId = get().activeAccountId;
+      if (!accountId) return;
+      const lookedChannel = await ensureTransport().lookAtChannel({ accountId, link: `https://whatsapp.com/channel/${code}` });
+      if (get().activeAccountId === accountId) set({ lookedChannel, openChannel: lookedChannel.id, rightDrawer: null, personCard: null });
+    },
+    followChannel: async (channelId, on) => {
+      const accountId = get().activeAccountId;
+      if (!accountId) return;
+      await ensureTransport().followChannel({ accountId, channelId, on });
+      // It stays open, with the way back
+      const shown = get().channels?.find((c) => c.id === channelId) ?? get().lookedChannel;
+      if (shown?.id === channelId) set({ lookedChannel: { ...shown, following: on } });
+      await get().refreshChannels();
+    },
+    reactToPost: async (post, emoji) => {
+      const put = (next: ChannelPost) =>
+        set((prev) => ({
+          messagesByChat: { ...prev.messagesByChat, [post.chatId]: (prev.messagesByChat[post.chatId] ?? []).map((p) => (p.id === post.id ? next : p)) },
+        }));
+      put(withReaction(post, emoji));
+      try {
+        await ensureTransport().reactToPost({ accountId: post.accountId, channelId: post.chatId, postId: post.id, serverId: post.serverId, emoji });
+      } catch (error) {
+        put(post);
+        throw error;
+      }
+    },
+
     refreshStatuses: async () => {
       const accountId = get().activeAccountId;
       if (!accountId) return;
@@ -2637,7 +2721,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
             .flatMap((list) => list ?? [])
             .find((m) => m.id === messageId);
       if (!note?.voiceNote) return;
-      if (!note.fromMe && !note.voiceNote.listened && !get().heardVoice[messageId]) {
+      if (!note.chatId.endsWith('@newsletter') && !note.fromMe && !note.voiceNote.listened && !get().heardVoice[messageId]) {
         const { accountId, chatId } = note;
         void activeTransport?.markPlayed({ accountId, chatId, messageId }).catch(() => {});
       }

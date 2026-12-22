@@ -15,6 +15,8 @@ import type {
   MessageStatus,
   PollData,
   Reaction,
+  Channel,
+  ChannelPost,
   StatusPerson,
   StatusPost,
   UpdateInfo,
@@ -28,6 +30,7 @@ export interface AccountFixtureStore {
   backups: BackupInfo[];
   contacts: Contact[];
   statuses: StatusPerson[];
+  channels: Array<Channel & { posts: ChannelPost[] }>;
 }
 
 export interface InitialFixtureState {
@@ -321,6 +324,36 @@ const WORK_CONTACTS: Contact[] = [
   { id: 'user-rami', displayName: 'Rami Adel', phoneNumber: '+20 100 000 0008', avatarColor: '#34D399' },
   { id: 'direct-1000000025', displayName: 'Print shop', phoneNumber: '+20 100 000 0025', about: 'Orders before 5 pm', avatarColor: '#60A5FA' },
 ];
+
+function personalChannels(): Array<Channel & { posts: ChannelPost[] }> {
+  const make = (about: Omit<Channel, 'last'>, posts: Array<Partial<ChannelPost> & { ago: number }>) => ({
+    ...about,
+    link: `https://whatsapp.com/channel/0029Va${about.id.replace(/\W/g, '')}`,
+    posts: posts.map(({ ago, ...post }, i): ChannelPost => ({
+      id: `${about.id}-${i}`, serverId: 100 + i, chatId: about.id, accountId: 'acc-personal', senderId: about.id, fromMe: false, kind: 'text', body: '', dir: 'ltr',
+      status: 'delivered', reactions: [], isStarred: false, createdAt: isoMinutesAgo(ago), ...post,
+    })),
+  });
+  const photo = (mediaId: string, fullUrl: string): Partial<ChannelPost> => ({
+    kind: 'image', media: { mediaId, kind: 'image', mimeType: 'image/svg+xml', sizeBytes: 9000, width: 1200, height: 800, fullUrl, thumbUrl: fullUrl },
+  });
+  return [
+    make({ id: 'channel-ferry', name: 'Nile Ferry Times', description: 'Departures, delays and the odd photo from the deck.', avatarUrl: '/avatars/sea.svg', followers: 18_420, verified: true, following: true, unread: 2 }, [
+      ...Array.from({ length: 34 }, (_, i) => ({ ago: 60 * 24 * (36 - i), body: `Line ${1 + (i % 3)}: every ${20 + (i % 2) * 10} minutes today.`, views: 6000 + i * 31, counts: { '👍': 12 + i } })),
+      { ago: 1500, ...photo('ferry-1', '/mock-media/cairo-sunset.svg'), body: 'Last boat of the day, from the upper deck.', views: 9120, counts: { '❤️': 412, '😮': 38, '👍': 96 } },
+      { ago: 190, body: '*Line 2 is late*\nThe dock at Maadi is being repaired. Boats leave from the south side until 20:00.', views: 7704, counts: { '👍': 58, '😢': 21 } },
+      { ago: 22, body: 'خط ٢ رجع لميعاده الطبيعي. شكرًا لصبركم.', dir: 'rtl' as const, views: 2310, counts: { '🙏': 44, '❤️': 19 } },
+    ]),
+    make({ id: 'channel-robots', name: 'Small Robots Weekly', description: 'One small robot, every week.', avatarUrl: '/avatars/robot.svg', followers: 3105, following: true }, [
+      { ago: 4300, body: 'This week: a line follower with two motors and *no* microcontroller.', views: 1893, counts: { '😮': 77, '👍': 40 } },
+      { ago: 4290, kind: 'video', media: { mediaId: 'robots-1', kind: 'video', mimeType: 'video/webm', sizeBytes: 90000, width: 640, height: 426, durationMs: 6000, fullUrl: '/mock-media/nile-dusk.webm', thumbUrl: '/mock-media/nile-dusk.jpg' }, views: 1622 },
+      { ago: 4280, kind: 'voice', voiceNote: { mediaId: 'robots-2', url: 'mock://voice/robots.ogg', mimeType: 'audio/ogg; codecs=opus', durationMs: 21000, waveform: makeWaveform(9, 32), listened: true }, views: 1401 },
+    ]),
+    make({ id: 'channel-kitchen', name: 'Kitchen Table', description: 'Recipes for one pot and one evening.', avatarUrl: '/avatars/cup.svg', followers: 902 }, [
+      { ago: 800, ...photo('kitchen-1', '/mock-media/coffee-brew.svg'), body: 'Coffee first. Lentils after.', views: 512, counts: { '😂': 14 } },
+    ]),
+  ];
+}
 
 function personalStatuses(): StatusPerson[] {
   const post = (id: string, senderId: string, minutes: number, more: Partial<StatusPost>): StatusPost => ({
@@ -1647,6 +1680,7 @@ export function createInitialFixtureState(): InitialFixtureState {
         messagesByChat: personalMessagesByChat,
         contacts: PERSONAL_CONTACTS,
         statuses: personalStatuses(),
+        channels: personalChannels(),
         backups: personalBackups,
       },
       'acc-work': {
@@ -1655,6 +1689,7 @@ export function createInitialFixtureState(): InitialFixtureState {
         messagesByChat: workMessagesByChat,
         contacts: WORK_CONTACTS,
         statuses: [],
+        channels: [],
         backups: workBackups,
       },
     },

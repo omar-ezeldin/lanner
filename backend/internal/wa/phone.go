@@ -40,14 +40,15 @@ type ClientOptions struct {
 
 // WhatsmeowAdapter is one linked phone. Its keys are in <accountDir>/whatsmeow.db.
 type WhatsmeowAdapter struct {
-	usernames usernames
-	watched   atomic.Value // the chat that is open, as text
-	accountID string
-	db        *sql.DB
-	container *sqlstore.Container
-	cli       *whatsmeow.Client
-	callbacks ClientCallbacks
-	options   ClientOptions
+	channelPictures sync.Map // id -> where its small picture is
+	usernames       usernames
+	watched         atomic.Value // the chat that is open, as text
+	accountID       string
+	db              *sql.DB
+	container       *sqlstore.Container
+	cli             *whatsmeow.Client
+	callbacks       ClientCallbacks
+	options         ClientOptions
 
 	connected   atomic.Bool
 	lastRefresh atomic.Int64

@@ -569,6 +569,18 @@ export interface Transport {
   joinGroup(input: { accountId: AccountId; link: string }): Promise<GroupResult>;
   setProfile(input: { accountId: AccountId; change: ProfileChange }): Promise<void>;
 
+  // Channels
+  /** The followed ones, the newest post first. */
+  listChannels(input: { accountId: AccountId }): Promise<Channel[]>;
+  /** Up to 30 posts before one, or the newest ones; the oldest first. */
+  listChannelPosts(input: { accountId: AccountId; channelId: string; before?: number }): Promise<ChannelPost[]>;
+  /** Everything up to now was read. Unless reading is kept quiet, the posts count these views. */
+  seeChannel(input: { accountId: AccountId; channelId: string; serverIds: number[] }): Promise<void>;
+  lookAtChannel(input: { accountId: AccountId; link: string }): Promise<Channel>;
+  followChannel(input: { accountId: AccountId; channelId: string; on: boolean }): Promise<void>;
+  /** An empty `emoji` takes it back. */
+  reactToPost(input: { accountId: AccountId; channelId: string; postId: string; serverId: number; emoji: string }): Promise<void>;
+
   // Status
   /** Who posted something in the last 24 hours: the own posts first, then the newest. */
   listStatuses(input: { accountId: AccountId }): Promise<StatusPerson[]>;

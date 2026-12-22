@@ -34,6 +34,8 @@ import {
   type UpdateInfo,
   type UpdateState,
   type StatusPerson,
+  type Channel,
+  type ChannelPost,
   type GroupChange,
   type GroupInvite,
   type GroupResult,
@@ -781,6 +783,30 @@ export class WsTransport implements Transport {
 
   async setProfile(input: { accountId: AccountId; change: ProfileChange }): Promise<void> {
     await this.request('POST', '/api/profile', { body: input });
+  }
+
+  listChannels(input: { accountId: AccountId }): Promise<Channel[]> {
+    return this.request<Channel[]>('GET', '/api/channels', { query: input });
+  }
+
+  listChannelPosts(input: { accountId: AccountId; channelId: string; before?: number }): Promise<ChannelPost[]> {
+    return this.request<ChannelPost[]>('GET', '/api/channels/posts', { query: input });
+  }
+
+  async seeChannel(input: { accountId: AccountId; channelId: string; serverIds: number[] }): Promise<void> {
+    await this.request('POST', '/api/channels/seen', { body: input });
+  }
+
+  lookAtChannel(input: { accountId: AccountId; link: string }): Promise<Channel> {
+    return this.request<Channel>('POST', '/api/channels/look', { body: input });
+  }
+
+  async followChannel(input: { accountId: AccountId; channelId: string; on: boolean }): Promise<void> {
+    await this.request('POST', '/api/channels/follow', { body: input });
+  }
+
+  async reactToPost(input: { accountId: AccountId; channelId: string; postId: string; serverId: number; emoji: string }): Promise<void> {
+    await this.request('POST', '/api/channels/react', { body: input });
   }
 
   listStatuses(input: { accountId: AccountId }): Promise<StatusPerson[]> {

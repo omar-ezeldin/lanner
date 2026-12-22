@@ -411,7 +411,10 @@ func (s *AccountStore) SetFile(messageID, sha256 string) error {
 		if _, err := tx.Exec("UPDATE messages SET media_sha256 = ? WHERE id = ?;", sha256, messageID); err != nil {
 			return err
 		}
-		_, err := tx.Exec("UPDATE statuses SET sha256 = ? WHERE id = ?;", sha256, messageID)
+		if _, err := tx.Exec("UPDATE statuses SET sha256 = ? WHERE id = ?;", sha256, messageID); err != nil {
+			return err
+		}
+		_, err := tx.Exec("UPDATE channel_posts SET sha256 = ? WHERE id = ?;", sha256, messageID)
 		return err
 	})
 }

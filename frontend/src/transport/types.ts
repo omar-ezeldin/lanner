@@ -368,6 +368,29 @@ export interface StatusPerson {
   posts: StatusPost[];
 }
 
+/** A message in a channel. Who reacted isn't known, only how many did. */
+export interface ChannelPost extends MessageRecord {
+  /** Counts up inside its channel. */
+  serverId: number;
+  views?: number;
+  counts?: Record<string, number>;
+  myReaction?: string;
+}
+
+/** Something to follow and read. Its posts are never part of a chat, a search or a count. */
+export interface Channel {
+  id: string;
+  name: string;
+  description?: string;
+  avatarUrl?: string;
+  link?: string;
+  followers: number;
+  verified?: boolean;
+  following?: boolean;
+  unread?: number;
+  last?: ChannelPost;
+}
+
 /** The chat a status is in, for answering it (`replyToChatId`). */
 export const STATUS_CHAT = 'status@broadcast';
 
@@ -625,6 +648,13 @@ export type TransportEvent =
       type: 'chats.changed';
       accountId?: AccountId;
     }
+  /** A channel posted something, or another one is followed: `listChannels` has the news. */
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'channels.changed';
+      accountId: AccountId;
+    }
   /** Somebody posted a status, took one back or watched one: `listStatuses` has the news. */
   | {
       seq: number;
@@ -813,6 +843,18 @@ export interface Transport {
   lookAtInvite(input: { accountId: AccountId; link: string }): Promise<GroupInvite>;
   joinGroup(input: { accountId: AccountId; link: string }): Promise<GroupResult>;
   setProfile(input: { accountId: AccountId; change: ProfileChange }): Promise<void>;
+
+  // Channels
+  /** The followed ones, the newest post first. */
+  listChannels(input: { accountId: AccountId }): Promise<Channel[]>;
+  /** Up to 30 posts before one, or the newest ones; the oldest first. */
+  listChannelPosts(input: { accountId: AccountId; channelId: string; before?: number }): Promise<ChannelPost[]>;
+  /** Everything up to now was read. Unless reading is kept quiet, the posts count these views. */
+  seeChannel(input: { accountId: AccountId; channelId: string; serverIds: number[] }): Promise<void>;
+  lookAtChannel(input: { accountId: AccountId; link: string }): Promise<Channel>;
+  followChannel(input: { accountId: AccountId; channelId: string; on: boolean }): Promise<void>;
+  /** An empty `emoji` takes it back. */
+  reactToPost(input: { accountId: AccountId; channelId: string; postId: string; serverId: number; emoji: string }): Promise<void>;
 
   // Status
   /** Who posted something in the last 24 hours: the own posts first, then the newest. */

@@ -120,7 +120,7 @@ func (s *AccountStore) migrate() error {
 		return fmt.Errorf("store: read user_version: %w", err)
 	}
 	if version >= currentSchemaVersion {
-		_, err := s.db.Exec(indexReactions + schemaStatus)
+		_, err := s.db.Exec(indexReactions + schemaStatus + schemaChannels)
 		return err
 	}
 
@@ -292,7 +292,7 @@ END;
 			return fmt.Errorf("store: put empty chats away: %w", err)
 		}
 	}
-	if _, err := tx.Exec(indexReactions + schemaStatus); err != nil {
+	if _, err := tx.Exec(indexReactions + schemaStatus + schemaChannels); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d;", currentSchemaVersion)); err != nil {

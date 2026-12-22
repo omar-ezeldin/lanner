@@ -62,6 +62,13 @@ type Phone interface {
 	AskMutes(ctx context.Context) error
 	Download(ctx context.Context, m domain.MessageRecord, raw []byte) ([]byte, error)
 
+	Channels(ctx context.Context) ([]domain.Channel, error)
+	ChannelPosts(ctx context.Context, id string, before, n int) ([]domain.ChannelPost, error)
+	LookAtChannel(ctx context.Context, link string) (domain.Channel, error)
+	FollowChannel(ctx context.Context, id string, on bool) error
+	ReactToPost(ctx context.Context, id string, server int, emoji string) error
+	ViewPosts(ctx context.Context, id string, servers []int) error
+
 	SeeStatus(ctx context.Context, p domain.StatusPost) error
 	PostStatus(ctx context.Context, input domain.SendMessageInput, background, id string) (SendReceipt, error)
 }
@@ -246,6 +253,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 		}
 	}
 	m.addStatusCallbacks(accountID, c)
+	m.addChannelCallbacks(accountID, c)
 	c.OnPaired = func(phone string) { m.paired(accountID, phone) }
 	c.OnMe = func(name string) {
 		with(func(acc *managedAccount) {

@@ -229,6 +229,9 @@ func (a *WhatsmeowAdapter) Avatar(ctx context.Context, id string) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
+	if jid.Server == types.NewsletterServer {
+		return a.channelPicture(ctx, jid)
+	}
 	// Asked for as a group's, a community's picture is refused
 	info, err := a.cli.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: true, IsCommunity: community})
 	if errors.Is(err, whatsmeow.ErrProfilePictureNotSet) || errors.Is(err, whatsmeow.ErrProfilePictureUnauthorized) || (err == nil && info == nil) {

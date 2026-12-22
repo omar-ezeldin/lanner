@@ -1,4 +1,4 @@
-import { Archive, CircleDashed, MessageCircle, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
+import { Archive, CircleDashed, Megaphone, MessageCircle, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
 import { Moon, Sun } from 'lucide-react';
 import { LannerMark } from '@/components/LannerMark';
 import { useEffect } from 'react';
@@ -10,7 +10,7 @@ import { Swap } from '@/components/ui/Swap';
 import { cn } from '@/lib/cn';
 import { useLannerStore } from '@/store/useLannerStore';
 
-export type ListPage = 'chats' | 'status' | 'archive' | 'settings' | 'new' | 'group';
+export type ListPage = 'chats' | 'status' | 'channels' | 'archive' | 'settings' | 'new' | 'group';
 
 interface RailProps {
   page: ListPage;
@@ -20,6 +20,7 @@ interface RailProps {
 const PAGES = [
   { id: 'chats', label: 'Chats', icon: MessageCircle },
   { id: 'status', label: 'Status', icon: CircleDashed },
+  { id: 'channels', label: 'Channels', icon: Megaphone },
   { id: 'archive', label: 'Archived chats', icon: Archive },
 ] as const;
 

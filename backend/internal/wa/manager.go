@@ -77,6 +77,9 @@ type ClientCallbacks struct {
 	OnDisappear       func(chatID string, seconds uint32)
 	OnStatus          func(posts []domain.StatusPost)
 	OnStatusGone      func(id string)
+	OnPost            func(channelID string, p domain.ChannelPost)
+	OnPostGone        func(channelID, id string)
+	OnChannels        func()                                      // which ones are followed changed on another device
 	OnStatusSeen      func(ids []string, by *domain.StatusViewer) // nobody: watched on another device of the account
 }
 
@@ -133,6 +136,9 @@ type managedAccount struct {
 	shelf   shelf
 
 	syncTimer *time.Timer
+
+	channelsAt     atomic.Int64 // when WhatsApp was last asked which ones are followed
+	channelsFilled atomic.Bool
 }
 
 func (a *managedAccount) snapshot() domain.AccountSummary {

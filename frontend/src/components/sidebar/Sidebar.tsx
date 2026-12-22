@@ -5,6 +5,7 @@ import type { ListPage } from '@/components/rail/Rail';
 import { Connection } from '@/components/sidebar/Connection';
 import { ROW_STEP } from '@/components/sidebar/ChatRow';
 import { ChatList } from '@/components/sidebar/ChatList';
+import { ChannelsPage } from '@/components/channels/ChannelsPage';
 import { NewGroup } from '@/components/groups/NewGroup';
 import { NewChat } from '@/components/sidebar/NewChat';
 import { Page } from '@/components/sidebar/Page';
@@ -232,6 +233,11 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
         {page === 'status' && (
           <Page key="status" title="Status" onBack={() => onPage('chats')}>
             <StatusPage />
+          </Page>
+        )}
+        {page === 'channels' && (
+          <Page key="channels" title="Channels" onBack={() => onPage('chats')}>
+            <ChannelsPage />
           </Page>
         )}
         {(page === 'new' || page === 'group') && (

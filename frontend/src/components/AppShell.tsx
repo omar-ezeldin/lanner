@@ -21,6 +21,7 @@ import { PdfViewer } from '@/components/modals/PdfViewer';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
 import { SendAgain } from '@/components/modals/SendAgain';
 import { Updates } from '@/components/modals/Updates';
+import { ChannelView } from '@/components/channels/ChannelView';
 import { JoinGroup } from '@/components/groups/JoinGroup';
 import { NewStatus } from '@/components/status/NewStatus';
 import { StatusViewer } from '@/components/status/StatusViewer';
@@ -75,9 +76,18 @@ export function AppShell() {
   const slowMo = useLannerStore((s) => s.slowMo);
   const selectChat = useLannerStore((s) => s.selectChat);
 
-  const [page, setPage] = useState<ListPage>('chats');
+  const [page, showPage] = useState<ListPage>('chats');
+  const channelOpen = useLannerStore((s) => s.openChannel !== null);
+  // A channel lies over the chat only while its page is open, or when a link led to it
+  const setPage = useCallback((next: ListPage) => {
+    if (next !== 'channels') useLannerStore.getState().setOpenChannel(null);
+    showPage(next);
+  }, []);
   /** Narrow windows show one thing at a time */
   const [chatInFront, setChatInFront] = useState(false);
+  useEffect(() => {
+    if (channelOpen) setChatInFront(true);
+  }, [channelOpen]);
   const [jumpTarget, setJumpTarget] = useState<{ messageId: string; still?: boolean } | null>(null);
   const [dockHeight, setDockHeight] = useState(64);
 
@@ -96,7 +106,8 @@ export function AppShell() {
   const openChat = useCallback(
     (chatId: string) => {
       setChatInFront(true);
-      const { activeChatId, chats, markChatRead } = useLannerStore.getState();
+      const { activeChatId, chats, markChatRead, setOpenChannel } = useLannerStore.getState();
+      setOpenChannel(null);
       if (activeChatId !== chatId) void selectChat(chatId);
       else if (chats.find((c) => c.id === chatId)?.markedUnread) void markChatRead(chatId);
       focusMessageBox();
@@ -119,6 +130,7 @@ export function AppShell() {
         return;
       }
       setChatInFront(true);
+      useLannerStore.getState().setOpenChannel(null);
       const ready =
         useLannerStore.getState().activeChatId === chatId ? Promise.resolve() : selectChat(chatId);
       void ready
@@ -131,7 +143,7 @@ export function AppShell() {
   const newChat = useCallback(() => {
     useLannerStore.getState().setListHidden(false);
     setPage('new');
-  }, []);
+  }, [setPage]);
 
   const jump = useCallback((messageId: string, still?: boolean) => {
     const { activeChatId, loadUntil } = useLannerStore.getState();
@@ -162,7 +174,7 @@ export function AppShell() {
         s.setListHidden(!s.listHidden);
         return;
       }
-      const covered = s.lightboxMediaId || s.editingPhoto || s.forwarding || s.commandPaletteOpen || s.backupModalOpen || s.updateModalOpen || document.querySelector('[role="dialog"]');
+      const covered = s.openChannel || s.lightboxMediaId || s.editingPhoto || s.forwarding || s.commandPaletteOpen || s.backupModalOpen || s.updateModalOpen || document.querySelector('[role="dialog"]');
 
       if (e.key === 'Escape') {
         if (e.defaultPrevented) return;
@@ -170,6 +182,7 @@ export function AppShell() {
         else if (s.commandPaletteOpen) s.setCommandPaletteOpen(false);
         else if (s.backupModalOpen) s.setBackupModalOpen(false);
         else if (s.updateModalOpen) s.setUpdateModalOpen(false);
+        else if (s.openChannel) return s.setOpenChannel(null);
         else if (s.selected) s.setSelected(null);
         else if (s.composer.mode !== 'idle') s.clearComposerTarget();
         else if (s.rightDrawer && s.personCard) s.setPersonCard(null);
@@ -260,6 +273,7 @@ export function AppShell() {
         )}
       >
         <div aria-hidden="true" className="wallpaper pointer-events-none absolute inset-0" />
+        <div className="contents" inert={channelOpen}>
         {chat ? (
           <>
             <Header
@@ -302,6 +316,13 @@ export function AppShell() {
             </p>
           </div>
         )}
+        </div>
+        <ChannelView
+          onBack={() => {
+            setChatInFront(false);
+            useLannerStore.getState().setOpenChannel(null);
+          }}
+        />
         <VoicePlayer
           shown={playerShown}
           onOpenMessage={openMessage}

@@ -52,6 +52,10 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) {
 			who := a.known(ctx, evt.From, types.EmptyJID).String()
 			a.callbacks.OnPresence(who, who, "", state, seen)
 		}
+	case *events.NewsletterJoin, *events.NewsletterLeave:
+		if a.callbacks.OnChannels != nil {
+			a.callbacks.OnChannels()
+		}
 	case *events.HistorySync:
 		a.handleHistory(ctx, evt.Data)
 	case *events.AppState:
@@ -143,6 +147,10 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 	}
 	if evt.Info.Chat == types.StatusBroadcastJID {
 		a.handleStatus(ctx, evt)
+		return
+	}
+	if evt.Info.Chat.Server == types.NewsletterServer {
+		a.handleChannel(ctx, evt)
 		return
 	}
 	if ignored(evt.Info.Chat) {

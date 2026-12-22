@@ -131,3 +131,7 @@ To make ~200ms reopen realistic:
 ### Status
 
 Statuses live in a table of their own (`statuses`, `backend/internal/store/status.go`), never in `messages`: they can't show up in a chat, a search, a count or a notification. They are dropped after 24 hours, with their files. Before posting, `mayPost` checks the phone's privacy list against both addresses a person has; when somebody hidden might still get it, nothing is posted and the window says so. "Watched" is sent only for a post that was on the screen, and not while "Read quietly" is on.
+
+### Channels
+
+Channels (`channels`, `channel_posts`, `backend/internal/store/channels.go`) are kept apart in the same way: no chat, no search, no notification, no count on the tray. WhatsApp is asked which ones are followed only when their page opens, at most every ten minutes, and channels without posts are then filled one after the other. A channel keeps its newest 300 posts; those of a channel nobody follows go. Who reacted isn't known, so the own reaction is only noted here. Views are sent only for posts that were on the screen, and not while "Read quietly" is on.
