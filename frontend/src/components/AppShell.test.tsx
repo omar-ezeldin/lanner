@@ -489,6 +489,23 @@ describe('AppShell', () => {
     expect(useLannerStore.getState().composer.mode).toBe('idle');
   });
 
+  it('takes a file dropped on a chat in the list: opens it and adds the file there', async () => {
+    // jsdom has none
+    URL.createObjectURL = () => 'blob:notes';
+    URL.revokeObjectURL = () => {};
+    render(<AppShell />);
+    const row = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-chat-id="chat-nour"]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const dataTransfer = { types: ['Files'], files: [new File(['x'], 'notes.txt', { type: 'text/plain' })], dropEffect: '' };
+    fireEvent.dragOver(row, { dataTransfer });
+    fireEvent.drop(row, { dataTransfer });
+    await waitFor(() => expect(useLannerStore.getState().activeChatId).toBe('chat-nour'));
+    expect(await screen.findByRole('button', { name: 'Remove notes.txt' })).toBeInTheDocument();
+  });
+
   it('renders voice-note seek slider and cycles playback speed cleanly', async () => {
     const user = userEvent.setup();
     renderShell();

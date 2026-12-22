@@ -60,6 +60,8 @@ export const ChatRow = memo(function ChatRow({
         }}
         className={cn(
           'focus-ring-in flex h-full w-full items-center gap-3 rounded-xl px-2.5 text-start',
+          // A file is held over it
+          'data-drop:outline-2 data-drop:-outline-offset-2 data-drop:outline-green-text data-drop:outline-dashed',
           !active && 'hover:bg-hover',
           menuAt && 'bg-hover',
         )}

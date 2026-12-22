@@ -8,6 +8,7 @@ import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
+import type { DroppedFiles } from '@/lib/useFileDrop';
 import { focusMessageBox, setMessageBox } from '@/lib/focus';
 import { formatBytes, formatDuration } from '@/lib/format';
 import { messagePreview } from '@/lib/preview';
@@ -112,9 +113,12 @@ interface ComposerProps {
   onHeightChange: (height: number) => void;
   /** Brings a message into view and marks it. */
   onShowMessage: (messageId: string) => void;
+  /** Files let go on a chat, for the box to take when that chat is open. */
+  dropped?: DroppedFiles | null;
+  onDroppedTaken?: () => void;
 }
 
-export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProps) {
+export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDroppedTaken }: ComposerProps) {
   const composer = useLannerStore((s) => s.composer);
   const setDraft = useLannerStore((s) => s.setDraft);
   const sendMessage = useLannerStore((s) => s.sendMessage);
@@ -126,7 +130,6 @@ export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProp
   const [plusAt, setPlusAt] = useState<MenuPoint | null>(null);
   const [emojiAt, setEmojiAt] = useState<MenuPoint | null>(null);
   const [attached, setAttached] = useState<Attached[]>([]);
-  const [dropping, setDropping] = useState(false);
   const [recordingMs, setRecordingMs] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -297,40 +300,20 @@ export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProp
       }
       if (useLannerStore.getState().composer.mode === 'edit') clearComposerTarget();
       const read = await Promise.all(small.map(readAttached));
+      // Another chat was opened while they were read
+      if (useLannerStore.getState().activeChatId !== chatId) return;
       setAttached((now) => [...now, ...read].slice(0, 10));
       focusMessageBox();
     },
-    [clearComposerTarget, showNotice],
+    [chatId, clearComposerTarget, showNotice],
   );
 
-  // Files can be dropped anywhere on the conversation
+  // After the effect above that empties the box for another chat
   useEffect(() => {
-    const pane = containerRef.current?.closest('main');
-    if (!pane) return;
-    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false;
-    const over = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      setDropping(true);
-    };
-    const leave = (e: DragEvent) => {
-      if (!pane.contains(e.relatedTarget as Node | null)) setDropping(false);
-    };
-    const drop = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      setDropping(false);
-      void addFiles(e.dataTransfer?.files);
-    };
-    pane.addEventListener('dragover', over);
-    pane.addEventListener('dragleave', leave);
-    pane.addEventListener('drop', drop);
-    return () => {
-      pane.removeEventListener('dragover', over);
-      pane.removeEventListener('dragleave', leave);
-      pane.removeEventListener('drop', drop);
-    };
-  }, [addFiles]);
+    if (dropped?.chatId !== chatId) return;
+    onDroppedTaken?.();
+    void addFiles(dropped.files);
+  }, [addFiles, chatId, dropped, onDroppedTaken]);
 
   const submit = async () => {
     const text = draft.trim();
@@ -708,19 +691,6 @@ export function Composer({ chatId, onHeightChange, onShowMessage }: ComposerProp
       <Menu at={emojiAt} label="Emoji, stickers and GIFs" onClose={closeEmoji}>
         <Picker onEmoji={insert} onClip={(kind, clip) => void sendClip(kind, clip)} />
       </Menu>
-      <AnimatePresence>
-        {dropping && (
-          <Pop
-            key="drop"
-            away="scale(1.03)"
-            className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-bg/80"
-          >
-            <p className="rounded-2xl border-2 border-dashed border-green-text px-10 py-8 text-[20px] font-semibold text-ink">
-              Drop to add it to your message
-            </p>
-          </Pop>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

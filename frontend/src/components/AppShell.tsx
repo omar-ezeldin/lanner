@@ -20,6 +20,7 @@ import { QUICK_SEARCH_KEYS } from '@/lib/platform';
 import { Pop } from '@/motion/Pop';
 import { SLOW_MO_FACTOR } from '@/motion/springs';
 import { usePaneShift } from '@/motion/usePaneShift';
+import { useFileDrop } from '@/lib/useFileDrop';
 import { useLannerStore } from '@/store/useLannerStore';
 
 const EMPTY: never[] = [];
@@ -71,6 +72,8 @@ export function AppShell() {
     },
     [selectChat],
   );
+
+  const { overPane, dropped, taken } = useFileDrop(chat?.id ?? null, openChat);
 
   const openMessage = useCallback(
     (chatId: string, messageId: string) => {
@@ -204,7 +207,13 @@ export function AppShell() {
               bottomInset={dockHeight + 6}
               widthKey={paneKey}
             />
-            <Composer chatId={chat.id} onHeightChange={setDockHeight} onShowMessage={show} />
+            <Composer
+              chatId={chat.id}
+              onHeightChange={setDockHeight}
+              onShowMessage={show}
+              dropped={dropped}
+              onDroppedTaken={taken}
+            />
           </>
         ) : (
           <div className="relative flex h-full flex-col items-center justify-center gap-4 px-8 text-center">
@@ -214,6 +223,19 @@ export function AppShell() {
             </p>
           </div>
         )}
+        <AnimatePresence>
+          {overPane && (
+            <Pop
+              key="drop"
+              away="scale(1.03)"
+              className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-bg/80 px-6"
+            >
+              <p className="rounded-2xl border-2 border-dashed border-green-text px-10 py-8 text-center text-[20px] font-semibold text-ink">
+                Drop to add it to your message
+              </p>
+            </Pop>
+          )}
+        </AnimatePresence>
         <AnimatePresence>
           {slowMo && (
             <Pop
