@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +12,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -25,6 +23,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
+	"github.com/omar-ezeldin/lanner/backend/internal/sqlite"
 	"github.com/omar-ezeldin/lanner/backend/internal/text"
 )
 
@@ -65,27 +64,9 @@ func NewWhatsmeowAdapter(ctx context.Context, accountID, accountDir string, call
 	})
 
 	dbPath := filepath.Join(accountDir, "whatsmeow.db")
-	params := url.Values{}
-	params.Set("_foreign_keys", "on")
-	params.Set("_busy_timeout", "5000")
-	params.Set("_journal_mode", "WAL")
-	params.Set("_synchronous", "NORMAL")
-	dsn := "file:" + filepath.ToSlash(dbPath) + "?" + params.Encode()
-
-	db, err := sql.Open("sqlite3", dsn)
+	db, err := sqlite.Open(dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("whatsmeow: open sqlite: %w", err)
-	}
-	for _, pragma := range []string{
-		"PRAGMA journal_mode = WAL;",
-		"PRAGMA synchronous = NORMAL;",
-		"PRAGMA foreign_keys = ON;",
-		"PRAGMA busy_timeout = 5000;",
-	} {
-		if _, err := db.ExecContext(ctx, pragma); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("whatsmeow: exec %q: %w", pragma, err)
-		}
 	}
 
 	waLogger := waLog.Stdout("WA-"+accountID, "WARN", true)

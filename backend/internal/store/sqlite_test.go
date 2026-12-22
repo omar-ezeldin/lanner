@@ -337,7 +337,7 @@ func TestStoreCheckpointAndSnapshotInto(t *testing.T) {
 		t.Fatalf("snapshot missing: %v", err)
 	}
 
-	snapDB, err := sql.Open("sqlite3", snapPath)
+	snapDB, err := sql.Open("sqlite", snapPath)
 	if err != nil {
 		t.Fatalf("open snapshot: %v", err)
 	}

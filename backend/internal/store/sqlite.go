@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,9 +15,8 @@ import (
 	"time"
 	"unicode"
 
-	_ "github.com/mattn/go-sqlite3"
-
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
+	"github.com/omar-ezeldin/lanner/backend/internal/sqlite"
 	"github.com/omar-ezeldin/lanner/backend/internal/text"
 )
 
@@ -65,35 +63,13 @@ func Open(rootDir, accountID string) (*AccountStore, error) {
 	}
 
 	dbPath := filepath.Join(accountDir, "messages.db")
-	params := url.Values{}
-	params.Set("_journal_mode", "WAL")
-	params.Set("_synchronous", "NORMAL")
-	params.Set("_foreign_keys", "on")
-	params.Set("_busy_timeout", "5000")
-	dsn := "file:" + filepath.ToSlash(dbPath) + "?" + params.Encode()
-
-	db, err := sql.Open("sqlite3", dsn)
+	db, err := sqlite.Open(dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("store: open sqlite: %w", err)
 	}
 	// WAL permits concurrent readers alongside serialized writes via writeMu.
 	db.SetMaxOpenConns(4)
 	db.SetMaxIdleConns(4)
-
-	pragmas := []string{
-		"PRAGMA journal_mode = WAL;",
-		"PRAGMA synchronous = NORMAL;",
-		"PRAGMA foreign_keys = ON;",
-		"PRAGMA busy_timeout = 5000;",
-		"PRAGMA temp_store = MEMORY;",
-		"PRAGMA cache_size = -16000;",
-	}
-	for _, p := range pragmas {
-		if _, err := db.Exec(p); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("store: exec %q: %w", p, err)
-		}
-	}
 
 	s := &AccountStore{
 		accountID:  accountID,
