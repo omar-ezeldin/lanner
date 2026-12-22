@@ -104,7 +104,9 @@ export const ChatRow = memo(function ChatRow({
           <span className="flex h-5 items-center gap-1.5 text-[14px] text-ink2">
             {typing ? (
               <span className="min-w-0 flex-1 truncate text-green-text">
-                {chat.isGroup && typing.participantName
+                {typing.people.length > 1
+                  ? `${typing.people.length} people are `
+                  : chat.isGroup && typing.participantName
                   ? `${typing.participantName.split(' ')[0]} is `
                   : ''}
                 {typing.state === 'recording' ? 'recording…' : 'typing…'}

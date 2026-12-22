@@ -10,7 +10,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Bubble, type ClusterPosition } from '@/components/chat/Bubble';
+import { Bubble, nameColour, type ClusterPosition, type GrownFrom } from '@/components/chat/Bubble';
+import { TYPING_BOX, TypingBubble, useTypingNow } from '@/components/chat/TypingBubble';
 import { formatDateSeparator, getDayKey } from '@/lib/format';
 import {
   EXIT,
@@ -154,11 +155,12 @@ export const Timeline = memo(function Timeline({
   onJump,
   onOpenMessage,
   topInset: insetNow = 68,
-  bottomInset = 92,
+  bottomInset: insetBelow = 92,
   widthKey = '',
   onNeedOlder,
 }: TimelineProps) {
   const slowMo = useLannerStore((s) => s.slowMo);
+  const dark = useLannerStore((s) => s.theme === 'obsidian');
   const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
 
@@ -192,7 +194,7 @@ export const Timeline = memo(function Timeline({
   const prevRowCountRef = useRef(0);
   const prevLastKeyRef = useRef<string | undefined>(undefined);
   const prevTopInsetRef = useRef(topInset);
-  const prevBottomInsetRef = useRef(bottomInset);
+  const prevBottomInsetRef = useRef(insetBelow);
   const lastUserScrollAtRef = useRef(Number.NEGATIVE_INFINITY);
   /** null until the chat's first messages are in: those were already there */
   const knownIdsRef = useRef<Set<string> | null>(null);
@@ -240,8 +242,24 @@ export const Timeline = memo(function Timeline({
     return () => el.removeEventListener('scrollend', onScrollEnd);
   }, [clearProgrammaticFlag]);
 
+  // Whoever writes has a bubble under the last message. It is room below the list,
+  // not a row of it, so it comes and goes the way the reply strip does
+  const [typing, dropTyping] = useTypingNow(chatId);
+  const typingRef = useRef<HTMLDivElement>(null);
+  const [grown, setGrown] = useState<GrownFrom | null>(null);
+  useEffect(() => {
+    if (!grown) return;
+    const id = window.setTimeout(() => {
+      // It has arrived: the ordinary entrance must not play after it
+      setFreshIds((prev) => new Set([...prev].filter((m) => m !== grown.id)));
+      setGrown(null);
+    }, 400 * (useLannerStore.getState().slowMo ? SLOW_MO_FACTOR : 1));
+    return () => window.clearTimeout(id);
+  }, [grown]);
+
   // Deleted for me, or the whole chat cleared: they fade where they stand, then
   // the others close the gap
+  const typingSize = useRef({ width: TYPING_BOX.width as number, height: TYPING_BOX.height as number });
   const [seen, setSeen] = useState(all);
   const [leaving, setLeaving] = useState<Map<string, MessageRecord>>(() => new Map());
   if (seen !== all) {
@@ -251,6 +269,17 @@ export const Timeline = memo(function Timeline({
       const after = now.get(m.id);
       return !isGone(m) && (after ? isGone(after) : all.length === 0);
     });
+    // What they were writing: their bubble becomes it
+    const last = all[all.length - 1];
+    const writer =
+      typing && !typing.leaving && last && !last.fromMe && !seen.some((m) => m.id === last.id)
+        ? typing.people.find((p) => !isGroup || p.id === last.senderId || (p.name && p.name === last.senderName))
+        : undefined;
+    if (last && writer) {
+      const rest = typing!.people.filter((p) => p !== writer);
+      setGrown({ id: last.id, state: writer.state, ...typingSize.current });
+      if (rest.length === 0) dropTyping();
+    }
     if (out.length > 0) setLeaving(new Map([...leaving, ...out.map((m) => [m.id, m] as const)]));
   }
   useEffect(() => {
@@ -268,6 +297,25 @@ export const Timeline = memo(function Timeline({
   );
 
   const rows = useMemo(() => buildTimelineRows(messages), [messages]);
+
+  const lastMessage = messages[messages.length - 1];
+  const showsTyping = typing !== null && lastMessage !== undefined;
+  const joined =
+    showsTyping &&
+    typing.people.length === 1 &&
+    !lastMessage.fromMe &&
+    lastMessage.kind !== 'system' &&
+    (!isGroup || lastMessage.senderId === typing.people[0]!.id) &&
+    getDayKey(lastMessage.createdAt) === getDayKey(new Date().toISOString()) &&
+    Date.now() - Date.parse(lastMessage.createdAt) <= CLUSTER_WINDOW_MS;
+  const typingGap = joined ? 3 : 12;
+  const typingNamed = showsTyping && isGroup && !joined && typing.people.some((p) => p.name);
+  const typingRoom = showsTyping ? typingGap + TYPING_BOX.height + (typingNamed ? TYPING_BOX.name : 0) : 0;
+  const bottomInset = insetBelow + typingRoom;
+  useLayoutEffect(() => {
+    const box = typingRef.current?.querySelector<HTMLElement>('.bg-in');
+    if (box) typingSize.current = { width: box.offsetWidth, height: box.offsetHeight };
+  });
 
   // Read by callbacks that must stay the same function across new messages,
   // otherwise every memoised bubble would render again on every send
@@ -822,7 +870,8 @@ export const Timeline = memo(function Timeline({
                             : null
                         }
                         highlighted={highlightedId === row.message.id}
-                        animateEntrance={freshIds.has(row.message.id)}
+                        animateEntrance={freshIds.has(row.message.id) && grown?.id !== row.message.id}
+                        grownFrom={grown?.id === row.message.id ? grown : null}
                         onEntranceComplete={handleEntranceComplete}
                         onJumpToMessage={onJump}
                         onOpenMessage={onOpenMessage}
@@ -832,6 +881,16 @@ export const Timeline = memo(function Timeline({
                 </div>
               );
             })}
+            {showsTyping && (
+              <div ref={typingRef} className="absolute inset-x-0" style={{ bottom: insetBelow }}>
+                <TypingBubble
+                  now={typing}
+                  joined={joined}
+                  named={typingNamed}
+                  colour={nameColour(typing.people[0]!.id, dark)}
+                />
+              </div>
+            )}
           </div>
           </div>
         )}
@@ -848,7 +907,7 @@ export const Timeline = memo(function Timeline({
             onClick={() => scrollToLatest('smooth')}
             aria-label="Go to the newest message"
             title="Go to the newest message"
-            style={{ bottom: `${bottomInset + 6}px` }}
+            style={{ bottom: `${insetBelow + 6}px` }}
             className="press focus-ring absolute right-5 z-30 flex h-10 w-10 items-center justify-center rounded-full bg-raised text-ink2 shadow-(--c-shadow) hover:text-ink"
           >
             <ChevronDown size={22} strokeWidth={1.75} aria-hidden="true" />

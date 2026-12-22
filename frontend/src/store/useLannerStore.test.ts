@@ -529,6 +529,29 @@ describe('useLannerStore', () => {
     expect(useLannerStore.getState().updateState.error).toBe('Network unreachable');
   });
 
+  it('keeps everybody who types apart, and ends it when their message comes', async () => {
+    resetStore();
+    const engine = new MockEngine({ fastTimers: true, disableAutoReply: true });
+    await initStore(engine);
+    const { chats, messagesByChat, activeAccountId } = useLannerStore.getState();
+    const group = chats.find((c) => c.isGroup)!;
+    const emit = (event: object) =>
+      (engine as unknown as { emit: (e: object) => void }).emit({ accountId: activeAccountId, chatId: group.id, ...event });
+    const who = () => useLannerStore.getState().typingByChat[group.id]?.people.map((p) => p.id);
+
+    emit({ type: 'typing.changed', participantId: 'a', participantName: 'Ann', state: 'typing' });
+    emit({ type: 'typing.changed', participantId: 'b', participantName: 'Ben', state: 'recording' });
+    expect(who()).toEqual(['b', 'a']);
+    emit({ type: 'typing.changed', participantId: 'b', participantName: 'Ben', state: 'online' });
+    expect(who()).toEqual(['a']);
+
+    const old = Object.values(messagesByChat).flat()[0]!;
+    emit({ type: 'message.created', message: { ...old, id: 'from-c', chatId: group.id, fromMe: false, senderId: 'c', senderName: 'Cem' } });
+    expect(who()).toEqual(['a']);
+    emit({ type: 'message.created', message: { ...old, id: 'from-a', chatId: group.id, fromMe: false, senderId: 'a', senderName: 'Ann' } });
+    expect(useLannerStore.getState().typingByChat[group.id]).toBeNull();
+  });
+
   it('forwards sendPresence scoped to activeAccountId, no-ops without account/chatId, and swallows disconnects', async () => {
     resetStore();
     const engine = new MockEngine({ fastTimers: true, disableAutoReply: true });

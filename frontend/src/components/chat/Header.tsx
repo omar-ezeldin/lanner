@@ -54,8 +54,9 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
   let live = false;
   if (typing) {
     live = true;
-    const who = chat.isGroup && typing.participantName ? `${typing.participantName} is ` : '';
-    status = `${who}${typing.state === 'recording' ? 'recording a voice message…' : 'typing…'}`;
+    const several = typing.people.length > 1;
+    const who = !chat.isGroup ? '' : several ? `${typing.people.length} people are ` : typing.participantName ? `${typing.participantName} is ` : '';
+    status = several ? `${who}typing…` : `${who}${typing.state === 'recording' ? 'recording a voice message…' : 'typing…'}`;
   } else if (chat.isSelfChat) status = 'Message yourself';
   else if (chat.isGroup) {
     const people =

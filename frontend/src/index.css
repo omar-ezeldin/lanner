@@ -275,6 +275,51 @@
   animation: fade-in calc(120ms * var(--slow, 1)) ease-out backwards;
 }
 
+/* Somebody is writing, or recording. Still, they say it just as well. */
+.typing-dot {
+  opacity: 0.6;
+}
+
+.voice-slice {
+  transform: scaleY(calc(0.4 + 0.2 * mod(var(--i, 0), 3)));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .typing-dot {
+    animation: typing-dot calc(1200ms * var(--slow, 1)) ease-in-out calc(var(--i, 0) * 160ms * var(--slow, 1)) infinite backwards;
+  }
+
+  .voice-slice {
+    animation: voice-slice calc(900ms * var(--slow, 1)) ease-in-out calc(var(--i, 0) * -230ms * var(--slow, 1)) infinite alternate;
+  }
+}
+
+@keyframes typing-dot {
+  0%, 60%, 100% {
+    opacity: 0.4;
+    transform: none;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes voice-slice {
+  0% {
+    transform: scaleY(0.25);
+  }
+  45% {
+    transform: scaleY(0.95);
+  }
+  70% {
+    transform: scaleY(0.45);
+  }
+  100% {
+    transform: scaleY(0.8);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .toolbar-emoji {
     animation: toolbar-emoji-in calc(160ms * var(--slow, 1))

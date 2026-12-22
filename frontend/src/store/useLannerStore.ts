@@ -148,6 +148,21 @@ export function voiceSpeedOf(s: LannerState, message: MessageRecord): VoiceSpeed
 export interface TypingIndicator {
   participantName?: string;
   state: 'typing' | 'recording';
+  /** Everybody who writes right now, the latest first. */
+  people: Typist[];
+}
+
+export interface Typist {
+  id: string;
+  name?: string;
+  state: 'typing' | 'recording';
+}
+
+/** Without this one; `null` when nobody is left. */
+function withoutTypist(now: TypingIndicator | null | undefined, id: string, name?: string): TypingIndicator | null {
+  const people = now?.people.filter((p) => p.id !== id && !(name && p.name === name)) ?? [];
+  if (now && people.length === now.people.length) return now;
+  return people[0] ? { participantName: people[0].name, state: people[0].state, people } : null;
 }
 
 /** A short message with a way back. A new one takes the place of the old one. */
@@ -618,7 +633,7 @@ if (typeof window !== 'undefined') {
 
 /** Who types says so again every few seconds. Without that they stopped, even if nobody said so. */
 const TYPING_LASTS = 25_000;
-const typingEnds = new Map<ChatId, ReturnType<typeof setTimeout>>();
+const typingEnds = new Map<string, ReturnType<typeof setTimeout>>();
 
 // What came in while it was behind others is read once somebody is back
 if (typeof window !== 'undefined') {
@@ -871,24 +886,28 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (event.accountId !== state.activeAccountId) {
           return;
         }
-        clearTimeout(typingEnds.get(event.chatId));
-        typingEnds.delete(event.chatId);
-        if (event.state === 'typing' || event.state === 'recording') {
-          const end = () => set((prev) => ({ typingByChat: { ...prev.typingByChat, [event.chatId]: null } }));
-          typingEnds.set(event.chatId, setTimeout(end, TYPING_LASTS));
+        const { chatId, participantName: name, state: now } = event;
+        const id = event.participantId ?? chatId;
+        const key = `${chatId} ${id}`;
+        clearTimeout(typingEnds.get(key));
+        typingEnds.delete(key);
+        const writes = now === 'typing' || now === 'recording';
+        if (writes) {
+          const end = () =>
+            set((prev) => ({ typingByChat: { ...prev.typingByChat, [chatId]: withoutTypist(prev.typingByChat[chatId], id) } }));
+          typingEnds.set(key, setTimeout(end, TYPING_LASTS));
         }
-        set((prev) => ({
-          typingByChat: {
-            ...prev.typingByChat,
-            [event.chatId]:
-              event.state === 'typing' || event.state === 'recording'
-                ? {
-                    participantName: event.participantName,
-                    state: event.state,
-                  }
-                : null,
-          },
-        }));
+        set((prev) => {
+          const rest = withoutTypist(prev.typingByChat[chatId], id);
+          return {
+            typingByChat: {
+              ...prev.typingByChat,
+              [chatId]: writes
+                ? { participantName: name, state: now, people: [{ id, name, state: now }, ...(rest?.people ?? [])] }
+                : rest,
+            },
+          };
+        });
         return;
       }
 
@@ -898,13 +917,19 @@ export const useLannerStore = create<LannerState>((set, get) => {
         }
         set((prev) => {
           const current = prev.messagesByChat[event.chatId];
-          if (!current) {
-            return prev;
-          }
-          if (current.some((m) => m.id === event.message.id)) {
-            return prev;
+          // What they were writing is here, even if nobody says that they stopped
+          const { fromMe, senderId, senderName } = event.message;
+          const typing = prev.typingByChat[event.chatId];
+          const group = prev.chats.find((c) => c.id === event.chatId)?.isGroup;
+          const typingByChat =
+            typing && !fromMe
+              ? { ...prev.typingByChat, [event.chatId]: group ? withoutTypist(typing, senderId, senderName) : null }
+              : prev.typingByChat;
+          if (!current || current.some((m) => m.id === event.message.id)) {
+            return typingByChat === prev.typingByChat ? prev : { typingByChat };
           }
           return {
+            typingByChat,
             messagesByChat: {
               ...prev.messagesByChat,
               [event.chatId]: [...current, event.message],

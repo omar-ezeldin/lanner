@@ -1,9 +1,11 @@
 import { Ban, Check, Download, FileText, Forward, LoaderCircle, Pin, SmilePlus, Star } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MessageMenu } from '@/components/chat/MessageMenu';
 import { Poll } from '@/components/chat/Poll';
+import { Tail } from '@/components/chat/Tail';
 import { renderText } from '@/components/chat/text';
+import { TypingMarks } from '@/components/chat/TypingBubble';
 import { Gif, Sticker, VideoMark } from '@/components/chat/Clip';
 import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
 import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
@@ -16,6 +18,7 @@ import { fileFacts } from '@/lib/filePreview';
 import { fileTitle, formatMessageTime } from '@/lib/format';
 import { messagePreview } from '@/lib/preview';
 import { groupReactions, shortNames, shownReactions } from '@/lib/reactions';
+import { playGrowFrom } from '@/motion/growFrom';
 import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
 import { usePopPresence } from '@/motion/usePopPresence';
 import { Pop } from '@/motion/Pop';
@@ -41,26 +44,18 @@ const ONLY_EMOJI = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Emoji_Modif
 const NAMES_DARK = ['#f0a08a', '#e2bb74', '#74cfa8', '#bfa9e0', '#86bdf0', '#6fc7cf'] as const;
 const NAMES_LIGHT = ['#a0452c', '#7d5712', '#1f7050', '#674a94', '#23609c', '#1c6670'] as const;
 
-function nameColour(seed: string, dark: boolean): string {
+export function nameColour(seed: string, dark: boolean): string {
   let hash = 0;
   for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   const list = dark ? NAMES_DARK : NAMES_LIGHT;
   return list[hash % list.length]!;
 }
 
-/** At the top corner of the first message in a group. */
-function Tail({ fromMe }: { fromMe: boolean }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width="9"
-      height="13"
-      viewBox="0 0 9 13"
-      className={cn('bubble-tail absolute top-0', fromMe ? 'left-full -ms-px' : 'right-full -me-px -scale-x-100')}
-    >
-      <path d="M0 0h7.200c1.500 0 2.200 1.700 1.200 2.800L0 12.500Z" fill={fromMe ? 'var(--c-out)' : 'var(--c-in)'} />
-    </svg>
-  );
+export interface GrownFrom {
+  id: string;
+  state: 'typing' | 'recording';
+  width: number;
+  height: number;
 }
 
 interface BubbleProps {
@@ -73,6 +68,8 @@ interface BubbleProps {
   onEntranceComplete?: (messageId: string) => void;
   onJumpToMessage?: (messageId: string) => void;
   onOpenMessage?: (chatId: string, messageId: string) => void;
+  /** It takes the place of the typing bubble, which was this large. */
+  grownFrom?: GrownFrom | null;
   /** On its way out: deleted for me, or the chat was cleared. */
   leaving?: boolean;
 }
@@ -88,6 +85,7 @@ export const Bubble = memo(function Bubble({
   onJumpToMessage,
   onOpenMessage,
   leaving = false,
+  grownFrom = null,
 }: BubbleProps) {
   const selecting = useLannerStore((s) => s.selected !== null);
   const chosen = useLannerStore((s) => s.selected?.includes(message.id) ?? false);
@@ -114,6 +112,11 @@ export const Bubble = memo(function Bubble({
   // A short wait, so messages passing under a resting pointer build nothing
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (grownFrom && bubbleRef.current) return playGrowFrom(bubbleRef.current, grownFrom, useLannerStore.getState().slowMo);
+  }, [grownFrom]);
 
   // Deleted, or brought back: only then does the content come in again
   const wasDeleted = useRef(message.deleted);
@@ -260,6 +263,7 @@ export const Bubble = memo(function Bubble({
         }}
       >
         <div
+          ref={bubbleRef}
           style={
             {
               '--meta': fromMe ? 'var(--c-out-meta)' : 'var(--c-ink2)',
@@ -282,6 +286,18 @@ export const Bubble = memo(function Bubble({
                 : 'px-2.5 pt-[5px] pb-[7px]', // Letters sit low in their line
           )}
         >
+          {grownFrom && (
+            <span
+              data-was-typing=""
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 left-0 z-10 flex items-end justify-start rounded-[10px] bg-in px-2.5"
+              style={{ width: grownFrom.width, height: grownFrom.height }}
+            >
+              <span className="flex h-[33px] w-[42px] items-center justify-center">
+                <TypingMarks state={grownFrom.state} />
+              </span>
+            </span>
+          )}
           {tail && !(sticker && !quote) && <Tail fromMe={fromMe} />}
           <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', wide && 'w-[340px] max-w-full')}>
             <div
