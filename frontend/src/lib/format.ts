@@ -175,3 +175,14 @@ export function getInitials(name: string): string {
   const second = Array.from(parts[1])[0] ?? '';
   return `${first}${second}`.toUpperCase();
 }
+
+/** What to call a file that came without a name. */
+export function fileTitle(name: string | undefined, mimeType: string | undefined): string {
+  if (name) return name;
+  const [kind = '', rest = ''] = (mimeType ?? '').split(';')[0]!.split('/');
+  if (kind === 'audio') return 'Audio file';
+  if (kind === 'video') return 'Video file';
+  if (kind === 'image') return 'Picture';
+  if (kind === 'text') return 'Text file';
+  return /^[a-z0-9]{2,5}$/.test(rest) ? `${rest.toUpperCase()} file` : 'File without a name';
+}

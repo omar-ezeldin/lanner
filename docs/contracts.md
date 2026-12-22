@@ -534,6 +534,9 @@ export interface Transport {
   setHidden(input: { on: boolean }): Promise<void>;
   /** Whether somebody is in front of the window: only then does the account show as online. */
   setLooking(input: { on: boolean }): Promise<void>;
+  /** What the installed app does by itself; null in a browser, where it can't. */
+  getDesktopSettings(): Promise<DesktopSettings | null>;
+  setDesktopSettings(change: Partial<DesktopSettings>): Promise<void>;
 
   /** Favorites first, then the ones sent lately, then those that came in chats; each once. */
   listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]>;
@@ -725,6 +728,15 @@ export interface Transport {
 Every event includes `seq: number` and `emittedAt: string` (ISO 8601 UTC).
 
 ```ts
+/** Choices about the program, kept beside it and not with an account. */
+export interface DesktopSettings {
+  /** Closing the window leaves Lanner running beside the clock. */
+  keepRunning: boolean;
+  notify: boolean;
+  /** Notifications show what was written; without it only who wrote. */
+  notifyText: boolean;
+}
+
 export type TransportEvent =
   | {
       seq: number;
@@ -853,6 +865,14 @@ export type TransportEvent =
       accountId: AccountId;
       jobId: string;
       backup: BackupInfo;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
+      /** A notification was pressed. */
+      type: 'chat.open';
+      accountId: AccountId;
+      chatId: ChatId;
     }
   | {
       seq: number;

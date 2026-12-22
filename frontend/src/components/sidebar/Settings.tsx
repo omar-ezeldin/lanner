@@ -1,4 +1,4 @@
-import { AudioLines, ChevronRight, DownloadCloud, EyeOff, Ghost, Gauge, HardDriveDownload, ImagePlay, PhoneIncoming, Moon, Smartphone, Smile, Unlink } from 'lucide-react';
+import { AudioLines, Bell, ChevronRight, DownloadCloud, EyeOff, Ghost, Gauge, HardDriveDownload, ImagePlay, MessageSquareText, PanelBottomClose, PhoneIncoming, Moon, Smartphone, Smile, Unlink } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GifKey } from '@/components/composer/GifKey';
@@ -10,6 +10,7 @@ import { Menu, pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { MenuChoice } from '@/components/ui/SubMenu';
 import { emojiFontName } from '@/lib/emojiFont';
 import { useLannerStore, VOICE_SPEEDS } from '@/store/useLannerStore';
+import type { DesktopSettings } from '@/transport';
 
 const KEYS: Array<[string, string]> = [
   ['Search everything', 'Ctrl K'],
@@ -59,6 +60,17 @@ export function Settings() {
   const showNotice = useLannerStore((s) => s.showNotice);
   const [gifKey, setHasKey] = useState(false);
   const [gifOpen, setGifOpen] = useState(false);
+  const { getDesktopSettings, setDesktopSettings } = useLannerStore.getState();
+  const [desktop, setDesktopShown] = useState<DesktopSettings | null>(null);
+  useEffect(() => void getDesktopSettings().then(setDesktopShown, () => {}), [getDesktopSettings]);
+  const setDesktop = (change: Partial<DesktopSettings>) => {
+    if (!desktop) return;
+    setDesktopShown({ ...desktop, ...change });
+    setDesktopSettings(change).catch(() => {
+      setDesktopShown(desktop);
+      showNotice('Couldn’t change it. Try again.');
+    });
+  };
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [emojiFont, setEmojiFont] = useState<string | null>(null);
   useEffect(() => void emojiFontName().then(setEmojiFont), []);
@@ -142,6 +154,33 @@ export function Settings() {
           });
         }}
       />
+      {desktop && (
+        <>
+          <Row
+            icon={<Bell size={20} strokeWidth={1.75} />}
+            title="Notifications"
+            detail="For new messages, except in muted chats"
+            on={desktop.notify}
+            onClick={() => setDesktop({ notify: !desktop.notify })}
+          />
+          {desktop.notify && (
+            <Row
+              icon={<MessageSquareText size={20} strokeWidth={1.75} />}
+              title="Show the message"
+              detail={desktop.notifyText ? 'Notifications show what was written' : 'Notifications only show who wrote'}
+              on={desktop.notifyText}
+              onClick={() => setDesktop({ notifyText: !desktop.notifyText })}
+            />
+          )}
+          <Row
+            icon={<PanelBottomClose size={20} strokeWidth={1.75} />}
+            title="Keep running when closed"
+            detail="Lanner stays beside the clock and still gets messages"
+            on={desktop.keepRunning}
+            onClick={() => setDesktop({ keepRunning: !desktop.keepRunning })}
+          />
+        </>
+      )}
       <Row
         icon={<HardDriveDownload size={20} strokeWidth={1.75} />}
         title="Backups"

@@ -117,7 +117,12 @@ const avatarAge = 3 * 24 * time.Hour
 
 func (a *managedAccount) avatarFile(id string) string {
 	sum := sha256.Sum256([]byte(id))
-	return filepath.Join(a.dir, "avatars", hex.EncodeToString(sum[:12]))
+	path := filepath.Join(a.dir, "avatars", hex.EncodeToString(sum[:12]))
+	// Windows shows a picture in a notification only when its name says that it is one
+	if _, err := os.Stat(path); err == nil {
+		_ = os.Rename(path, path+".jpg")
+	}
+	return path + ".jpg"
 }
 
 // Avatar gives the file of somebody's picture. They are asked for one after the other and

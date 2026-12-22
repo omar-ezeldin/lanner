@@ -78,6 +78,15 @@ User Action (e.g. send message, react, vote poll, search)
 
 WebView processes dominate idle desktop RAM (often 80–200+ MB on their own). When the user closes the window or clicks **Sleep to Tray**, Lanner destroys the WebView instance while keeping the Go engine alive.
 
+### What is built
+
+Closing the window hides it (`desktop/tray.go`): the engine stays connected, notifications come from the Go side, and the icon beside the clock opens the window again at once. The WebView is hidden, not destroyed, so it still uses its memory; destroying it as described here is the next step.
+
+- **Notifications** are decided by the engine (`backend/internal/wa/news.go`): new messages of others, not older than two minutes, not from muted or archived chats unless they mention or answer you. None while the window is in front. The first of a chat shows at once, more within eight seconds as one count (`desktop/notify`).
+- **Quit** is in the icon's menu. It installs an update that is ready, as does "Restart to update" there.
+- `--quit`, given to a second Lanner, ends the first. The installer and the uninstaller use it, because a hidden Lanner can't be closed by hand.
+- The choices are in `desktop.json` beside the chats.
+
 ### Lifecycle States
 
 | State | WebView | Go Engine | Notifications | Target RAM |

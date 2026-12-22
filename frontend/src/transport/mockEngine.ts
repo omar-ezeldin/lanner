@@ -486,6 +486,12 @@ export class MockEngine implements Transport {
     this.hidden = input.on;
   }
 
+  async getDesktopSettings(): Promise<null> {
+    return null;
+  }
+
+  async setDesktopSettings(): Promise<void> {}
+
   async setLooking(): Promise<void> {
     // Nobody is there to see it
   }

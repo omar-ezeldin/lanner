@@ -13,7 +13,7 @@ import { cn } from '@/lib/cn';
 import { saveFile } from '@/lib/copy';
 import { focusMessageBox, focusNextMessage } from '@/lib/focus';
 import { fileFacts } from '@/lib/filePreview';
-import { formatMessageTime } from '@/lib/format';
+import { fileTitle, formatMessageTime } from '@/lib/format';
 import { messagePreview } from '@/lib/preview';
 import { groupReactions, shortNames, shownReactions } from '@/lib/reactions';
 import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
@@ -444,7 +444,7 @@ export const Bubble = memo(function Bubble({
                     <SaveMark busy={saving} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <bdi className="line-clamp-2 text-[14px] leading-5 font-semibold break-words">{page.fileName ?? 'File'}</bdi>
+                    <bdi className="line-clamp-2 text-[14px] leading-5 font-semibold break-words">{fileTitle(page.fileName, page.mimeType)}</bdi>
                     <span className={cn('block truncate text-[12px] leading-[18px] text-(--meta) tabular-nums', !text && 'pe-24')}>
                       {fileFacts(page.fileName, page.sizeBytes, page.pageCount)}
                     </span>
@@ -463,7 +463,7 @@ export const Bubble = memo(function Bubble({
               >
                 <FileText size={26} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-(--meta)" />
                 <span className="min-w-0 flex-1">
-                  <bdi className="block truncate text-[14px] font-semibold">{file.fileName ?? 'File'}</bdi>
+                  <bdi className="block truncate text-[14px] font-semibold">{fileTitle(file.fileName, file.mimeType)}</bdi>
                   <span className="text-[12px] text-(--meta) tabular-nums">{fileFacts(file.fileName, file.sizeBytes, file.pageCount)}</span>
                 </span>
                 <SaveMark busy={saving} label className="text-(--meta)" />

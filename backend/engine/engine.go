@@ -86,3 +86,20 @@ func (e *Engine) Close() {
 	_ = e.http.Close()
 	_ = e.mgr.Close()
 }
+
+// News is a message worth a notification.
+type News = wa.News
+
+// OnNews tells about messages somebody should hear of, and about the unread total. Both have to return quickly.
+func (e *Engine) OnNews(tell func(News), unread func(total int)) { e.mgr.OnNews(tell, unread) }
+
+// ShowChat has the window open a chat.
+func (e *Engine) ShowChat(accountID, chatID string) { e.mgr.ShowChat(accountID, chatID) }
+
+// Picture is the file of a chat's picture, or empty.
+func (e *Engine) Picture(ctx context.Context, accountID, chatID string) string {
+	return e.mgr.Picture(ctx, accountID, chatID)
+}
+
+// Away says at once that nobody is in front of the window, so that the phone rings again.
+func (e *Engine) Away() { e.mgr.SetLooking(false) }

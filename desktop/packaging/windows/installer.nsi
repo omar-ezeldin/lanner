@@ -59,6 +59,10 @@ Section
     IfErrors 0 free
     ; Still open: it gets 15 seconds to end
     IntOp $1 $1 + 1
+    ; It may run without a window, beside the clock: a second one asks it to end
+    ${If} $1 == 20
+      Exec '"$INSTDIR\${NAME}.exe" --quit'
+    ${EndIf}
     ${If} $1 < 60
       Sleep 250
       Goto again
@@ -91,13 +95,31 @@ Section
 SectionEnd
 
 Section "Uninstall"
-  ClearErrors
-  Delete "$INSTDIR\${NAME}.exe"
-  ${If} ${Errors}
+  StrCpy $1 0
+  again:
+    ClearErrors
+    Delete "$INSTDIR\${NAME}.exe"
+    IfErrors 0 gone
+    ${If} $1 == 0
+      Exec '"$INSTDIR\${NAME}.exe" --quit'
+    ${EndIf}
+    IntOp $1 $1 + 1
+    ${If} $1 < 40
+      Sleep 250
+      Goto again
+    ${EndIf}
     MessageBox MB_OK|MB_ICONEXCLAMATION "Close ${NAME} first, then uninstall it again." /SD IDOK
     SetErrorLevel 2
     Quit
+  gone:
+  ; What Windows needs for the notifications
+  ReadRegStr $0 HKCU "Software\Classes\AppUserModelId\${NAME}" "CustomActivator"
+  ${If} $0 != ""
+    DeleteRegKey HKCU "Software\Classes\CLSID\$0"
   ${EndIf}
+  DeleteRegKey HKCU "Software\Classes\AppUserModelId\${NAME}"
+  DeleteRegKey HKCU "Software\${NAME}\NotificationCategories"
+  DeleteRegKey /ifempty HKCU "Software\${NAME}"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${NAME}.lnk"

@@ -22,6 +22,7 @@ import {
   type ChatDetails,
   type ClipChoice,
   type StickerInfo,
+  type DesktopSettings,
   type StickerShown,
   type ChatChange,
   type Call,
@@ -224,6 +225,8 @@ export interface LannerState {
   setQuiet: (on: boolean) => Promise<void>;
   getHidden: () => Promise<boolean>;
   setHidden: (on: boolean) => Promise<void>;
+  getDesktopSettings: () => Promise<DesktopSettings | null>;
+  setDesktopSettings: (change: Partial<DesktopSettings>) => Promise<void>;
   loadOlder: (chatId: ChatId) => Promise<void>;
   /** Loads back until this message is there. False when it isn't in the chat. */
   loadUntil: (chatId: ChatId, messageId: MessageId) => Promise<boolean>;
@@ -1072,6 +1075,14 @@ export const useLannerStore = create<LannerState>((set, get) => {
         return;
       }
 
+      case 'chat.open': {
+        void (async () => {
+          if (get().activeAccountId !== event.accountId) await get().switchAccount(event.accountId);
+          if (get().activeAccountId === event.accountId) await get().selectChat(event.chatId);
+        })();
+        return;
+      }
+
       case 'update.available': {
         set((prev) => {
           const keepPhase =
@@ -1429,6 +1440,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
     getQuiet: () => ensureTransport().getQuiet(),
     setQuiet: (on) => ensureTransport().setQuiet({ on }),
     getHidden: () => ensureTransport().getHidden(),
+    getDesktopSettings: () => ensureTransport().getDesktopSettings(),
+    setDesktopSettings: (change) => ensureTransport().setDesktopSettings(change),
     setHidden: (on) => ensureTransport().setHidden({ on }),
 
     loadOlder: async (chatId) => {

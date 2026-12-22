@@ -1,5 +1,5 @@
 import { WsTransport } from './wsTransport';
-import type { Transport, TransportEvent, UpdateInfo, UpdateState } from './types';
+import type { DesktopSettings, Transport, TransportEvent, UpdateInfo, UpdateState } from './types';
 
 /** How often the window asks how far a download is, and otherwise whether there is something new. */
 const BUSY_MS = 400;
@@ -11,6 +11,14 @@ async function call(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown
   const answer = await fetch(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!answer.ok) throw new Error(`The app answered ${answer.status}`);
   return (await answer.json()) as UpdateState;
+}
+
+type Settings = DesktopSettings & { open?: { accountId: string; chatId: string } };
+
+async function settings(change?: Partial<DesktopSettings>): Promise<Settings> {
+  const answer = await fetch('/api/desktop/settings', change && { method: 'POST', body: JSON.stringify(change) });
+  if (!answer.ok) throw new Error(`The app answered ${answer.status}`);
+  return (await answer.json()) as Settings;
 }
 
 /**
@@ -59,6 +67,11 @@ export function withDesktop(engine: Transport): Transport {
   };
 
   const own: Partial<Transport> = {
+    getDesktopSettings: async () => {
+      const { keepRunning, notify, notifyText } = await settings();
+      return { keepRunning, notify, notifyText };
+    },
+    setDesktopSettings: async (change) => void (await settings(change)),
     getUpdateState: () => call('/api/updater'),
     checkForUpdates: async (): Promise<UpdateInfo | null> => {
       const state = await call('/api/updater/check', 'POST');
@@ -78,7 +91,14 @@ export function withDesktop(engine: Transport): Transport {
     subscribe: (listener) => {
       const stop = engine.subscribe(listener);
       listeners.add(listener);
-      if (listeners.size === 1) timer = window.setTimeout(() => void look(), 7_000);
+      if (listeners.size === 1) {
+        timer = window.setTimeout(() => void look(), 7_000);
+        // Started by pressing a notification
+        settings().then(
+          ({ open }) => open && listener({ seq: (seq += 1), emittedAt: new Date().toISOString(), type: 'chat.open', ...open }),
+          () => {},
+        );
+      }
       return () => {
         stop();
         listeners.delete(listener);

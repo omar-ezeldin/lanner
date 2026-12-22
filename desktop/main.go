@@ -15,13 +15,16 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/omar-ezeldin/lanner/backend/engine"
 	"github.com/omar-ezeldin/lanner/desktop/updater"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
 
 //go:embed all:web
@@ -43,6 +46,9 @@ var (
 // The address Wails gives the window on Windows. Only it may use the engine's port.
 const origin = "http://wails.localhost"
 
+// quitArg, given to a second Lanner, ends the first.
+const quitArg = "--quit"
+
 func main() {
 	channel, name, id := "stable", "Lanner", "com.lanner.stable"
 	if strings.Contains(version, "-canary.") {
@@ -60,11 +66,12 @@ func main() {
 
 	var app *application.App
 	var window *application.WebviewWindow
+	back := &background{name: name, settings: openSettings(filepath.Join(data, "desktop.json")), toasts: notifications.New()}
 	up := updater.New(updater.Config{
 		Version: version, Channel: channel, AppID: id, Repo: repo, PublicKey: key,
 		Dir: filepath.Join(data, "update"), OS: runtime.GOOS, Arch: runtime.GOARCH, Kind: "nsis",
 		WebURL: feed, APIURL: feed,
-		Install: install, Quit: func() { app.Quit() },
+		Install: install, Quit: func() { back.quit() },
 	})
 
 	screens, err := fs.Sub(web, "web")
@@ -74,15 +81,21 @@ func main() {
 	ctx, stop := context.WithCancel(context.Background())
 	var chats *engine.Engine
 	var chatsErr error
+	var running atomic.Pointer[engine.Engine]
 	// After the check that this is the only Lanner: two on the same files would be trouble
 	start := sync.OnceFunc(func() {
 		chats, chatsErr = engine.Open(engine.Config{
 			DataDir: filepath.Join(data, "chats"), Version: version, Channel: channel, Origin: origin, SelfOnly: selfOnly == "1",
 		})
+		if chatsErr == nil {
+			running.Store(chats)
+			back.watch(chats)
+		}
 	})
 	app = application.New(application.Options{
 		Name:        name,
 		Description: "WhatsApp on the desktop",
+		Services:    []application.Service{application.NewService(back.toasts)},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(screens),
 			Middleware: func(next http.Handler) http.Handler {
@@ -94,6 +107,10 @@ func main() {
 					}
 					if r.Method == http.MethodPost && r.URL.Path == "/api/desktop/frame" {
 						paintFrame(window, w, r)
+						return
+					}
+					if r.URL.Path == "/api/desktop/settings" {
+						back.serveSettings(w, r)
 						return
 					}
 					if strings.HasPrefix(r.URL.Path, "/api/updater") {
@@ -122,11 +139,16 @@ func main() {
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: id,
-			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
-				if window != nil {
-					window.Restore()
-					window.Focus()
+			OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
+				if window == nil {
+					return
 				}
+				// The installer asks a Lanner that runs without a window to make room
+				if slices.Contains(second.Args, quitArg) {
+					back.quit()
+					return
+				}
+				back.show()
 			},
 		},
 		Windows:    application.WindowsOptions{WebviewUserDataPath: filepath.Join(data, "window")},
@@ -146,7 +168,14 @@ func main() {
 			},
 		},
 	})
+	back.app, back.window, back.up = app, window, up
+	back.chats = func() *engine.Engine { return running.Load() }
+	back.start()
 	go up.Run(ctx)
+	// No other Lanner was there to be ended
+	if slices.Contains(os.Args, quitArg) {
+		return
+	}
 	err = app.Run()
 	if chats != nil {
 		chats.Close()

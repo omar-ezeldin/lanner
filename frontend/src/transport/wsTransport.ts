@@ -671,6 +671,13 @@ export class WsTransport implements Transport {
     return this.request<void>('POST', '/api/hidden', { body: input, expectVoid: true });
   }
 
+  // The program answers these itself (desktop.ts); an engine in a browser has none
+  async getDesktopSettings(): Promise<null> {
+    return null;
+  }
+
+  async setDesktopSettings(): Promise<void> {}
+
   setLooking(input: { on: boolean }): Promise<void> {
     return this.request<void>('POST', '/api/looking', { body: input, expectVoid: true });
   }

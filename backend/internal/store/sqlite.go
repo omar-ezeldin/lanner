@@ -1893,7 +1893,21 @@ func scanMessageRow(r rowScanner) (domain.MessageRecord, error) {
 		}
 		msg.VoiceNote = &v
 	}
+	// Kept as a file by the first versions
+	if m := msg.Media; m != nil && msg.Kind == domain.MessageKindAudio && msg.VoiceNote == nil {
+		msg.VoiceNote = &domain.VoiceNote{MediaID: m.MediaID, URL: m.FullURL, MimeType: m.MimeType, DurationMs: m.DurationMs, Waveform: NoWaveform()}
+		msg.Media = nil
+	}
 	return msg, nil
+}
+
+// NoWaveform is a quiet, even line for a sound nobody described.
+func NoWaveform() []float64 {
+	flat := make([]float64, 64)
+	for i := range flat {
+		flat[i] = 0.2
+	}
+	return flat
 }
 
 func (s *AccountStore) hydrateMessages(msgs []domain.MessageRecord) error {

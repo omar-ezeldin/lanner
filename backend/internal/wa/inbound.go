@@ -524,15 +524,18 @@ func (a *WhatsmeowAdapter) fill(rec *domain.MessageRecord, msg *waE2E.Message) (
 		return m.GetContextInfo(), true
 	case msg.GetAudioMessage() != nil:
 		m := msg.GetAudioMessage()
-		if !m.GetPTT() {
-			attach(domain.MessageKindAudio, m.GetMimetype(), m.GetFileLength()).DurationMs = int(m.GetSeconds()) * 1000
-			return m.GetContextInfo(), true
+		// Without that mark it is a sound file, or a voice message that somebody forwarded: both are played
+		rec.Kind, rec.Raw = domain.MessageKindAudio, keep(msg)
+		if m.GetPTT() {
+			rec.Kind = domain.MessageKindVoice
 		}
-		rec.Kind, rec.Raw = domain.MessageKindVoice, keep(msg)
 		rec.VoiceNote = &domain.VoiceNote{MediaID: rec.ID, URL: a.file(rec.ID), MimeType: m.GetMimetype(),
 			DurationMs: int(m.GetSeconds()) * 1000, Waveform: make([]float64, 0, 64)}
 		for _, v := range m.GetWaveform() {
 			rec.VoiceNote.Waveform = append(rec.VoiceNote.Waveform, math.Max(0.1, math.Min(1, float64(v)/100)))
+		}
+		if len(rec.VoiceNote.Waveform) == 0 {
+			rec.VoiceNote.Waveform = store.NoWaveform()
 		}
 		return m.GetContextInfo(), true
 	case msg.GetDocumentMessage() != nil:
