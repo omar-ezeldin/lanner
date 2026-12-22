@@ -3,10 +3,13 @@ package wa
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"testing"
 	"time"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -327,5 +330,15 @@ func TestOwnChatIsAlwaysRead(t *testing.T) {
 	}
 	if got = messages(t, m, annaJID); got[0].Status != domain.MessageStatusSent {
 		t.Fatalf("somebody else's: %s", got[0].Status)
+	}
+}
+
+func TestWrongFileIsExplained(t *testing.T) {
+	var said *domain.TransportError
+	if err := fileError(fmt.Errorf("x: %w", whatsmeow.ErrInvalidMediaEncSHA256)); !errors.As(err, &said) || said.Code != domain.ErrCodeNotFound {
+		t.Fatalf("%v", err)
+	}
+	if fileError(nil) != nil || !errors.Is(fileError(whatsmeow.ErrMediaDownloadFailedWith410), whatsmeow.ErrMediaDownloadFailedWith410) {
+		t.Fatal("the others stay as they are")
 	}
 }

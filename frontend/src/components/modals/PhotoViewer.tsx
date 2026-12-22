@@ -198,7 +198,7 @@ function Viewer({
             <Forward size={20} strokeWidth={1.75} aria-hidden="true" />
           </button>
         )}
-        <a href={url} download={photo.fileName ?? (isVideo ? 'video' : 'photo')} aria-label={isVideo ? 'Save video' : 'Save photo'} title={isVideo ? 'Save video' : 'Save photo'} className={button}>
+        <a href={url} download={photo.fileName ?? (isVideo ? 'video' : 'photo')} onClick={(e) => { e.preventDefault(); saveFile(url, photo.fileName ?? (isVideo ? 'video' : 'photo')); }} aria-label={isVideo ? 'Save video' : 'Save photo'} title={isVideo ? 'Save video' : 'Save photo'} className={button}>
           <Download size={20} strokeWidth={1.75} aria-hidden="true" />
         </a>
         <button type="button" aria-label={isVideo ? 'Close video' : 'Close photo'} title="Close (Esc)" onClick={() => setLightboxMediaId(null)} className={button}>

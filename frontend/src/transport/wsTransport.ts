@@ -776,6 +776,15 @@ export class WsTransport implements Transport {
     return this.request<MessageInfo>('GET', '/api/messages/info', { query: input });
   }
 
+  async prepareFile({ url }: { url: string }): Promise<void> {
+    if (!url.startsWith('/api/file')) return;
+    // No time limit: a long video takes as long as it takes. The engine answers when it has all of it.
+    const answer = await fetch(url).catch(() => null);
+    if (!answer) throw new LannerTransportError({ code: 'STORAGE', message: 'The file couldn’t be fetched. Try again.', retryable: true });
+    if (!answer.ok) throw await parseErrorResponse(answer);
+    await answer.body?.cancel();
+  }
+
   startCall(input: { accountId: AccountId; chatId: ChatId; video: boolean }): Promise<Call> {
     return this.request<Call>('POST', '/api/calls', { body: input });
   }

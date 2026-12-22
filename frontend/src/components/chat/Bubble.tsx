@@ -1,4 +1,4 @@
-import { Ban, Check, Download, FileText, Forward, Pin, SmilePlus, Star } from 'lucide-react';
+import { Ban, Check, Download, FileText, Forward, LoaderCircle, Pin, SmilePlus, Star } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageMenu } from '@/components/chat/MessageMenu';
@@ -10,6 +10,7 @@ import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { TICK_WORDS, Ticks } from '@/components/ui/Ticks';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
+import { saveFile } from '@/lib/copy';
 import { focusMessageBox, focusNextMessage } from '@/lib/focus';
 import { fileFacts } from '@/lib/filePreview';
 import { formatMessageTime } from '@/lib/format';
@@ -22,6 +23,16 @@ import { canWriteIn, takenBackKey, useLannerStore, voiceSpeedOf } from '@/store/
 import type { MessageRecord } from '@/transport';
 
 export type ClusterPosition = 'single' | 'first' | 'middle' | 'last';
+
+/** The arrow, or a turning ring while the file is on its way. */
+function SaveMark({ busy, label, className }: { busy: boolean; label?: boolean; className?: string }) {
+  const words = label ? { 'aria-label': busy ? 'Getting the file' : 'Save' } : { 'aria-hidden': true as const };
+  return busy ? (
+    <LoaderCircle size={18} strokeWidth={2} {...words} className={cn('shrink-0 animate-spin', className)} />
+  ) : (
+    <Download size={18} strokeWidth={1.75} {...words} className={cn('shrink-0', className)} />
+  );
+}
 
 const HOVER_DELAY_MS = 70;
 const ONLY_EMOJI = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Emoji_Modifier}|\p{Extended_Pictographic})*\s*){1,3}$/u;
@@ -175,6 +186,13 @@ export const Bubble = memo(function Bubble({
       )}
     </span>
   );
+
+  // The phone may have to send it first, or doesn't have it any more
+  const saving = useLannerStore((s) => !!message.media?.fullUrl && s.savingFiles.includes(message.media.fullUrl));
+  const save = (e: React.MouseEvent, url?: string, name?: string) => {
+    e.preventDefault();
+    if (url) saveFile(url, name ?? 'File');
+  };
 
   const openMenu = (e: React.MouseEvent) => {
     if (deleted) return;
@@ -384,6 +402,8 @@ export const Bubble = memo(function Bubble({
               <a
                 href={page.fullUrl}
                 download={page.fileName}
+                onClick={(e) => save(e, page.fullUrl, page.fileName)}
+                aria-busy={saving}
                 title="Save"
                 className="focus-ring-in relative block rounded-[10px]"
               >
@@ -404,7 +424,7 @@ export const Bubble = memo(function Bubble({
                 </span>
                 <span className="flex items-center gap-2.5 px-2.5 py-2.5">
                   <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-inset text-(--meta)">
-                    <Download size={18} strokeWidth={1.75} />
+                    <SaveMark busy={saving} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <bdi className="line-clamp-2 text-[14px] leading-5 font-semibold break-words">{page.fileName ?? 'File'}</bdi>
@@ -420,6 +440,8 @@ export const Bubble = memo(function Bubble({
               <a
                 href={file.fullUrl}
                 download={file.fileName}
+                onClick={(e) => save(e, file.fullUrl, file.fileName)}
+                aria-busy={saving}
                 className="focus-ring-in -mx-1 flex w-[300px] max-w-[calc(100%+8px)] items-center gap-3 rounded-lg bg-inset px-3 py-2.5"
               >
                 <FileText size={26} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-(--meta)" />
@@ -427,7 +449,7 @@ export const Bubble = memo(function Bubble({
                   <bdi className="block truncate text-[14px] font-semibold">{file.fileName ?? 'File'}</bdi>
                   <span className="text-[12px] text-(--meta) tabular-nums">{fileFacts(file.fileName, file.sizeBytes, file.pageCount)}</span>
                 </span>
-                <Download size={18} strokeWidth={1.75} aria-label="Save" className="shrink-0 text-(--meta)" />
+                <SaveMark busy={saving} label className="text-(--meta)" />
               </a>
             )}
 

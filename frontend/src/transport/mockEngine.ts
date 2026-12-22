@@ -732,6 +732,9 @@ export class MockEngine implements Transport {
   }
 
   /** What really happened to the messages sent since the start. */
+  /** Its files are in the page already. */
+  async prepareFile(): Promise<void> {}
+
   private receipts = new Map<string, MessageInfo>();
 
   async getMessageInfo(input: {

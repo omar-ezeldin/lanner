@@ -590,6 +590,21 @@ func (a *WhatsmeowAdapter) SetMember(ctx context.Context, group, person string, 
 
 // --- Files ---
 
+// fetch gets a file and checks it. What doesn't match what was sent is never kept.
+func (a *WhatsmeowAdapter) fetch(ctx context.Context, msg *waE2E.Message) ([]byte, error) {
+	data, err := a.cli.DownloadAny(ctx, msg)
+	return data, fileError(err)
+}
+
+func fileError(err error) error {
+	for _, bad := range []error{whatsmeow.ErrInvalidMediaEncSHA256, whatsmeow.ErrInvalidMediaSHA256, whatsmeow.ErrInvalidMediaHMAC, whatsmeow.ErrTooShortFile} {
+		if errors.Is(err, bad) {
+			return domain.NewTransportError(domain.ErrCodeNotFound, "WhatsApp doesn’t have the right file for this message any more", false)
+		}
+	}
+	return err
+}
+
 // Download loads a message's file. When it is no longer on WhatsApp's servers, the phone is asked for it again.
 func (a *WhatsmeowAdapter) Download(ctx context.Context, m domain.MessageRecord, raw []byte) ([]byte, error) {
 	if !a.IsConnected() {
@@ -599,7 +614,7 @@ func (a *WhatsmeowAdapter) Download(ctx context.Context, m domain.MessageRecord,
 	if err := proto.Unmarshal(raw, &msg); err != nil {
 		return nil, err
 	}
-	data, err := a.cli.DownloadAny(ctx, &msg)
+	data, err := a.fetch(ctx, &msg)
 	if !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith403) && !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) && !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
 		return data, err
 	}
@@ -638,7 +653,7 @@ func (a *WhatsmeowAdapter) Download(ctx context.Context, m domain.MessageRecord,
 			return nil, gone
 		}
 		move(again.GetDirectPath())
-		return a.cli.DownloadAny(ctx, &msg)
+		return a.fetch(ctx, &msg)
 	case <-time.After(20 * time.Second):
 		return nil, domain.NewTransportError(domain.ErrCodeTimeout, "your phone didn't send the file. Is it online?", true)
 	case <-ctx.Done():

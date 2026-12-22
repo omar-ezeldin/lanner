@@ -704,6 +704,8 @@ export interface Transport {
     chatId: ChatId;
     messageId: MessageId;
   }): Promise<MessageInfo>;
+  /** Resolves once the file behind an address of a message can be saved; fails with a sentence when it can't. */
+  prepareFile(input: { url: string }): Promise<void>;
   /** One call at a time, in all accounts together. All of these emit `call.changed`. */
   startCall(input: { accountId: AccountId; chatId: ChatId; video: boolean }): Promise<Call>;
   answerCall(input: { callId: string }): Promise<void>;

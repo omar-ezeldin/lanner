@@ -7,6 +7,8 @@ import {
   type VoiceSpeeds,
 } from '@/lib/voiceSpeed';
 import type { Drawing } from '@/lib/marks';
+import { saveAs } from '@/lib/download';
+import { LannerTransportError } from '@/transport/types';
 import { create } from 'zustand';
 import { openKey, saveOpenCommunities, savedOpenCommunities } from '@/lib/communities';
 import {
@@ -309,6 +311,9 @@ export interface LannerState {
   toggleTheme: (origin?: { x: number; y: number }) => void;
   setListHidden: (hidden: boolean) => void;
   showNotice: (text: string, undo?: () => void) => void;
+  /** Addresses of files that are on their way to be saved. */
+  savingFiles: string[];
+  saveFile: (url: string, name: string) => Promise<void>;
   hideNotice: () => void;
   setSlowMo: (slowMo: boolean) => void;
   toggleSlowMo: () => void;
@@ -401,6 +406,7 @@ function createInitialDataState() {
     call: null as Call | null,
     chatTags: { labels: [] as string[], favorites: false },
     notice: null as Notice | null,
+    savingFiles: [] as string[],
     takenBack: {} as Record<string, MessageRecord>,
     openCommunities: savedOpenCommunities(),
     composer: {
@@ -2216,6 +2222,19 @@ export const useLannerStore = create<LannerState>((set, get) => {
       set({ notice: { id: noticeSeq, text, undo } });
     },
     hideNotice: () => set({ notice: null }),
+    saveFile: async (url, name) => {
+      if (get().savingFiles.includes(url)) return;
+      set((prev) => ({ savingFiles: [...prev.savingFiles, url] }));
+      try {
+        await ensureTransport().prepareFile({ url });
+        saveAs(url, name);
+      } catch (err) {
+        const why = err instanceof LannerTransportError ? err.message : 'The file couldn’t be fetched. Try again.';
+        get().showNotice(why.charAt(0).toUpperCase() + why.slice(1));
+      } finally {
+        set((prev) => ({ savingFiles: prev.savingFiles.filter((other) => other !== url) }));
+      }
+    },
 
     setSlowMo: (slowMo) => set({ slowMo }),
     toggleSlowMo: () => set((prev) => ({ slowMo: !prev.slowMo })),
