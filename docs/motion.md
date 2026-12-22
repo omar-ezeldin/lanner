@@ -62,6 +62,7 @@ None at the moment. The filters, rows and panes move with `transform` instead, w
 - **Chat list:** When one chat changes place, arrives or leaves (pin, archive, a new message), the rows travel to their new places and the chat fades in or out (`useListShift`). Another filter, a search or another account stays instant.
 - **Message you were taken to:** Bubble and tail change colour together (`bubble-lit`).
 - **Reply / edit strip:** Takes its full height in one step and slides up from behind the message box (`useSlidePresence`), while the message list glides by the same distance on the same frame. On its way out it no longer takes up room.
+- **Voice speed:** a wheel with the three speeds in a button of fixed size; it rolls up, and back down from 2× to 1×.
 - **Voice progress:** The played bars show through a window that slides over them; only `transform` changes per frame, the time text once a second.
 - **Message buttons:** two small ones beside the bubble that is pointed at, never on top of it.
 - **Menus and pickers:** grow out of what opened them and shrink back into it (`usePopPresence`).

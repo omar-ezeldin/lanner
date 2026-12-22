@@ -29,6 +29,7 @@ export type ThemeMode = 'obsidian' | 'alabaster';
 export type RightDrawerTab = null | 'info' | 'media' | 'backup';
 export type ComposerMode = 'idle' | 'reply' | 'edit' | 'voice';
 export type VoiceSpeed = 1 | 1.5 | 2;
+export const VOICE_SPEEDS: readonly VoiceSpeed[] = [1, 1.5, 2];
 
 export interface ComposerState {
   mode: ComposerMode;
@@ -1518,9 +1519,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
     },
 
     cycleVoiceSpeed: () => {
-      const order: VoiceSpeed[] = [1, 1.5, 2];
       const current = get().voicePlayback.speed;
-      const next = order[(order.indexOf(current) + 1) % order.length];
+      const next = VOICE_SPEEDS[(VOICE_SPEEDS.indexOf(current) + 1) % VOICE_SPEEDS.length]!;
       get().setVoiceSpeed(next);
     },
 

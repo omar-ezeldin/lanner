@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
 import { EXIT, SPRING_SNAPPY, scaleTransitionForSlowMo } from '@/motion/springs';
-import { useLannerStore, type VoiceSpeed } from '@/store/useLannerStore';
+import { useLannerStore, VOICE_SPEEDS, type VoiceSpeed } from '@/store/useLannerStore';
 
 export function resampleWaveform(samples: number[], targetCount = 34): number[] {
   if (!samples || samples.length === 0) {
@@ -41,6 +41,9 @@ interface VoiceNoteProps {
   onCycleSpeed: () => void;
   onFinished: () => void;
 }
+
+/** From one speed to the next: close enough that the button is never empty, far enough that only one shows. */
+const SPEED_STEP = 22;
 
 /**
  * The layout Omar and Akram picked live: vertical bars, times under them, all as
@@ -186,25 +189,27 @@ export function VoiceNote({
       onClick={onCycleSpeed}
       aria-label={`Change playback speed, currently ${speed}x`}
       className={cn(
-        'relative inline-flex h-8 min-w-10 items-center justify-center overflow-hidden rounded-full px-1.5 text-[12px] font-semibold leading-none tabular-nums transition-colors',
-        'focus-ring',
-        isActive
-          ? 'bg-green-soft text-green-text'
-          : 'bg-inset text-ink',
+        'press focus-ring flex h-8 w-10 shrink-0 flex-col overflow-hidden rounded-full text-[12px] font-semibold leading-none tabular-nums',
+        isActive ? 'bg-green-soft text-green-text' : 'bg-inset text-ink',
       )}
     >
-      <AnimatePresence mode="sync" initial={false}>
-        <motion.span
-          key={speed}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6, transition: leave }}
-          transition={snappy}
-          className="inline-block"
-        >
-          {speed}×
-        </motion.span>
-      </AnimatePresence>
+      {/* A wheel with all three on it. It rolls up, and from the last one back down;
+          a second press halfway goes on from where it is. */}
+      <span
+        aria-hidden="true"
+        className="wheel block pt-[5px]"
+        style={{ transform: `translateY(${VOICE_SPEEDS.indexOf(speed) * -SPEED_STEP}px)` }}
+      >
+        {VOICE_SPEEDS.map((s) => (
+          <span
+            key={s}
+            style={{ height: SPEED_STEP }}
+            className="flex items-center justify-center"
+          >
+            {s}×
+          </span>
+        ))}
+      </span>
     </button>
   );
 

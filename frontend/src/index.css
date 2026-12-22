@@ -333,20 +333,29 @@
 /* What moves by a class: the mark on the chosen chat, chevrons, switches */
 .travel {
   transition:
-    transform 220ms var(--ease),
-    opacity 160ms ease;
+    transform calc(220ms * var(--slow, 1)) var(--ease),
+    scale calc(220ms * var(--slow, 1)) var(--ease),
+    opacity calc(160ms * var(--slow, 1)) ease;
+}
+
+/* Starts softly: a small distance with a fast start looks like a jump */
+.wheel {
+  transition-property: transform;
+  transition-duration: calc(300ms * var(--slow, 1));
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .clip-travel {
-  transition: clip-path 220ms var(--ease);
+  transition: clip-path calc(220ms * var(--slow, 1)) var(--ease);
 }
 
 .fade {
-  transition: opacity 130ms ease;
+  transition: opacity calc(130ms * var(--slow, 1)) ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .travel,
+  .wheel,
   .clip-travel {
     transition: none;
   }

@@ -18,6 +18,7 @@ import { focusMessageBox, isTypingTarget } from '@/lib/focus';
 import { normalizeSearchText } from '@/lib/format';
 import { QUICK_SEARCH_KEYS } from '@/lib/platform';
 import { Pop } from '@/motion/Pop';
+import { SLOW_MO_FACTOR } from '@/motion/springs';
 import { usePaneShift } from '@/motion/usePaneShift';
 import { useLannerStore } from '@/store/useLannerStore';
 
@@ -158,7 +159,10 @@ export function AppShell() {
   usePaneShift(mainRef, paneKey);
 
   return (
-    <div className="relative flex h-full w-full overflow-hidden bg-bg text-ink select-none">
+    <div
+      className="relative flex h-full w-full overflow-hidden bg-bg text-ink select-none"
+      style={{ '--slow': slowMo ? SLOW_MO_FACTOR : 1 } as React.CSSProperties}
+    >
       <Rail page={page} onPage={setPage} />
       <AnimatePresence initial={false}>
         {!listHidden && (
