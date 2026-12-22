@@ -17,6 +17,7 @@
   const RINGS = [[1.02, 0.035, 0.0, -0.06], [0.9, 0.12, 0.1, -0.09], [0.72, 0.155, 0.16, -0.12], [0.5, 0.2, 0.17, -0.2], [0.12, 0.25, 0.17, -0.25], [-0.35, 0.17, 0.12, -0.16], [-0.72, 0.085, 0.05, -0.06]];
   const body = [];
   const ring = ([z, w, t, b]) => [V(0, t, z), V(w * 0.8, mix(b, t, 0.72), z), V(w, mix(b, t, 0.42), z), V(w * 0.55, mix(b, t, 0.08), z), V(0, b, z), V(-w * 0.55, mix(b, t, 0.08), z), V(-w, mix(b, t, 0.42), z), V(-w * 0.8, mix(b, t, 0.72), z)];
+  const UNDER = { cover: '#e9e4cd', cover2: '#dcdcc2', wing: '#fbf8ea', wing2: '#eef0dc', long: '#2c5c45', long2: '#3b6d54', back: '#e9e4cd', back2: '#f3efdc' };
   const AWAKE = new Set(['eye', 'eye2', 'eye3', 'pupil', 'pupil2', 'glint']);
   const TONE = [['cap', 'cap', 'cheek', 'pale', 'pale', 'cheek', 'cap', 'cap']];
   for (let i = 0; i < RINGS.length - 1; i++) {
@@ -56,7 +57,7 @@
     ];
     // The short feathers between body and wrist
     for (let i = -1; i < 6; i++) {
-      const a = 0.18 + i * 0.13, b = a + 0.15, z = (x) => mix(0.24, 0.42, (x - 0.18) / 0.78), end = -0.2 + i * 0.028;
+      const a = 0.18 + i * 0.13, b = a + 0.15, z = (x) => mix(0.24, 0.42, (x - 0.18) / 0.78) + 0.07 * Math.sin(Math.min(1, Math.max(0, x / 0.94)) * Math.PI), end = -0.2 + i * 0.028;
       inner.push({ p: [V(a, 0.105 - i * 0.002, z(a)), V(b, 0.11 - i * 0.002, z(b)), V(b - 0.01, 0.065, end + 0.03), V((a + b) / 2, 0.06, end - 0.035), V(a, 0.065, end + 0.02)], tone: i % 2 ? 'wing' : 'wing2' });
     }
     const hand = [{ p: [W, V(1.3, 0.12, 0.56), V(1.24, 0.11, 0.36), V(0.94, 0.12, 0.42)], tone: 'cover' }];
@@ -99,6 +100,8 @@
   window.drawFalcon = (g, { x, y, size, pose, tones, ground = '#000000', tint = 0, mark = 0, strips = null }) => {
     const faces = [...body, ...wing(pose, 1), ...wing(pose, -1), ...tail(pose)], sea = hex(ground), far = 7;
     const turn = (p) => rot(rot(rot(p, 'z', pose.bank ?? 0), 'x', pose.pitch ?? 0), 'y', pose.yaw ?? 0);
+    // From below a lanner is pale. How much of that is seen, 0 to 1
+    const under = Math.min(1, Math.max(0, -turn([0, 1, 0])[2] * 2.2 - 0.25));
     const done = faces.filter((f) => !f.lift || turn([(f.side ?? Math.sign(f.p[0][0])), 0, 0.25])[2] > 0.12).map((f) => {
       const p = f.p.map(turn); let n = norm(cross(sub(p[1], p[0]), sub(p[2], p[0])));
       if (n[2] < 0) n = n.map((v) => -v);
@@ -111,7 +114,8 @@
     done.forEach((f, n) => {
       const goal = mark > 0 && strips ? strips[Math.floor((n / done.length) * strips.length)] : null;
       const late = (n % 9) / 9 * 0.35, u = Math.min(1, Math.max(0, (mark - late) / 0.65)), go = goal ? u * u * (3 - 2 * u) : 0;
-      let c = hex(tones[f.tone]).map((v, i) => mix(Math.min(255, v * f.lit), sea[i], AWAKE.has(f.tone) ? tint * 0.1 : tint)); // the eye stays awake at night
+      const own = hex(tones[f.tone]), low = under && UNDER[f.tone] ? hex(UNDER[f.tone]) : own;
+      let c = own.map((v, i) => mix(v, low[i], under)).map((v, i) => mix(Math.min(255, v * f.lit), sea[i], AWAKE.has(f.tone) ? tint * 0.1 : tint)); // the eye stays awake at night
       if (goal) c = c.map((v, i) => mix(v, hex(goal.tone)[i], go));
       c = c.map(Math.round);
       g.fillStyle = g.strokeStyle = `rgb(${c})`; g.lineWidth = Math.max(0.6, size * 0.0025);

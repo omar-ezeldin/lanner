@@ -34,8 +34,9 @@ a:focus-visible, button:focus-visible { outline: 3px solid currentColor; outline
 .figure b { font-size: clamp(110px, 27vw, 430px); font-weight: 800; line-height: .78; letter-spacing: -.06em; white-space: nowrap; }
 .figure span { max-width: 17em; padding-bottom: .3em; }
 
-.quiet { min-height: 190vh; color: var(--cream); display: flex; flex-direction: column; justify-content: center; gap: 56px; transition: color .6s; }
-.quiet > div > p { margin-top: 24px; } .quiet h2 { max-width: 7em; }
+.quiet { min-height: 190vh; color: var(--cream); transition: color .6s; padding-block: 0; }
+.hold { position: sticky; top: 0; min-height: 100vh; min-height: 100svh; padding: 84px 0 40px; display: flex; flex-direction: column; justify-content: center; gap: 56px; }
+.hold > div > p { margin-top: 24px; } .quiet h2 { max-width: 7em; }
 #switch { display: inline-flex; align-items: center; gap: 16px; min-height: 56px; margin-top: 28px; padding: 0; border: 0; background: none; color: inherit; font: 700 20px Jakarta, sans-serif; cursor: pointer; }
 #switch i { width: 74px; height: 42px; padding: 5px; border-radius: 21px; background: var(--green); transition: background .3s; }
 #switch i::before { content: ""; display: block; width: 32px; height: 32px; border-radius: 50%; background: var(--night); transform: translateX(32px); transition: transform .35s var(--out); }
@@ -64,7 +65,7 @@ dl div { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
 .end { min-height: 190vh; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 32px; } footer { margin-top: 48px; font-size: 15px; } footer a { color: inherit; }
 @media (max-width: 760px) {
   body { font-size: 17px; } header { justify-content: space-between; } nav a:nth-child(2), nav a:nth-child(3) { display: none; } nav { gap: 20px; }
-  .open { gap: 20px; } .two { grid-template-columns: 1fr; } .fast { min-height: 135vh; padding-top: 46vh; } .figure { margin-top: 64px !important; } .panes p { min-height: 4.7em; } .tabs { gap: 4px 22px; } .panes img { aspect-ratio: 1 / 1.12; object-fit: cover; object-position: 68% 0; } #p-channels img { object-position: 78% 0; } #p-status img { object-position: 50% 0; } #p-groups img { object-position: 100% 0; } .quiet { min-height: 200vh; justify-content: flex-end; }
+  .open { gap: 20px; } .two { grid-template-columns: 1fr; } .fast { min-height: 135vh; padding-top: 46vh; } .figure { margin-top: 64px !important; } .panes p { min-height: 4.7em; } .tabs { gap: 4px 22px; } .panes img { aspect-ratio: 1 / 1.12; object-fit: cover; object-position: 68% 0; } #p-channels img { object-position: 78% 0; } #p-status img { object-position: 50% 0; } #p-groups img { object-position: 100% 0; } .hold { justify-content: flex-end; gap: 32px; }
   dl div { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { transition: none !important; } }
@@ -73,5 +74,5 @@ html:not(.flies) .quiet { background: var(--night); }
 
 /* The wing: the bright part stands still while the falcon turns round. Its wing covers everything, and behind it it has become night */
 #wing { position: fixed; z-index: 5; inset: 0; width: 100%; height: 100lvh; pointer-events: none; }
-.sweeps .fast { position: sticky; top: var(--pin); } .sweeps .quiet { margin-top: 22.4vh; scroll-margin-top: -48vh; }
+.sweeps .fast { position: sticky; top: var(--pin); } .sweeps .quiet { margin-top: 21vh; min-height: 260vh; scroll-margin-top: -100vh; }
 .sweeps .quiet, .sweeps.night .fast { opacity: 0; pointer-events: none; } .sweeps.night .quiet { opacity: 1; pointer-events: auto; }
