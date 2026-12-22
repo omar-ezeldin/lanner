@@ -80,6 +80,7 @@ function MenuBody({ at, label, onClose, children }: MenuProps & { at: MenuPoint 
         ...(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []),
       ].filter((item) => !item.closest('[inert]'));
       const i = items.indexOf(document.activeElement as HTMLElement);
+      const field = e.target instanceof HTMLInputElement ? e.target : null;
       let next = -1;
       if (e.key === 'Escape' || e.key === 'Tab') {
         e.preventDefault();
@@ -87,7 +88,11 @@ function MenuBody({ at, label, onClose, children }: MenuProps & { at: MenuPoint 
         onClose();
         return;
       }
-      if (e.key === 'ArrowDown') next = (i + 1) % items.length;
+      if (field) {
+        // In a search field the keys are for the text; only down goes on into the list
+        if (e.key !== 'ArrowDown') return;
+        next = items.findIndex((item) => field.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING);
+      } else if (e.key === 'ArrowDown') next = (i + 1) % items.length;
       else if (e.key === 'ArrowUp') next = (i <= 0 ? items.length : i) - 1;
       else if (e.key === 'Home') next = 0;
       else if (e.key === 'End') next = items.length - 1;

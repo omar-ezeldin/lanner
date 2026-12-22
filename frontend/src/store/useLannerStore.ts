@@ -7,6 +7,7 @@ import {
   type BackupProgressState,
   type ChatDetails,
   type ClipChoice,
+  type GifPage,
   type Contact,
   type ChatFilter,
   type ChatId,
@@ -119,7 +120,9 @@ export interface LannerState {
 
   listContacts: () => Promise<Contact[]>;
   listStickers: () => Promise<ClipChoice[]>;
-  searchGifs: (query?: string) => Promise<ClipChoice[]>;
+  searchGifs: (query?: string, cursor?: string) => Promise<GifPage>;
+  hasGifKey: () => Promise<boolean>;
+  setGifKey: (key: string | null) => Promise<void>;
   /** Opens the chat with one person and gives its id, or null when the account was changed meanwhile. */
   startChat: (who: { contactId?: string; phoneNumber?: string }) => Promise<ChatId | null>;
   togglePin: (chatId: ChatId) => Promise<void>;
@@ -1285,11 +1288,14 @@ export const useLannerStore = create<LannerState>((set, get) => {
       return ensureTransport().listStickers({ accountId: activeAccountId });
     },
 
-    searchGifs: async (query) => {
+    searchGifs: async (query, cursor) => {
       const { activeAccountId } = get();
-      if (!activeAccountId) return [];
-      return ensureTransport().searchGifs({ accountId: activeAccountId, query });
+      if (!activeAccountId) return { items: [] };
+      return ensureTransport().searchGifs({ accountId: activeAccountId, query, cursor });
     },
+
+    hasGifKey: () => ensureTransport().hasGifKey(),
+    setGifKey: (key) => ensureTransport().setGifKey({ key }),
 
     listContacts: async () => {
       const { activeAccountId } = get();

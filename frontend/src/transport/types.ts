@@ -200,12 +200,22 @@ export interface ClipChoice {
   /** What is on it, for search and for screen readers. */
   label: string;
   url: string;
+  /** A small version for the list of choices. */
+  previewUrl?: string;
   thumbUrl?: string;
   mimeType: string;
   sizeBytes: number;
   width: number;
   height: number;
   durationMs?: number;
+}
+
+/** One page of GIFs. */
+export interface GifPage {
+  items: ClipChoice[];
+  nextCursor?: string;
+  /** No GIPHY key is saved, so these are not from a real search. */
+  needsKey?: boolean;
 }
 
 export interface SendMessageInput {
@@ -471,8 +481,12 @@ export interface Transport {
   /** The stickers this account has. */
   listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]>;
 
-  /** GIFs to send; no `query` gives the ones offered first. */
-  searchGifs(input: { accountId: AccountId; query?: string }): Promise<ClipChoice[]>;
+  /** GIFs to send; no `query` gives the popular ones. `UNAUTHORIZED`: the key was not accepted. */
+  searchGifs(input: { accountId: AccountId; query?: string; cursor?: string }): Promise<GifPage>;
+  /** Whether a GIPHY key is saved. The key itself never comes back out. */
+  hasGifKey(): Promise<boolean>;
+  /** Saves the person's own GIPHY key on this computer; `null` removes it. */
+  setGifKey(input: { key: string | null }): Promise<void>;
 
   // Chats
   listChats(input: {

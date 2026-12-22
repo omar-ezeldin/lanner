@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
+import { GifSearch } from '@/components/composer/GifSearch';
 import { cn } from '@/lib/cn';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ClipChoice } from '@/transport';
@@ -36,23 +37,20 @@ export function Picker({
 }) {
   const accountId = useLannerStore((s) => s.activeAccountId);
   const listStickers = useLannerStore((s) => s.listStickers);
-  const searchGifs = useLannerStore((s) => s.searchGifs);
   const [tab, setTab] = useState<Tab>(lastTab);
   const [stickers, setStickers] = useState<ClipChoice[] | null>(null);
-  const [gifs, setGifs] = useState<ClipChoice[] | null>(null);
   const [recent] = useState(() => recentIds(accountId));
   const at = TABS.findIndex(([id]) => id === tab);
 
   useEffect(() => {
     let gone = false;
-    const get = (from: Promise<ClipChoice[]>, put: (list: ClipChoice[]) => void) =>
-      from.catch(() => []).then((list) => !gone && put(list));
-    void get(listStickers(), setStickers);
-    void get(searchGifs(), setGifs);
+    void listStickers()
+      .catch(() => [])
+      .then((list) => !gone && setStickers(list));
     return () => {
       gone = true;
     };
-  }, [listStickers, searchGifs]);
+  }, [listStickers]);
 
   const pick = (kind: ClipKind, clip: ClipChoice) => {
     if (kind === 'sticker') {
@@ -119,9 +117,7 @@ export function Picker({
             </Clips>
           </Panel>
           <Panel here={tab === 'gif'}>
-            <Clips list={gifs} none="No GIFs yet" columns="grid-cols-2">
-              {(clip) => <GifChoice key={clip.id} clip={clip} on={tab === 'gif'} onPick={() => pick('gif', clip)} />}
-            </Clips>
+            <GifSearch on={tab === 'gif'} onPick={(clip) => pick('gif', clip)} />
           </Panel>
         </div>
       </div>
@@ -153,37 +149,5 @@ function Clips({
     <div className="h-full overflow-y-auto overscroll-contain">
       <div className={cn('grid gap-1.5 p-1', columns)}>{list?.map(children)}</div>
     </div>
-  );
-}
-
-/** Moves only while its own tab is open. */
-function GifChoice({ clip, on, onPick }: { clip: ClipChoice; on: boolean; onPick: () => void }) {
-  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
-  useEffect(() => {
-    if (!video) return;
-    if (on && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) video.play()?.catch(() => {});
-    else video.pause();
-  }, [on, video]);
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      aria-label={`Send GIF: ${clip.label}`}
-      title={clip.label}
-      onClick={onPick}
-      className="press focus-ring-in overflow-hidden rounded-lg bg-inset"
-      style={{ aspectRatio: `${clip.width} / ${clip.height}` }}
-    >
-      <video
-        ref={setVideo}
-        src={clip.url}
-        poster={clip.thumbUrl}
-        muted
-        loop
-        playsInline
-        preload="none"
-        className="h-full w-full object-cover"
-      />
-    </button>
   );
 }

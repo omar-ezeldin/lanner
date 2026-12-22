@@ -1,3 +1,4 @@
+import { searchGiphy } from './giphy';
 import { detectTextDirection } from '@/lib/bidi';
 import { normalizeSearchText } from '@/lib/format';
 import {
@@ -15,6 +16,7 @@ import {
   type BootstrapSnapshot,
   type ChatDetails,
   type ClipChoice,
+  type GifPage,
   type Contact,
   type ChatFilter,
   type ChatId,
@@ -159,6 +161,15 @@ function toChatSummary(details: ChatDetails): ChatSummary {
     ...summary
   } = details;
   return clone(summary);
+}
+
+const GIF_KEY = 'lanner.giphy-key';
+function savedGifKey(): string | null {
+  try {
+    return localStorage.getItem(GIF_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export class MockEngine implements Transport {
@@ -444,10 +455,25 @@ export class MockEngine implements Transport {
     return clone(DEMO_STICKERS);
   }
 
-  async searchGifs(input: { accountId: AccountId; query?: string }): Promise<ClipChoice[]> {
+  async searchGifs(input: { accountId: AccountId; query?: string; cursor?: string }): Promise<GifPage> {
     this.getAccountStore(input.accountId);
+    const key = savedGifKey();
+    if (key) return searchGiphy(key, input.query, input.cursor);
     const wanted = input.query?.trim().toLowerCase() ?? '';
-    return clone(DEMO_GIFS.filter((g) => g.label.toLowerCase().includes(wanted)));
+    return {
+      items: clone(DEMO_GIFS.filter((g) => g.label.toLowerCase().includes(wanted))),
+      needsKey: true,
+    };
+  }
+
+  async hasGifKey(): Promise<boolean> {
+    return savedGifKey() !== null;
+  }
+
+  /** Kept in this browser only. The engine keeps it in its own settings file. */
+  async setGifKey(input: { key: string | null }): Promise<void> {
+    if (input.key) localStorage.setItem(GIF_KEY, input.key);
+    else localStorage.removeItem(GIF_KEY);
   }
 
   async listContacts(input: { accountId: AccountId }): Promise<Contact[]> {

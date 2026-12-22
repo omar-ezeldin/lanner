@@ -1,6 +1,9 @@
-import { ChevronRight, DownloadCloud, Gauge, HardDriveDownload, Moon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ChevronRight, DownloadCloud, Gauge, HardDriveDownload, ImagePlay, Moon } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { GifKey } from '@/components/composer/GifKey';
 import { Avatar } from '@/components/ui/Avatar';
+import { Dialog } from '@/components/ui/Dialog';
 import { Switch } from '@/components/ui/Switch';
 import { useLannerStore } from '@/store/useLannerStore';
 
@@ -23,6 +26,15 @@ export function Settings() {
   const update = useLannerStore((s) => s.updateState);
   const setBackupModalOpen = useLannerStore((s) => s.setBackupModalOpen);
   const setUpdateModalOpen = useLannerStore((s) => s.setUpdateModalOpen);
+
+  const hasGifKey = useLannerStore((s) => s.hasGifKey);
+  const setGifKey = useLannerStore((s) => s.setGifKey);
+  const showNotice = useLannerStore((s) => s.showNotice);
+  const [gifKey, setHasKey] = useState(false);
+  const [gifOpen, setGifOpen] = useState(false);
+  useEffect(() => {
+    hasGifKey().then(setHasKey, () => {});
+  }, [hasGifKey]);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
@@ -59,6 +71,44 @@ export function Settings() {
         detail="Save your chats on this computer"
         onClick={() => setBackupModalOpen(true)}
       />
+      <Row
+        icon={<ImagePlay size={20} strokeWidth={1.75} />}
+        title="GIF search"
+        detail={gifKey ? 'Your GIPHY key is saved' : 'Needs a free GIPHY key'}
+        onClick={() => setGifOpen(true)}
+      />
+      {createPortal(
+        <Dialog open={gifOpen} onClose={() => setGifOpen(false)} title="GIF search" width={420}>
+          <div className="px-6 pt-2 pb-6">
+            {gifKey ? (
+              <p className="flex items-center justify-between gap-3 text-[14px] text-ink">
+                Your GIPHY key is saved on this computer.
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGifKey(null).then(
+                      () => setHasKey(false),
+                      () => showNotice('Couldn’t remove the key. Try again.'),
+                    );
+                  }}
+                  className="press focus-ring h-8 shrink-0 rounded-lg px-3 text-[13px] font-semibold text-danger hover:bg-hover"
+                >
+                  Remove
+                </button>
+              </p>
+            ) : (
+            <GifKey
+              onSaved={() => {
+                setHasKey(true);
+                setGifOpen(false);
+                showNotice('GIPHY key saved');
+              }}
+            />
+            )}
+          </div>
+        </Dialog>,
+        document.body,
+      )}
       <Row
         icon={<DownloadCloud size={20} strokeWidth={1.75} />}
         title="Updates"

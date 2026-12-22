@@ -6,6 +6,7 @@ import {
   type BootstrapSnapshot,
   type ChatDetails,
   type ClipChoice,
+  type GifPage,
   type Contact,
   type ChatFilter,
   type ChatId,
@@ -651,8 +652,16 @@ export class WsTransport implements Transport {
     return this.request<ClipChoice[]>('GET', '/api/stickers', { query: input });
   }
 
-  searchGifs(input: { accountId: AccountId; query?: string }): Promise<ClipChoice[]> {
-    return this.request<ClipChoice[]>('GET', '/api/gifs', { query: input });
+  searchGifs(input: { accountId: AccountId; query?: string; cursor?: string }): Promise<GifPage> {
+    return this.request<GifPage>('GET', '/api/gifs', { query: input });
+  }
+
+  async hasGifKey(): Promise<boolean> {
+    return (await this.request<{ saved: boolean }>('GET', '/api/gifs/key')).saved;
+  }
+
+  setGifKey(input: { key: string | null }): Promise<void> {
+    return this.request<void>('POST', '/api/gifs/key', { body: input });
   }
 
   listContacts(input: { accountId: AccountId }): Promise<Contact[]> {
