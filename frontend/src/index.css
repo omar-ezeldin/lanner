@@ -609,3 +609,13 @@
   display: block;
   animation: content-in calc(160ms * var(--slow, 1)) ease-out;
 }
+
+/* The same letters are drawn over the message box, with their marks (LiveMarks.tsx) */
+.letters-hidden {
+  -webkit-text-fill-color: transparent;
+}
+
+.letters-hidden::selection {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}

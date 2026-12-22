@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mentionPlace, parseBlocks, parseInline, withoutMarks } from '@/lib/markup';
+import { markPieces, mentionPlace, parseBlocks, parseInline, withoutMarks } from '@/lib/markup';
 
 const t = (text: string) => ({ kind: 'text', text });
 
@@ -24,6 +24,15 @@ describe('WhatsApp marks', () => {
     );
     expect(parseBlocks('x\n\ny')).toEqual([{ kind: 'plain', inside: [t('x\n\ny')] }]);
     expect(parseBlocks('```a\n- b```')).toEqual([{ kind: 'plain', inside: [{ kind: 'code', text: 'a\n- b' }] }]);
+  });
+  it('shows them while they are written, and never changes the text', () => {
+    expect(markPieces('a *b _c_*').map((p) => [p.text, p.looks.join()])).toEqual([
+      ['a ', ''], ['*', 'mark'], ['b ', 'bold'], ['_', 'bold,mark'], ['c', 'bold,italic'], ['_', 'bold,mark'], ['*', 'mark'],
+    ]);
+    expect(markPieces('> so').map((p) => [p.text, p.looks.join()])).toEqual([['> ', 'mark'], ['so', 'quote']]);
+    for (const text of ['', '\n\n', ' x\n', '2*3*4', '*open', '```a\n- *b*```\n1. x', '> *مهم* 😀 `x`\n\n- ~d~\n', '**a**', '10×~x~ https://a.b/c_d_e', '```', '`a']) {
+      expect(markPieces(text).map((p) => p.text).join('')).toBe(text);
+    }
   });
   it('drops them for the chat list', () => {
     expect(withoutMarks('*Hello* _you_ `x`')).toBe('Hello you x');

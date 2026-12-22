@@ -63,6 +63,54 @@ export function parseBlocks(text: string): Block[] {
   return out;
 }
 
+export type Look = 'mark' | 'bold' | 'italic' | 'struck' | 'code' | 'quote' | 'link';
+export interface Piece {
+  text: string;
+  looks: readonly Look[];
+}
+
+/**
+ * The text as it stands, cut where it looks different, for showing the marks while they are
+ * written. The pieces put together are always the text itself.
+ */
+export function markPieces(text: string): Piece[] {
+  const out: Piece[] = [];
+  const add = (piece: string, looks: readonly Look[]) => {
+    if (piece) out.push({ text: piece, looks });
+  };
+  const inline = (part: string, looks: readonly Look[]) => {
+    let from = 0;
+    for (const m of part.matchAll(INLINE)) {
+      const mark = m[1] !== undefined ? '```' : m[2] !== undefined ? '`' : m[6];
+      const look = m[3] ? 'link' : m[6] ? NAMES[m[6] as keyof typeof NAMES] : mark ? 'code' : null;
+      if (!look) continue;
+      add(part.slice(from, m.index), looks);
+      from = m.index + m[0].length;
+      if (!mark) {
+        add(m[0], [...looks, look]);
+        continue;
+      }
+      add(mark, [...looks, 'mark']);
+      const inside = m[0].slice(mark.length, -mark.length);
+      if (look === 'code') add(inside, [...looks, look]);
+      else inline(inside, [...looks, look]);
+      add(mark, [...looks, 'mark']);
+    }
+    add(part.slice(from), looks);
+  };
+  let from = 0;
+  // Lines, with the ones of a code block together, as parseBlocks reads them
+  for (const line of text.matchAll(/(?:```[^]+?```|[^\n])+/g)) {
+    add(text.slice(from, line.index), []);
+    from = line.index + line[0].length;
+    const start = /^(?:(>)|[*\-•]|\d{1,3}\.) (?=\S)/.exec(line[0]);
+    if (start) add(start[0], ['mark']);
+    inline(line[0].slice(start?.[0].length ?? 0), start?.[1] ? ['quote'] : []);
+  }
+  add(text.slice(from), []);
+  return out;
+}
+
 /** The same text without its marks, for one line in the chat list. */
 export function withoutMarks(text: string): string {
   if (!/[*_~`>]/.test(text)) return text;

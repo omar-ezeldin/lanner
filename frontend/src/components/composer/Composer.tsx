@@ -18,6 +18,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Picker, type ClipKind } from '@/components/composer/Picker';
 import { NewPoll } from '@/components/composer/NewPoll';
 import { PhotoEditor } from '@/components/modals/PhotoEditor';
+import { LiveMarks } from '@/components/composer/LiveMarks';
 import { Caret } from '@/components/ui/Caret';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
@@ -844,76 +845,79 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
             >
               <Smile size={21} strokeWidth={1.75} aria-hidden="true" />
             </IconButton>
-            <textarea
-              ref={(el) => {
-                textareaRef.current = el;
-                setMessageBox(el);
-              }}
-              name="message-composer"
-              rows={1}
-              dir="auto"
-              value={draft}
-              aria-label={isEditing ? 'Edit message' : 'Write a message'}
-              placeholder={
-                attached.length > 0 ? 'Add a caption' : isEditing ? (target?.media ? 'Edit caption' : 'Edit message') : 'Write a message'
-              }
-              onChange={(e) => {
-                setDraft(chatId, e.target.value);
-                setCursor(e.target.selectionStart);
-                if (e.target.value.trim()) emitComposingThrottled(chatId);
-                else emitPaused(chatId);
-              }}
-              aria-autocomplete="list"
-              aria-controls={suggesting ? LIST_ID : undefined}
-              aria-activedescendant={suggesting && choice >= 0 ? optionId(choice) : undefined}
-              onSelect={(e) => {
-                const { selectionStart: from, selectionEnd: to } = e.currentTarget;
-                // Nothing is offered over a marked piece of text
-                setCursor(from === to ? from : Infinity);
-              }}
-              onBlur={() => {
-                if (lastPresenceStateRef.current === 'composing') emitPaused(chatId);
-              }}
-              onPaste={(e) => {
-                if (e.clipboardData.files.length === 0) return;
-                e.preventDefault();
-                void addFiles(e.clipboardData.files);
-              }}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if (suggesting && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
-                  const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
-                  const known = step !== 0 || e.key === 'Escape' || (['Enter', 'Tab'].includes(e.key) && choice >= 0);
-                  if (known) {
+            <div className="relative flex min-w-0 flex-1">
+              <textarea
+                ref={(el) => {
+                  textareaRef.current = el;
+                  setMessageBox(el);
+                }}
+                name="message-composer"
+                rows={1}
+                dir="auto"
+                value={draft}
+                aria-label={isEditing ? 'Edit message' : 'Write a message'}
+                placeholder={
+                  attached.length > 0 ? 'Add a caption' : isEditing ? (target?.media ? 'Edit caption' : 'Edit message') : 'Write a message'
+                }
+                onChange={(e) => {
+                  setDraft(chatId, e.target.value);
+                  setCursor(e.target.selectionStart);
+                  if (e.target.value.trim()) emitComposingThrottled(chatId);
+                  else emitPaused(chatId);
+                }}
+                aria-autocomplete="list"
+                aria-controls={suggesting ? LIST_ID : undefined}
+                aria-activedescendant={suggesting && choice >= 0 ? optionId(choice) : undefined}
+                onSelect={(e) => {
+                  const { selectionStart: from, selectionEnd: to } = e.currentTarget;
+                  // Nothing is offered over a marked piece of text
+                  setCursor(from === to ? from : Infinity);
+                }}
+                onBlur={() => {
+                  if (lastPresenceStateRef.current === 'composing') emitPaused(chatId);
+                }}
+                onPaste={(e) => {
+                  if (e.clipboardData.files.length === 0) return;
+                  e.preventDefault();
+                  void addFiles(e.clipboardData.files);
+                }}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (suggesting && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+                    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+                    const known = step !== 0 || e.key === 'Escape' || (['Enter', 'Tab'].includes(e.key) && choice >= 0);
+                    if (known) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.nativeEvent.stopImmediatePropagation();
+                      if (step) setChoice(choice < 0 ? (step > 0 ? 0 : suggestions.length - 1) : (choice + step + suggestions.length) % suggestions.length);
+                      else if (e.key === 'Escape') setShut(typed!.start);
+                      else complete(suggestions[choice]!);
+                      return;
+                    }
+                  }
+                  if (draft === '' && attached.length === 0 && !isEditing && holdSpace(e)) {
                     e.preventDefault();
-                    e.stopPropagation();
-                    e.nativeEvent.stopImmediatePropagation();
-                    if (step) setChoice(choice < 0 ? (step > 0 ? 0 : suggestions.length - 1) : (choice + step + suggestions.length) % suggestions.length);
-                    else if (e.key === 'Escape') setShut(typed!.start);
-                    else complete(suggestions[choice]!);
                     return;
                   }
-                }
-                if (draft === '' && attached.length === 0 && !isEditing && holdSpace(e)) {
-                  e.preventDefault();
-                  return;
-                }
-                if (
-                  (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
-                  !e.ctrlKey &&
-                  !e.altKey &&
-                  !e.metaKey &&
-                  (e.shiftKey || composer.mode === 'reply' ? stepThroughReplies : stepThroughOwnMessages)(e.key === 'ArrowUp' ? -1 : 1)
-                ) {
-                  e.preventDefault();
-                } else if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  if (!e.repeat) void submit();
-                }
-              }}
-              className="min-h-10 flex-1 resize-none bg-transparent px-1.5 py-[9px] text-[15px] leading-[22px] text-ink outline-none placeholder:text-ink3"
-            />
-            <Caret key={chatId} />
+                  if (
+                    (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+                    !e.ctrlKey &&
+                    !e.altKey &&
+                    !e.metaKey &&
+                    (e.shiftKey || composer.mode === 'reply' ? stepThroughReplies : stepThroughOwnMessages)(e.key === 'ArrowUp' ? -1 : 1)
+                  ) {
+                    e.preventDefault();
+                  } else if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    if (!e.repeat) void submit();
+                  }
+                }}
+                className="min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-[9px] text-[15px] leading-[22px] text-ink outline-none placeholder:text-ink3"
+              />
+              <Caret key={chatId} />
+              <LiveMarks text={draft} field={textareaRef} />
+            </div>
             <button
               type="button"
               aria-label={isEditing ? 'Save' : canSend ? 'Send' : 'Record a voice message'}

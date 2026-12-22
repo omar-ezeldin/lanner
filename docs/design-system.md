@@ -163,3 +163,7 @@ Sources: [Apple, context menus](https://developer.apple.com/design/human-interfa
 ## Emoji from a file
 
 Lanner shows the computer's own emoji, unless the person chooses a font file in Settings > Emoji (`frontend/src/lib/emojiFont.ts`). The file is copied into the app's own storage on that computer. Such fonts belong to others: none is ever in this repository, the installer, the website or a test page (`.gitignore` keeps them out). Only emoji use it; digits, © and ™ stay in the text font. Firefox can't draw fonts made of bitmaps, the installed app and Chrome can.
+
+### Marks in the message box
+
+`*bold*`, `_italic_`, `~struck~`, `` `code` ``, quotes, lists and links are shown while they are written, with the marks pale. The box stays an ordinary `<textarea>` with its own cursor, undo and paste; its letters are hidden and the same text is drawn over them (`composer/LiveMarks.tsx`). So no look there may change how wide a letter is: bold is a thicker outline, code keeps the font. Texts over 5,000 characters stay plain.
