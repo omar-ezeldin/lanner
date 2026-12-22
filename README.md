@@ -1,20 +1,22 @@
 # Lanner
 
-A fast, lightweight, multi-account desktop WhatsApp client built with **Go**, **Wails v3**, and **React** — designed with a **Crafted Warm Minimal** aesthetic, native-feeling fluid motion, and strict local-first data isolation.
+An independent WhatsApp app for Windows, named after a falcon. Built with **Go**, **Wails v3** and **React**.
 
-> **Status:** Phase 1 — Frontend UI, design system, motion choreography, and typed `Transport` / `MockEngine` running in the browser. See the [Roadmap](#roadmap) for backend and desktop milestones.
+![Lanner with made-up chats](site/shots/chats.webp)
 
----
+- **Reads quietly.** No blue ticks, no "online", no "typing", until you turn it off.
+- **Chats, status, channels, groups and communities**, with several accounts side by side.
+- **Your chats stay on your computer**, in a database per account. Lanner has no server of its own.
+- **Arabic and English**, each message its own way round.
+- **Every movement plays back in reverse**, on `transform` and `opacity` only, and stands still when Windows asks for less motion.
 
-## Philosophy: Crafted Warm Minimal
+It can't call, it can't open photos that are to be seen once, and it only runs on Windows so far. WhatsApp doesn't support apps like this one and may block a number that uses one.
 
-Most chat clients feel either bloated like a browser tab pretending to be an app or sterile like a spreadsheet. Lanner takes a calmer approach:
+## Install
 
-- **Warm Obsidian (dark, default):** `#111110` canvas, `#181816` sidebar, `#21211E` elevated bubbles and cards, subtle `rgba(255, 255, 255, 0.07)` 1px hairlines.
-- **Warm Alabaster (light):** `#F8F7F4` canvas, `#FFFFFF` cards and bubbles, `#E9E6DF` hairlines.
-- **Restrained Jade/Emerald accent:** `#10B981` (light) / `#34D399` (dark) reserved for primary actions, active states, unread counts, and status confirmation.
-- **First-class bilingual typography:** `Plus Jakarta Sans` paired with `IBM Plex Sans Arabic`, tabular numerals for timestamps and voice durations, and automatic per-message RTL/LTR bidi detection.
-- **Quiet, physical motion:** GPU-composited transitions (`transform`, `opacity`), centralized springs, `prefers-reduced-motion` compliance, and zero janky layout thrashing.
+Take the newest `…-windows-amd64-setup.exe` from [Releases](https://github.com/omar-ezeldin/lanner/releases). Windows warns you the first time, because the installer has no certificate yet: "More info", then "Run anyway". From then on it updates itself when you close it.
+
+**Lanner Canary** gets every change first and lives beside **Lanner**, with its own chats and settings.
 
 ---
 
@@ -25,9 +27,9 @@ Most chat clients feel either bloated like a browser tab pretending to be an app
 | **Frontend UI** | React 19, TypeScript, Vite, Tailwind CSS | Views, virtualized lists, composer, media lightbox, command palette |
 | **State & Motion** | Zustand, `motion/react` | Client state backed strictly by `Transport`, spring choreography |
 | **Icons & Fonts** | Lucide, `Plus Jakarta Sans`, `IBM Plex Sans Arabic` | Minimal iconography and bilingual typography |
-| **Core Engine** *(Phase 2)* | Go 1.26+, `whatsmeow` | Multi-device WhatsApp protocol, local events, media pipeline |
-| **Storage** *(Phase 2)* | SQLite (WAL + FTS5) | Per-account isolated DBs, `<5ms` search across 100k+ messages |
-| **Desktop Shell** *(Phase 3)* | Wails v3 (system WebView) | Native tray, Tray Sleep, notifications, installers, auto-updater |
+| **Core Engine** | Go 1.26+, `whatsmeow` | Multi-device WhatsApp protocol, local events, media pipeline |
+| **Storage** | SQLite (WAL + FTS5) | Per-account isolated DBs, `<5ms` search across 100k+ messages |
+| **Desktop Shell** | Wails v3 (system WebView) | Native tray, Tray Sleep, notifications, installers, auto-updater |
 | **Testing** | Vitest, Playwright | Unit/integration tests, visual & motion QA |
 
 ---
@@ -44,22 +46,17 @@ Most chat clients feel either bloated like a browser tab pretending to be an app
 │  └─────────────────────────┬──────────────────────────┘  │
 │                            │ RPC + Real-Time Event Stream │
 │  ┌─────────────────────────┴──────────────────────────┐  │
-│  │         Go Engine (Phase 2) / MockEngine (Phase 1) │  │
+│  │         Go Engine  /  MockEngine (demo)            │  │
 │  │  whatsmeow · SQLite WAL+FTS5 · Media · Updater     │  │
 │  └────────────────────────────────────────────────────┘  │
 └──────────────────────────────────────────────────────────┘
 ```
 
-All UI components communicate exclusively through the typed `Transport` interface (`frontend/src/transport/`). Phase 1 runs a deterministic in-memory `MockEngine` behind that contract; Phase 2/3 swap in the Go/Wails adapter with zero rewrites to React views.
-
-Target memory footprint on desktop:
-- **Tray Sleep** (WebView destroyed, Go engine connected): **~25–40 MB** (~200ms reopen)
-- **Windows (WebView2):** ~110–170 MB idle / ~180–280 MB active
-- **macOS / Linux (WebKit):** ~70–120 MB typical
+All UI components communicate exclusively through the typed `Transport` interface (`frontend/src/transport/`). The demo in the browser runs a `MockEngine` with made-up chats behind that contract; the desktop app runs the Go engine.
 
 ---
 
-## Quick Start (Phase 1)
+## Work on it
 
 Requires **Node.js 22+** and **pnpm 10+**.
 
@@ -88,33 +85,16 @@ For interactive motion debugging in development, open the built-in Motion Inspec
 
 ```text
 lanner/
-├── frontend/          # Phase 1: React + TypeScript + Vite client (MockEngine + UI)
-├── backend/           # Phase 2: Go core engine (whatsmeow, SQLite WAL+FTS5, local API)
-├── desktop/           # Phase 3: Wails v3 shell, tray sleep, installers, updater
+├── frontend/          # React + TypeScript + Vite client (MockEngine + UI)
+├── backend/           # Go core engine (whatsmeow, SQLite WAL+FTS5, local API)
+├── desktop/           # Wails v3 shell, tray sleep, installers, updater
+├── site/              # The website
 ├── docs/              # Architecture, contracts, design system, motion, DB, releases, ADRs
 ├── .github/           # Issue/PR templates and CI/Release workflows
 ├── AGENTS.md          # Hard invariants and conventions for contributors & AI agents
 ├── CONTRIBUTING.md    # Branching, testing, Stable vs Canary workflow, commit style
 └── LICENSE            # MIT License
 ```
-
----
-
-## Roadmap
-
-- **Phase 1 — Frontend & Motion Craft (Active)**
-  - Warm Obsidian / Warm Alabaster theme system, bilingual RTL/LTR typography
-  - Multi-account rail, chat list, virtualized timeline, morphing composer dock, voice player, polls, photo lightbox, slide-out info drawer, command palette
-  - Typed `Transport` contract, `MockEngine` with realistic English & Arabic threads, Zustand stores
-  - Vitest unit tests, Playwright visual/motion checks, and `0.25x` Motion Inspector
-- **Phase 2 — Go Core Engine** *(see [backend/README.md](backend/README.md))*
-  - Go 1.26+ engine with `whatsmeow`, QR pairing, multi-account isolation
-  - SQLite WAL + FTS5 full-text search, WebP thumbnail cache, atomic backups & exports
-  - Local HTTP + WebSocket adapter implementing the exact `Transport` contract
-- **Phase 3 — Wails v3 Desktop Shell & Releases** *(see [desktop/README.md](desktop/README.md))*
-  - System tray with Tray Sleep, native notifications, CGO-free Windows build (`purego`)
-  - Side-by-side **Stable** (`com.lanner.stable`) and **Canary** (`com.lanner.canary`) channels
-  - Cross-platform installers (Windows NSIS, macOS `.dmg`/`.app`/`.tar.gz`, Linux `.deb`/`.AppImage`) and Ed25519-signed auto-updater
 
 ---
 
