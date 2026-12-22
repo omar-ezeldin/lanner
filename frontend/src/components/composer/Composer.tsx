@@ -1,7 +1,8 @@
-import { Check, FileText, Image as ImageIcon, Mic, Plus, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
+import { Check, FileText, Image as ImageIcon, Mic, Pencil, Plus, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Picker, type ClipKind } from '@/components/composer/Picker';
+import { PhotoEditor } from '@/components/modals/PhotoEditor';
 import { Caret } from '@/components/ui/Caret';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
@@ -11,6 +12,7 @@ import { cn } from '@/lib/cn';
 import type { DroppedFiles } from '@/lib/useFileDrop';
 import { focusMessageBox, setMessageBox } from '@/lib/focus';
 import { formatBytes, formatDuration } from '@/lib/format';
+import { drawOnto, type Mark } from '@/lib/marks';
 import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
@@ -24,6 +26,7 @@ const MAX_FILE_BYTES = 64 * 1024 * 1024;
 
 /** A file that was chosen, pasted or dropped, and not sent yet. */
 interface Attached {
+  id: number;
   file: File;
   url: string;
   kind: 'image' | 'video' | 'document';
@@ -32,17 +35,26 @@ interface Attached {
   durationMs?: number;
   width: number;
   height: number;
+  /** The photo without what was drawn on it, and the drawing: it can be changed again. */
+  original?: { file: File; url: string };
+  marks?: Mark[];
 }
+
+let lastId = 0;
+const release = ({ url, original }: Attached) => {
+  URL.revokeObjectURL(url);
+  if (original) URL.revokeObjectURL(original.url);
+};
 
 async function readAttached(file: File): Promise<Attached> {
   const url = URL.createObjectURL(file);
-  const plain: Attached = { file, url, kind: 'document', width: 0, height: 0 };
+  const plain: Attached = { id: ++lastId, file, url, kind: 'document', width: 0, height: 0 };
   if (file.type.startsWith('video/')) return readVideo(plain);
   if (!file.type.startsWith('image/')) return plain;
   return new Promise((resolve) => {
     const probe = new Image();
     probe.onload = () =>
-      resolve({ file, url, kind: 'image', width: probe.naturalWidth, height: probe.naturalHeight });
+      resolve({ ...plain, kind: 'image', width: probe.naturalWidth, height: probe.naturalHeight });
     probe.onerror = () => resolve(plain);
     probe.src = url;
   });
@@ -130,6 +142,8 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
   const [plusAt, setPlusAt] = useState<MenuPoint | null>(null);
   const [emojiAt, setEmojiAt] = useState<MenuPoint | null>(null);
   const [attached, setAttached] = useState<Attached[]>([]);
+  /** The attached photo that is being drawn on. */
+  const [editing, setEditing] = useState<number | null>(null);
   const [recordingMs, setRecordingMs] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -228,7 +242,7 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
       emitPaused(before);
       activePresenceChatRef.current = chatId;
       setAttached((files) => {
-        for (const f of files) URL.revokeObjectURL(f.url);
+        for (const f of files) release(f);
         return files.length > 0 ? [] : files;
       });
     }
@@ -327,6 +341,9 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
         return;
       }
       setAttached([]);
+      setEditing(null);
+      // An offer to bring a drawing back is too late now
+      useLannerStore.getState().hideNotice();
       // The text goes with the first one, as its caption
       for (const [i, { file, url, kind, thumbUrl, durationMs, width, height }] of files.entries()) {
         const caption = i === 0 ? text : '';
@@ -411,13 +428,30 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
     });
   };
 
+  const finishEditing = async (item: Attached, marks: Mark[]) => {
+    const clean = item.original ?? { file: item.file, url: item.url };
+    try {
+      const file = marks.length > 0 ? await drawOnto(clean.file, clean.url, marks) : clean.file;
+      const url = marks.length > 0 ? URL.createObjectURL(file) : clean.url;
+      if (item.original && item.url !== url) URL.revokeObjectURL(item.url);
+      const done: Attached = { ...item, file, url, marks, original: marks.length > 0 ? clean : undefined };
+      setAttached((now) => now.map((a) => (a.id === item.id ? done : a)));
+      // The new picture is there before the large one lands on it
+      await new Promise(requestAnimationFrame);
+      setEditing(null);
+      focusMessageBox();
+    } catch {
+      showNotice('This photo is too large to draw on. It is unchanged.');
+    }
+  };
+
   /** One layer per press. True when there was one. */
   const closeOne = (): boolean => {
     if (isRecording) {
       emitPaused(chatId);
       clearComposerTarget();
     } else if (attached.length > 0) {
-      for (const f of attached) URL.revokeObjectURL(f.url);
+      for (const f of attached) release(f);
       setAttached([]);
     } else if (isReplying || isEditing) clearComposerTarget();
     else return false;
@@ -447,8 +481,9 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
             <Strip key="files">
               <Files
                 files={attached}
+                onEdit={setEditing}
                 onRemove={(i) => {
-                  URL.revokeObjectURL(attached[i]!.url);
+                  release(attached[i]!);
                   setAttached(attached.filter((_, k) => k !== i));
                   focusMessageBox();
                 }}
@@ -667,6 +702,26 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
           e.target.value = '';
         }}
       />
+      <AnimatePresence>
+        {attached
+          .filter((a) => a.id === editing)
+          .map((item) => (
+            <PhotoEditor
+              key={item.id}
+              url={item.original?.url ?? item.url}
+              width={item.width}
+              height={item.height}
+              marks={item.marks ?? []}
+              from={() => document.querySelector(`[data-attached="${item.id}"]`)}
+              onDone={(marks) => void finishEditing(item, marks)}
+              onClose={(unsaved) => {
+                setEditing(null);
+                focusMessageBox();
+                if (unsaved) showNotice('Drawing not kept', () => void finishEditing(item, unsaved));
+              }}
+            />
+          ))}
+      </AnimatePresence>
       <Menu at={plusAt} label="Attach" onClose={closePlus}>
         <MenuItem
           icon={ImageIcon}
@@ -695,12 +750,37 @@ export function Composer({ chatId, onHeightChange, onShowMessage, dropped, onDro
   );
 }
 
-function Files({ files, onRemove }: { files: Attached[]; onRemove: (index: number) => void }) {
+function Files({
+  files,
+  onRemove,
+  onEdit,
+}: {
+  files: Attached[];
+  onRemove: (index: number) => void;
+  onEdit: (id: number) => void;
+}) {
   return (
     <ul className="flex gap-2 overflow-x-auto pb-1">
-      {files.map(({ file, url, kind, thumbUrl, durationMs }, i) => (
-        <li key={url} className="content-in relative shrink-0">
-          {kind !== 'document' ? (
+      {files.map(({ id, file, url, kind, thumbUrl, durationMs }, i) => (
+        <li key={id} className="content-in relative shrink-0">
+          {kind === 'image' && file.type !== 'image/gif' ? (
+            <button
+              type="button"
+              data-attached={id}
+              aria-label={`Draw or write on ${file.name}`}
+              title="Draw or write on it"
+              onClick={() => onEdit(id)}
+              className="press focus-ring block rounded-[14px]"
+            >
+              <img src={url} alt="" className="h-20 w-20 rounded-[14px] object-cover" />
+              <span
+                aria-hidden="true"
+                className="absolute bottom-1 left-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/65 text-white"
+              >
+                <Pencil size={13} strokeWidth={2} />
+              </span>
+            </button>
+          ) : kind !== 'document' ? (
             <>
               <img src={thumbUrl ?? url} alt={file.name} className="h-20 w-20 rounded-[14px] object-cover" />
               {kind === 'video' && (

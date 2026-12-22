@@ -66,6 +66,7 @@ None at the moment. The filters, rows and panes move with `transform` instead, w
 - **Photo viewer:** photos lie side by side; next and previous move the row (320 ms), and back is the reverse.
 - **Emoji, stickers, GIFs:** lie side by side in one window; the row slides to the chosen one and back.
 - **GIFs:** run only in view and while the window is looked at; with reduced motion they wait for a press.
+- **Drawing on a photo:** the photo grows out of its small picture and goes back into it. The pen writes straight into the picture; undo and redo fade a mark out and in.
 - **Voice progress:** The played bars show through a window that slides over them. The line is one long browser animation (`motion/useVoiceProgress.ts`), so it glides between pixels; a click makes it slide there. Pausing keeps the place.
 - **Text cursor:** slides to its next place in 90 ms and blinks softly (`ui/Caret.tsx`), in every text field. A password that is hidden keeps the browser's own.
 - **Message buttons:** two small ones beside the bubble that is pointed at, never on top of it.
