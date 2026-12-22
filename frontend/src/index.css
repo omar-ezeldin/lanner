@@ -209,6 +209,25 @@
   }
 }
 
+.loading-bar {
+  transform: translateX(75%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading-bar {
+    animation: loading-bar calc(1400ms * var(--slow, 1)) cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+}
+
+@keyframes loading-bar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
 .shapes-in {
   animation: fade-in 200ms var(--ease) 300ms backwards;
 }
