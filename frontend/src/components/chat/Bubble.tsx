@@ -196,7 +196,11 @@ export const Bubble = memo(function Bubble({
             'bubble relative max-w-full min-w-0 rounded-[10px] text-ink',
             highlighted && 'bubble-lit',
             first && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
-            image || quote ? 'p-1' : 'px-2.5 py-1.5',
+            image || quote
+              ? 'p-1'
+              : voice || file || poll
+                ? 'px-2.5 py-1.5'
+                : 'px-2.5 pt-[5px] pb-[7px]', // Letters sit low in their line
           )}
         >
           {first && <Tail fromMe={fromMe} />}
@@ -283,7 +287,7 @@ export const Bubble = memo(function Bubble({
             {poll && <Poll message={message} />}
 
             {deleted ? (
-              <p className="flex items-end gap-2 text-[14px] leading-[21px] text-(--meta)">
+              <p className="flex items-baseline gap-2 text-[14px] leading-[21px] text-(--meta)">
                 <Ban size={15} strokeWidth={1.75} aria-hidden="true" className="mb-[3px] shrink-0" />
                 <span className="flex-1 italic">{messagePreview(message)}</span>
                 {meta}
@@ -379,7 +383,7 @@ function TextWithTime({
         <span data-text>{renderText(text)}</span>
         {!rtl && <span aria-hidden="true" className="inline-block h-3" style={{ width }} />}
       </p>
-      <span className={rtl ? 'pb-0.5' : cn('absolute bottom-px', inset ? 'right-1.5' : 'right-0')}>
+      <span className={rtl ? 'mb-px translate-y-px' : cn('absolute -bottom-0.5', inset ? 'right-1.5' : 'right-0')}>
         {meta}
       </span>
     </div>
@@ -523,6 +527,10 @@ function Voice({ message, meta }: { message: MessageRecord; meta?: React.ReactNo
       }}
       onCycleSpeed={cycleVoiceSpeed}
       onFinished={finish}
+      onHold={(ratio) => {
+        // Not when another one has started meanwhile
+        if (useLannerStore.getState().voicePlayback.activeMessageId === message.id) seekVoiceNote(ratio);
+      }}
     />
   );
 }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
 import { EXIT, SPRING_SNAPPY, scaleTransitionForSlowMo } from '@/motion/springs';
+import { useVoiceProgress } from '@/motion/useVoiceProgress';
 import { useLannerStore, VOICE_SPEEDS, type VoiceSpeed } from '@/store/useLannerStore';
 
 export function resampleWaveform(samples: number[], targetCount = 34): number[] {
@@ -40,6 +41,8 @@ interface VoiceNoteProps {
   onSeek: (ratio: number) => void;
   onCycleSpeed: () => void;
   onFinished: () => void;
+  /** Remembers where it stopped. */
+  onHold: (ratio: number) => void;
 }
 
 /** From one speed to the next: close enough that the button is never empty, far enough that only one shows. */
@@ -63,89 +66,47 @@ export function VoiceNote({
   onSeek,
   onCycleSpeed,
   onFinished,
+  onHold,
 }: VoiceNoteProps) {
   const slowMo = useLannerStore((s) => s.slowMo);
   const leave = scaleTransitionForSlowMo(EXIT, slowMo);
   const snappy = scaleTransitionForSlowMo(SPRING_SNAPPY, slowMo);
   const trackRef = useRef<HTMLDivElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
-  const playedRef = useRef<HTMLDivElement>(null);
-  const playedBarsRef = useRef<HTMLDivElement>(null);
-  const playheadRef = useRef<HTMLDivElement>(null);
-  const progressRef = useRef(isActive ? storeProgress : 0);
   const draggingRef = useRef(false);
 
-  const applyProgressToDom = useCallback(
+  const onShow = useCallback(
     (ratio: number) => {
-      const clamped = Math.max(0, Math.min(1, ratio));
-      progressRef.current = clamped;
+      const percent = String(Math.round(ratio * 100));
       const track = trackRef.current;
-      if (track) {
-        const percent = String(Math.round(clamped * 100));
-        if (track.getAttribute('aria-valuenow') !== percent) {
-          track.setAttribute('aria-valuenow', percent);
-        }
+      if (track && track.getAttribute('aria-valuenow') !== percent) {
+        track.setAttribute('aria-valuenow', percent);
       }
-      // The played bars show through a window that slides over them: the window
-      // moves one way and its content the other, so the bars stand still
-      const rest = (1 - clamped) * 100;
-      if (playedRef.current) {
-        playedRef.current.style.transform = `translate3d(${-rest}%, 0, 0)`;
-      }
-      if (playedBarsRef.current) {
-        playedBarsRef.current.style.transform = `translate3d(${rest}%, 0, 0)`;
-      }
-      if (playheadRef.current) {
-        playheadRef.current.style.transform = `translate3d(${clamped * 100}%, 0, 0)`;
-      }
-      if (timeRef.current) {
-        const label = voiceTime(clamped, durationMs);
-        // Once a second, not every frame: each write lays the text out again
-        if (timeRef.current.textContent !== label) {
-          timeRef.current.textContent = label;
-        }
+      // Only when the text changes: each write lays the text out again
+      const label = voiceTime(ratio, durationMs);
+      if (timeRef.current && timeRef.current.textContent !== label) {
+        timeRef.current.textContent = label;
       }
     },
     [durationMs],
   );
+  const { windowRef, barsRef, lineRef, now, moveTo } = useVoiceProgress({
+    durationMs,
+    playing: isActive && isPlaying,
+    saved: isActive ? storeProgress : 0,
+    speed,
+    onShow,
+    onFinished,
+  });
 
-  // Keep DOM refs aligned when inactive or after external seek/reset
+  // Scrolled out of the list while it plays: keep the place
+  const keepRef = useRef<() => void>(() => {});
   useEffect(() => {
-    if (!isPlaying && !draggingRef.current) {
-      applyProgressToDom(isActive ? storeProgress : 0);
-    } else if (isActive && !draggingRef.current) {
-      applyProgressToDom(storeProgress);
-    }
-  }, [applyProgressToDom, isActive, isPlaying, storeProgress]);
-
-  // Smooth 60fps playback animation driven by performance.now()
-  useEffect(() => {
-    if (!isPlaying || !isActive) return;
-
-    let rafId = 0;
-    let lastTs = performance.now();
-    const safeDuration = Math.max(1000, durationMs);
-
-    const tick = (now: number) => {
-      const dt = Math.max(0, now - lastTs);
-      lastTs = now;
-      if (!draggingRef.current) {
-        const next = progressRef.current + (dt * speed) / safeDuration;
-        if (next >= 1) {
-          applyProgressToDom(0);
-          onFinished();
-          return;
-        }
-        applyProgressToDom(next);
-      }
-      rafId = window.requestAnimationFrame(tick);
+    keepRef.current = () => {
+      if (isActive && isPlaying) onHold(now());
     };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-    };
-  }, [applyProgressToDom, durationMs, isActive, isPlaying, onFinished, speed]);
+  });
+  useEffect(() => () => keepRef.current(), []);
 
   const ratioFromClientX = (clientX: number) => {
     const track = trackRef.current;
@@ -159,22 +120,18 @@ export function VoiceNote({
     e.preventDefault();
     draggingRef.current = true;
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    const ratio = ratioFromClientX(e.clientX);
-    applyProgressToDom(ratio);
+    moveTo(ratioFromClientX(e.clientX));
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current) return;
-    const ratio = ratioFromClientX(e.clientX);
-    applyProgressToDom(ratio);
+    moveTo(ratioFromClientX(e.clientX), false);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current) return;
     draggingRef.current = false;
-    const ratio = ratioFromClientX(e.clientX);
-    applyProgressToDom(ratio);
-    onSeek(ratio);
+    onSeek(ratioFromClientX(e.clientX));
   };
 
   const handlePointerCancel = () => {
@@ -216,7 +173,11 @@ export function VoiceNote({
   const playButton = (
         <button
           type="button"
-          onClick={onTogglePlay}
+          onClick={() => {
+            // Pausing keeps the place
+            if (isPlaying) onHold(now());
+            onTogglePlay();
+          }}
           aria-label={isPlaying ? 'Pause voice note' : 'Play voice note'}
           className={cn(
             'press',
@@ -292,10 +253,10 @@ export function VoiceNote({
           onKeyDown={(e) => {
             if (e.key === 'ArrowRight') {
               e.preventDefault();
-              onSeek(progressRef.current + 0.05);
+              onSeek(now() + 0.05);
             } else if (e.key === 'ArrowLeft') {
               e.preventDefault();
-              onSeek(progressRef.current - 0.05);
+              onSeek(now() - 0.05);
             } else if (e.key === 'Home') {
               e.preventDefault();
               onSeek(0);
@@ -330,15 +291,13 @@ export function VoiceNote({
 
           {/* Played bars, seen through a window that slides over them */}
           <div
-            ref={playedRef}
+            ref={windowRef}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden"
-            style={{ transform: `translate3d(${(initialRatio - 1) * 100}%, 0, 0)` }}
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-[1px]"
           >
           <div
-            ref={playedBarsRef}
+            ref={barsRef}
             className="flex h-full w-full items-center gap-[3.5px]"
-            style={{ transform: `translate3d(${(1 - initialRatio) * 100}%, 0, 0)` }}
           >
             {waveformBars.map((amp, idx) => {
               const heightPct = Math.round(
@@ -359,23 +318,21 @@ export function VoiceNote({
           </div>
 
           {/* Slim bubble-matched vertical playhead needle (GPU translate3d only) */}
-          {isActive && (
-            <div
-              ref={playheadRef}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0.5 inset-x-0"
-              style={{ transform: `translate3d(${initialRatio * 100}%, 0, 0)` }}
-            >
-              <span
-                className={cn(
-                  'absolute inset-y-0 left-0 w-[2px] -translate-x-1/2 rounded-full',
-                  fromMe
-                    ? 'bg-green-text ring-1 ring-out'
-                    : 'bg-ink ring-1 ring-in',
-                )}
-              />
-            </div>
-          )}
+          <div
+            ref={lineRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 inset-y-0.5"
+          >
+            <span
+              className={cn(
+                'fade absolute inset-y-0 left-0 w-[2px] -translate-x-1/2 rounded-full',
+                !isActive && 'opacity-0',
+                fromMe
+                  ? 'bg-green-text ring-1 ring-out'
+                  : 'bg-ink ring-1 ring-in',
+              )}
+            />
+          </div>
         </div>
   );
 

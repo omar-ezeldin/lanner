@@ -521,6 +521,15 @@ describe('AppShell', () => {
       ).length,
     ).toBeGreaterThan(0);
 
+    // Pausing keeps the place
+    const plays = screen.getAllByRole('button', { name: 'Play voice note' });
+    await user.click(plays[plays.length - 1]!);
+    await new Promise((r) => setTimeout(r, 400));
+    await user.click(screen.getByRole('button', { name: 'Pause voice note' }));
+    const paused = useLannerStore.getState().voicePlayback;
+    expect(paused.isPlaying).toBe(false);
+    expect(paused.progress).toBeGreaterThan(0);
+
     // Keyboard seek updates slider aria-valuenow
     slider.focus();
     fireEvent.keyDown(slider, { key: 'ArrowRight' });
