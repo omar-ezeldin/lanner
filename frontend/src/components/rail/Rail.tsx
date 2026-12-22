@@ -1,6 +1,8 @@
-import { Archive, MessageCircle, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
+import { Archive, CircleDashed, MessageCircle, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
 import { Moon, Sun } from 'lucide-react';
 import { LannerMark } from '@/components/LannerMark';
+import { useEffect } from 'react';
+import { hasNews } from '@/components/status/StatusPage';
 import { Avatar } from '@/components/ui/Avatar';
 import { Count } from '@/components/ui/Count';
 import { IconButton } from '@/components/ui/IconButton';
@@ -8,7 +10,7 @@ import { Swap } from '@/components/ui/Swap';
 import { cn } from '@/lib/cn';
 import { useLannerStore } from '@/store/useLannerStore';
 
-export type ListPage = 'chats' | 'archive' | 'settings' | 'new';
+export type ListPage = 'chats' | 'status' | 'archive' | 'settings' | 'new';
 
 interface RailProps {
   page: ListPage;
@@ -17,6 +19,7 @@ interface RailProps {
 
 const PAGES = [
   { id: 'chats', label: 'Chats', icon: MessageCircle },
+  { id: 'status', label: 'Status', icon: CircleDashed },
   { id: 'archive', label: 'Archived chats', icon: Archive },
 ] as const;
 
@@ -28,6 +31,11 @@ export function Rail({ page, onPage }: RailProps) {
   const toggleTheme = useLannerStore((s) => s.toggleTheme);
   const listHidden = useLannerStore((s) => s.listHidden);
   const setListHidden = useLannerStore((s) => s.setListHidden);
+  const newStatus = useLannerStore((s) => s.statuses.some(hasNews));
+  const refreshStatuses = useLannerStore((s) => s.refreshStatuses);
+  useEffect(() => {
+    if (activeAccountId) void refreshStatuses().catch(() => {});
+  }, [activeAccountId, refreshStatuses]);
   const updateReady = useLannerStore((s) => s.updateState.availableUpdate !== null);
 
   const open = (next: ListPage) => {
@@ -57,13 +65,14 @@ export function Rail({ page, onPage }: RailProps) {
         {PAGES.map(({ id, label, icon: Icon }) => (
           <IconButton
             key={id}
-            label={label}
+            label={id === 'status' && newStatus ? 'Status, something new' : label}
             aria-current={page === id ? 'page' : undefined}
             on={page === id}
             onClick={() => open(id)}
             className="relative hover:bg-transparent"
           >
             <Icon size={21} strokeWidth={1.75} aria-hidden="true" />
+            {id === 'status' && newStatus && <span className="content-in absolute top-2 right-2 h-2 w-2 rounded-full bg-green ring-2 ring-rail" />}
           </IconButton>
         ))}
       </div>

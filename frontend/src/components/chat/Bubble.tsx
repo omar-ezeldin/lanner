@@ -28,7 +28,7 @@ import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@
 import { usePopPresence } from '@/motion/usePopPresence';
 import { Pop } from '@/motion/Pop';
 import { canWriteIn, takenBackKey, useLannerStore, voiceSpeedOf } from '@/store/useLannerStore';
-import type { MessageRecord } from '@/transport';
+import { STATUS_CHAT, type MessageRecord } from '@/transport';
 
 export type ClusterPosition = 'single' | 'first' | 'middle' | 'last';
 
@@ -410,6 +410,7 @@ export const Bubble = memo(function Bubble({
                     style={{ color: quote.fromMe ? 'var(--c-green-text)' : nameColour(quote.senderId, dark) }}
                   >
                     {quote.fromMe ? 'You' : quote.senderName}
+                    {quote.chatId === STATUS_CHAT && ' · Status'}
                   </span>
                   <bdi
                     dir={quoteDir.dir}

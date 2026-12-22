@@ -32,6 +32,10 @@ import {
   type GifPage,
   type Contact,
   type Person,
+  type StatusPerson,
+  type StatusPost,
+  type MediaAttachment,
+  STATUS_CHAT,
   type ChatFilter,
   type ChatId,
   type ChatSummary,
@@ -297,6 +301,20 @@ export interface LannerState {
   getStickerInfo: (id: string) => Promise<StickerInfo>;
   setStickerFavorite: (id: string, on: boolean) => Promise<void>;
   /** Whose profile is open. The name is what was pressed; the rest comes. */
+  /** Who posted a status in the last 24 hours, for the account in front. */
+  statuses: StatusPerson[];
+  refreshStatuses: () => Promise<void>;
+  /** Whose status is being watched, and where to start. */
+  watching: { personId: string; postId?: string } | null;
+  setWatching: (watching: { personId: string; postId?: string } | null) => void;
+  /** The window for a new status. */
+  postingStatus: boolean;
+  setPostingStatus: (open: boolean) => void;
+  seeStatus: (id: string) => Promise<void>;
+  postStatus: (post: { body: string; background?: string; media?: MediaAttachment }) => Promise<void>;
+  deleteStatus: (id: string) => Promise<void>;
+  /** Goes to the chat with them, with their status above it. */
+  answerStatus: (post: StatusPost, text: string) => Promise<void>;
   personCard: { id: string; name: string } | null;
   setPersonCard: (person: { id: string; name: string } | null) => void;
   getPerson: (id: string) => Promise<Person>;
@@ -464,6 +482,9 @@ function createInitialDataState() {
     infoFor: null as MessageRecord | null,
     stickerCard: null as StickerShown | null,
     personCard: null as { id: string; name: string } | null,
+    statuses: [] as StatusPerson[],
+    watching: null as { personId: string; postId?: string } | null,
+    postingStatus: false,
     infoNow: null as MessageInfo | null,
     reactedTo: null as LannerState['reactedTo'],
     call: null as Call | null,
@@ -857,6 +878,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
             if (get().link === link) set({ linking: null, link: { phase: 'idle' } });
           }, 1400);
         }
+        return;
+      }
+
+      case 'status.changed': {
+        if (event.accountId === state.activeAccountId) void state.refreshStatuses().catch(() => {});
         return;
       }
 
@@ -1457,6 +1483,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
         infoFor: null,
         stickerCard: null,
         personCard: null,
+        statuses: [],
+        watching: null,
+        postingStatus: false,
         reactedTo: null,
         chatTags: { labels: [], favorites: false },
         composer: {
@@ -2060,6 +2089,34 @@ export const useLannerStore = create<LannerState>((set, get) => {
       set((s) =>
         personCard ? { personCard, rightDrawer: s.rightDrawer ?? 'person' } : s.rightDrawer === 'person' ? { rightDrawer: null } : { personCard },
       ),
+
+    refreshStatuses: async () => {
+      const accountId = get().activeAccountId;
+      if (!accountId) return;
+      const statuses = await ensureTransport().listStatuses({ accountId });
+      if (get().activeAccountId === accountId) set({ statuses });
+    },
+    setWatching: (watching) => set({ watching }),
+    setPostingStatus: (postingStatus) => set({ postingStatus }),
+    seeStatus: async (id) => {
+      const accountId = get().activeAccountId;
+      if (accountId) await ensureTransport().seeStatus({ accountId, id });
+    },
+    postStatus: async (post) => {
+      const accountId = get().activeAccountId;
+      if (accountId) await ensureTransport().postStatus({ accountId, ...post });
+    },
+    deleteStatus: async (id) => {
+      const accountId = get().activeAccountId;
+      if (accountId) await ensureTransport().deleteStatus({ accountId, id });
+    },
+    answerStatus: async (post, text) => {
+      const accountId = get().activeAccountId;
+      if (!accountId) return;
+      const transport = ensureTransport();
+      const chat = await transport.startChat({ accountId, contactId: post.senderId });
+      await transport.sendMessage({ accountId, chatId: chat.id, body: text, replyToMessageId: post.id, replyToChatId: STATUS_CHAT, keepDraft: true });
+    },
 
     getPerson: async (id) => {
       const accountId = get().activeAccountId;

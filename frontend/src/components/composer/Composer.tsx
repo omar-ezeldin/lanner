@@ -23,14 +23,14 @@ import { Caret } from '@/components/ui/Caret';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
-import { videoFrame } from '@/lib/videoFrame';
+import { previewOf, readAttached, release, type Attached } from '@/lib/attached';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import type { DroppedFiles } from '@/lib/useFileDrop';
 import { focusMessageBox, setMessageBox } from '@/lib/focus';
 import { formatBytes, formatDuration } from '@/lib/format';
 import { drawOnto, marksOf, type Drawing } from '@/lib/marks';
-import { fileFacts, filePreview, type FilePreview } from '@/lib/filePreview';
+import { fileFacts, type FilePreview } from '@/lib/filePreview';
 import { noteEmoji, recentEmoji } from '@/lib/recentEmoji';
 import { findEmoji, findPeople, mentionsIn, typedAt, type EmojiList, pairOf } from '@/lib/suggest';
 import { LIST_ID, Suggestions, optionId, type Suggestion } from '@/components/composer/Suggestions';
@@ -51,63 +51,7 @@ const RECORDING_AGAIN_MS = 8000;
 const MAX_INPUT_HEIGHT = 150;
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 
-/** A file that was chosen, pasted or dropped, and not sent yet. */
-interface Attached {
-  id: number;
-  file: File;
-  url: string;
-  kind: 'image' | 'video' | 'document';
-  /** A video's first picture. */
-  thumbUrl?: string;
-  durationMs?: number;
-  /** A document's; its first page is `thumbUrl`. */
-  pageCount?: number;
-  width: number;
-  height: number;
-  /** The photo without what was drawn on it, and the drawing: it can be changed again. */
-  original?: { file: File; url: string };
-  drawing?: Drawing;
-}
-
 const NOBODY: ChatParticipant[] = [];
-
-let lastId = 0;
-const release = ({ url, original }: Attached) => {
-  URL.revokeObjectURL(url);
-  if (original) URL.revokeObjectURL(original.url);
-};
-
-async function readAttached(file: File, asFile: boolean): Promise<Attached> {
-  const url = URL.createObjectURL(file);
-  const plain: Attached = { id: ++lastId, file, url, kind: 'document', width: 0, height: 0 };
-  return asFile ? plain : readPicture(plain);
-}
-
-async function readPicture(plain: Attached): Promise<Attached> {
-  const { file, url } = plain;
-  if (file.type.startsWith('video/')) return readVideo(plain);
-  if (!file.type.startsWith('image/')) return plain;
-  return new Promise((resolve) => {
-    const probe = new Image();
-    probe.onload = () =>
-      resolve({ ...plain, kind: 'image', width: probe.naturalWidth, height: probe.naturalHeight });
-    probe.onerror = () => resolve(plain);
-    probe.src = url;
-  });
-}
-
-/** What a file shows of itself. A photo sent as a file is its own picture. */
-async function previewOf(plain: Attached): Promise<FilePreview | null> {
-  if (!/^(image|video)\//.test(plain.file.type)) return filePreview(plain.file);
-  const { kind, url, thumbUrl, width, height } = await readPicture(plain);
-  return kind === 'document' ? null : { thumbUrl: thumbUrl ?? url, width, height };
-}
-
-/** Its size, its length and a picture of it. A video this browser can't show goes as a file. */
-async function readVideo(plain: Attached): Promise<Attached> {
-  const frame = await videoFrame(plain.url);
-  return frame ? { ...plain, kind: 'video', ...frame } : plain;
-}
 
 /**
  * What the message box is about to do: answer, edit, send files. It has its full

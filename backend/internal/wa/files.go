@@ -1,6 +1,7 @@
 package wa
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -57,7 +58,7 @@ func (m *Manager) File(ctx context.Context, accountID, msgID string) (path, mime
 		}
 		err = func() error {
 			defer done()
-			msg, err := acc.store.GetMessage(msgID)
+			msg, err := acc.message(msgID)
 			if err != nil {
 				return mapStoreErr(err)
 			}
@@ -93,7 +94,11 @@ func (m *Manager) Thumb(accountID, msgID string) (path string, small []byte, err
 			return blob.Path, nil, nil
 		}
 	}
-	if _, data, ok := strings.Cut(acc.store.Preview(msgID), ";base64,"); ok {
+	small64 := acc.store.Preview(msgID)
+	if p, err := acc.store.Status(msgID); err == nil && p.Media != nil {
+		small64 = cmp.Or(p.Media.PreviewURL, p.Media.ThumbURL)
+	}
+	if _, data, ok := strings.Cut(small64, ";base64,"); ok {
 		if small, err := base64.StdEncoding.DecodeString(data); err == nil {
 			return "", small, nil
 		}

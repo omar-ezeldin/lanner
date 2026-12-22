@@ -127,3 +127,7 @@ To make ~200ms reopen realistic:
 - Each linked account runs its own `whatsmeow` client goroutine, rate-limited outbound queue, and SQLite connection pair (`whatsmeow.db`, `messages.db`).
 - One account disconnecting, syncing history, or hitting a transient error **must not** block or crash other accounts.
 - Media downloads and WebP thumbnail generation run through a shared bounded worker pool (e.g., 4 workers) to keep CPU and RAM flat during bursts.
+
+### Status
+
+Statuses live in a table of their own (`statuses`, `backend/internal/store/status.go`), never in `messages`: they can't show up in a chat, a search, a count or a notification. They are dropped after 24 hours, with their files. Before posting, `mayPost` checks the phone's privacy list against both addresses a person has; when somebody hidden might still get it, nothing is posted and the window says so. "Watched" is sent only for a post that was on the screen, and not while "Read quietly" is on.

@@ -33,6 +33,8 @@ import {
   type Unsubscribe,
   type UpdateInfo,
   type UpdateState,
+  type StatusPerson,
+  type MediaAttachment,
 } from './types';
 import { saveGifKey, savedGifKey, searchGiphy } from './giphy';
 import { smallJpeg } from '@/lib/picture';
@@ -751,6 +753,23 @@ export class WsTransport implements Transport {
 
   async setGifKey(input: { key: string | null }): Promise<void> {
     saveGifKey(input.key);
+  }
+
+  listStatuses(input: { accountId: AccountId }): Promise<StatusPerson[]> {
+    return this.request<StatusPerson[]>('GET', '/api/statuses', { query: input });
+  }
+
+  async seeStatus(input: { accountId: AccountId; id: string }): Promise<void> {
+    await this.request('POST', '/api/statuses/seen', { body: input });
+  }
+
+  async postStatus(input: { accountId: AccountId; body: string; background?: string; media?: MediaAttachment }): Promise<void> {
+    const { media } = await this.handOver({ accountId: input.accountId, chatId: '', body: '', media: input.media });
+    await this.request('POST', '/api/statuses', { body: { ...input, media } });
+  }
+
+  async deleteStatus(input: { accountId: AccountId; id: string }): Promise<void> {
+    await this.request('POST', '/api/statuses/delete', { body: input });
   }
 
   getPerson(input: { accountId: AccountId; id: string }): Promise<Person> {

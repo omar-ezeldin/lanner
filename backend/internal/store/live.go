@@ -368,7 +368,10 @@ func (s *AccountStore) MessageFile(messageID string) (File, error) {
 	var sha, media, voice sql.NullString
 	err := s.db.QueryRow("SELECT media_sha256, media_json, voice_note_json, raw FROM messages WHERE id = ? AND deleted_scope IS NULL;", messageID).
 		Scan(&sha, &media, &voice, &f.Raw)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !media.Valid && !voice.Valid) {
+	if errors.Is(err, sql.ErrNoRows) {
+		return s.statusFile(messageID)
+	}
+	if err == nil && !media.Valid && !voice.Valid {
 		return f, ErrNotFound
 	}
 	if err != nil {
@@ -405,7 +408,10 @@ func (s *AccountStore) Nameless() ([]string, error) {
 // SetFile notes under which hash a message's file is kept.
 func (s *AccountStore) SetFile(messageID, sha256 string) error {
 	return s.write(func(tx *sql.Tx) error {
-		_, err := tx.Exec("UPDATE messages SET media_sha256 = ? WHERE id = ?;", sha256, messageID)
+		if _, err := tx.Exec("UPDATE messages SET media_sha256 = ? WHERE id = ?;", sha256, messageID); err != nil {
+			return err
+		}
+		_, err := tx.Exec("UPDATE statuses SET sha256 = ? WHERE id = ?;", sha256, messageID)
 		return err
 	})
 }

@@ -75,6 +75,9 @@ type ClientCallbacks struct {
 	OnChatGone        func(chatID string, deleted bool)
 	OnSameChat        func(oldID string, chat domain.ChatSummary)
 	OnDisappear       func(chatID string, seconds uint32)
+	OnStatus          func(posts []domain.StatusPost)
+	OnStatusGone      func(id string)
+	OnStatusSeen      func(ids []string, by *domain.StatusViewer) // nobody: watched on another device of the account
 }
 
 // AccountClient abstracts a single linked WhatsApp account session.

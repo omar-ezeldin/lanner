@@ -55,6 +55,9 @@ type Phone interface {
 	AskPeople(ctx context.Context) error
 	AskMutes(ctx context.Context) error
 	Download(ctx context.Context, m domain.MessageRecord, raw []byte) ([]byte, error)
+
+	SeeStatus(ctx context.Context, p domain.StatusPost) error
+	PostStatus(ctx context.Context, input domain.SendMessageInput, background, id string) (SendReceipt, error)
 }
 
 // live is the part of the manager that only matters with a real phone.
@@ -236,6 +239,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			do(acc)
 		}
 	}
+	m.addStatusCallbacks(accountID, c)
 	c.OnPaired = func(phone string) { m.paired(accountID, phone) }
 	c.OnMe = func(name string) {
 		with(func(acc *managedAccount) {
@@ -639,9 +643,12 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 		MessageExtra: domain.MessageExtra{Mentions: input.Mentions, Forwarded: input.Forwarded},
 	}
 	if input.ReplyToMessageID != "" {
-		q, err := acc.store.GetMessage(input.ReplyToMessageID)
+		q, err := acc.message(input.ReplyToMessageID)
 		if err == nil {
-			q.Raw, q.Quoted = acc.store.Raw(q.ID), nil
+			if q.ChatID != store.StatusChat {
+				q.Raw = acc.store.Raw(q.ID)
+			}
+			q.Quoted = nil
 			input.Quoted = &q
 			if q.ChatID != input.ChatID {
 				msg.Quoted = &q
@@ -975,3 +982,5 @@ func (m *Manager) MessageInfo(accountID, chatID, msgID string) (domain.MessageIn
 	info, err := acc.store.MessageInfo(chatID, msgID)
 	return info, mapStoreErr(err)
 }
+
+func direction(s string) domain.TextDirection { return domain.TextDirection(text.DetectDirection(s)) }

@@ -15,6 +15,8 @@ import type {
   MessageStatus,
   PollData,
   Reaction,
+  StatusPerson,
+  StatusPost,
   UpdateInfo,
   VoiceNote,
 } from './types';
@@ -25,6 +27,7 @@ export interface AccountFixtureStore {
   messagesByChat: Record<ChatId, MessageRecord[]>;
   backups: BackupInfo[];
   contacts: Contact[];
+  statuses: StatusPerson[];
 }
 
 export interface InitialFixtureState {
@@ -318,6 +321,35 @@ const WORK_CONTACTS: Contact[] = [
   { id: 'user-rami', displayName: 'Rami Adel', phoneNumber: '+20 100 000 0008', avatarColor: '#34D399' },
   { id: 'direct-1000000025', displayName: 'Print shop', phoneNumber: '+20 100 000 0025', about: 'Orders before 5 pm', avatarColor: '#60A5FA' },
 ];
+
+function personalStatuses(): StatusPerson[] {
+  const post = (id: string, senderId: string, minutes: number, more: Partial<StatusPost>): StatusPost => ({
+    id, chatId: 'status@broadcast', accountId: 'acc-personal', senderId, senderName: { 'user-ziad': 'Ziad Hany', 'user-youssef': 'Youssef Tariq', 'direct-1000000023': 'منى حسين' }[senderId], fromMe: senderId === 'me', kind: 'text', body: '', dir: 'ltr',
+    status: 'sent', reactions: [], isStarred: false, createdAt: isoMinutesAgo(minutes), ...more,
+  });
+  const photo = (mediaId: string, fullUrl: string, width: number, height: number): Partial<StatusPost> => ({
+    kind: 'image', media: { mediaId, kind: 'image', mimeType: 'image/svg+xml', sizeBytes: 9000, width, height, fullUrl, thumbUrl: fullUrl },
+  });
+  return [
+    { id: 'me', name: 'Karim Adel', posts: [
+      post('status-me-1', 'me', 200, { body: 'Selling my old desk lamp, ask me', background: '#2a5d8a', seen: true, viewers: [
+        { id: 'user-ziad', name: 'Ziad Hany', avatarUrl: '/avatars/sea.svg', at: isoMinutesAgo(150) },
+        { id: 'user-sara', name: 'Sara Nabil', at: isoMinutesAgo(90) },
+      ] }),
+    ] },
+    { id: 'user-ziad', name: 'Ziad Hany', avatarUrl: '/avatars/sea.svg', posts: [
+      post('status-ziad-1', 'user-ziad', 95, { ...photo('status-ziad-1', '/mock-media/cairo-sunset.svg', 1200, 800), body: 'From the roof, five minutes ago' }),
+      post('status-ziad-2', 'user-ziad', 90, { kind: 'video', media: { mediaId: 'status-ziad-2', kind: 'video', mimeType: 'video/webm', sizeBytes: 90000, width: 640, height: 360, durationMs: 6000, fullUrl: '/mock-media/nile-dusk.webm', thumbUrl: '/mock-media/nile-dusk.jpg' } }),
+      post('status-ziad-3', 'user-ziad', 20, { body: 'Who is up for the felucca on Friday?', background: '#1f6f54' }),
+    ] },
+    { id: 'direct-1000000023', name: 'منى حسين', posts: [
+      post('status-mona-1', 'direct-1000000023', 47, { body: 'أول مرة أعمل كنافة وطلعت حلوة ☺️', dir: 'rtl', background: '#8c3f5c' }),
+    ] },
+    { id: 'user-youssef', name: 'Youssef Tariq', avatarUrl: '/avatars/peak.svg', posts: [
+      post('status-youssef-1', 'user-youssef', 600, { ...photo('status-youssef-1', '/mock-media/coffee-brew.svg', 1200, 800), seen: true }),
+    ] },
+  ];
+}
 
 export const DEMO_STICKERS: ClipChoice[] = [
   { id: 'sticker-sun', label: 'Sun in sunglasses', url: '/stickers/sun.svg', mimeType: 'image/svg+xml', sizeBytes: 3869, width: 256, height: 256 },
@@ -1614,6 +1646,7 @@ export function createInitialFixtureState(): InitialFixtureState {
         chats: personalChats,
         messagesByChat: personalMessagesByChat,
         contacts: PERSONAL_CONTACTS,
+        statuses: personalStatuses(),
         backups: personalBackups,
       },
       'acc-work': {
@@ -1621,6 +1654,7 @@ export function createInitialFixtureState(): InitialFixtureState {
         chats: workChats,
         messagesByChat: workMessagesByChat,
         contacts: WORK_CONTACTS,
+        statuses: [],
         backups: workBackups,
       },
     },

@@ -70,6 +70,27 @@ func (s *Server) registerLiveRoutes() {
 	s.mux.HandleFunc("GET /api/person", func(w http.ResponseWriter, r *http.Request) {
 		answer(w)(s.mgr.Person(r.Context(), r.URL.Query().Get("accountId"), r.URL.Query().Get("id")))
 	})
+	s.mux.HandleFunc("GET /api/statuses", func(w http.ResponseWriter, r *http.Request) {
+		answer(w)(s.mgr.Statuses(r.Context(), r.URL.Query().Get("accountId")))
+	})
+	s.mux.HandleFunc("POST /api/statuses", func(w http.ResponseWriter, r *http.Request) {
+		var in domain.PostStatusInput
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.PostStatus(r.Context(), in))
+		}
+	})
+	s.mux.HandleFunc("POST /api/statuses/seen", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ AccountID, ID string }
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.SeeStatus(in.AccountID, in.ID))
+		}
+	})
+	s.mux.HandleFunc("POST /api/statuses/delete", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ AccountID, ID string }
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.DeleteStatus(r.Context(), in.AccountID, in.ID))
+		}
+	})
 	s.mux.HandleFunc("GET /api/stickers", func(w http.ResponseWriter, r *http.Request) {
 		answer(w)(s.mgr.Stickers(r.URL.Query().Get("accountId")))
 	})

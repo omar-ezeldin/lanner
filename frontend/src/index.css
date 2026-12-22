@@ -619,3 +619,21 @@
   color: transparent;
   -webkit-text-fill-color: transparent;
 }
+
+/* The next status comes from the side it lies on */
+.status-in {
+  animation: status-in calc(220ms * var(--slow, 1)) var(--ease) both;
+}
+
+@keyframes status-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from, 0));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-in {
+    animation: none;
+  }
+}

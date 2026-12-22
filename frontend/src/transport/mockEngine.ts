@@ -41,6 +41,9 @@ import {
   type Unsubscribe,
   type UpdateInfo,
   type UpdateState,
+  type MediaAttachment,
+  type StatusPerson,
+  STATUS_CHAT,
 } from './types';
 
 export interface MockEngineOptions {
@@ -56,6 +59,7 @@ type EventPayloadWithoutMeta =
   | Omit<Extract<TransportEvent, { type: 'account.removed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'link.changed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'chats.changed' }>, 'seq' | 'emittedAt'>
+  | Omit<Extract<TransportEvent, { type: 'status.changed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'chat.updated' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'chat.removed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'call.changed' }>, 'seq' | 'emittedAt'>
@@ -445,7 +449,7 @@ export class MockEngine implements Transport {
           chats: {},
           messagesByChat: {},
           backups: [],
-          contacts: [],
+          contacts: [], statuses: [],
         };
         this.state.accountOrder.push(id);
       }
@@ -618,6 +622,40 @@ export class MockEngine implements Transport {
   /** Kept in this browser only. The engine keeps it in its own settings file. */
   async setGifKey(input: { key: string | null }): Promise<void> {
     saveGifKey(input.key);
+  }
+
+  async listStatuses(input: { accountId: AccountId }): Promise<StatusPerson[]> {
+    const { statuses } = this.getAccountStore(input.accountId);
+    const newest = (p: StatusPerson) => p.posts.at(-1)!.createdAt;
+    return clone(statuses.filter((p) => p.posts.length > 0)).sort(
+      (a, b) => Number(b.id === 'me') - Number(a.id === 'me') || newest(b).localeCompare(newest(a)),
+    );
+  }
+
+  async seeStatus(input: { accountId: AccountId; id: string }): Promise<void> {
+    const post = this.getAccountStore(input.accountId).statuses.flatMap((p) => p.posts).find((p) => p.id === input.id);
+    if (!post || post.seen) return;
+    post.seen = true;
+    this.emit({ type: 'status.changed', accountId: input.accountId });
+  }
+
+  async postStatus(input: { accountId: AccountId; body: string; background?: string; media?: MediaAttachment }): Promise<void> {
+    const { account, statuses } = this.getAccountStore(input.accountId);
+    const id = this.nextId('status');
+    let mine = statuses.find((p) => p.id === 'me');
+    if (!mine) statuses.push((mine = { id: 'me', name: account.displayName, avatarUrl: account.avatarUrl, posts: [] }));
+    mine.posts.push({
+      id, chatId: STATUS_CHAT, accountId: input.accountId, senderId: 'me', fromMe: true, kind: (input.media?.kind as MessageKind) ?? 'text',
+      body: input.body, dir: detectTextDirection(input.body), status: 'sent', reactions: [], isStarred: false, seen: true,
+      background: input.media ? undefined : input.background, media: input.media && { ...clone(input.media), mediaId: id },
+      createdAt: new Date().toISOString(),
+    });
+    this.emit({ type: 'status.changed', accountId: input.accountId });
+  }
+
+  async deleteStatus(input: { accountId: AccountId; id: string }): Promise<void> {
+    for (const p of this.getAccountStore(input.accountId).statuses) p.posts = p.posts.filter((post) => post.id !== input.id);
+    this.emit({ type: 'status.changed', accountId: input.accountId });
   }
 
   async getPerson(input: { accountId: AccountId; id: string }): Promise<Person> {
@@ -1232,7 +1270,9 @@ export class MockEngine implements Transport {
       forwarded: input.forwarded,
       quoted:
         input.replyToChatId && input.replyToChatId !== input.chatId
-          ? clone(accountStore.messagesByChat[input.replyToChatId]?.find((m) => m.id === input.replyToMessageId))
+          ? clone(
+              (input.replyToChatId === STATUS_CHAT ? accountStore.statuses.flatMap((p) => p.posts) : accountStore.messagesByChat[input.replyToChatId])?.find((m) => m.id === input.replyToMessageId),
+            )
           : undefined,
       createdAt,
     };

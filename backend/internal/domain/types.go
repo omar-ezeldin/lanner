@@ -433,6 +433,39 @@ type MessageExtra struct {
 	Quoted    *MessageRecord `json:"quoted,omitempty"`
 }
 
+// StatusPost is one status: a message with nothing around it, there for 24 hours.
+type StatusPost struct {
+	MessageRecord
+	// Background is the colour behind a text, as #rrggbb.
+	Background string         `json:"background,omitempty"`
+	Seen       bool           `json:"seen,omitempty"`
+	Viewers    []StatusViewer `json:"viewers,omitempty"`
+}
+
+// StatusViewer is somebody who watched an own status.
+type StatusViewer struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	AvatarURL string `json:"avatarUrl,omitempty"`
+	At        string `json:"at"`
+}
+
+// StatusPerson is somebody with all posts of theirs, the oldest first.
+type StatusPerson struct {
+	ID        string       `json:"id"` // "me" for the own ones
+	Name      string       `json:"name"`
+	AvatarURL string       `json:"avatarUrl,omitempty"`
+	Posts     []StatusPost `json:"posts"`
+}
+
+// PostStatusInput is a new status: words on a colour, or a file with words under it.
+type PostStatusInput struct {
+	AccountID  AccountId        `json:"accountId"`
+	Body       string           `json:"body"`
+	Background string           `json:"background,omitempty"`
+	Media      *MediaAttachment `json:"media,omitempty"`
+}
+
 // Mention is somebody named in a text; the ID "all" is everybody in the group.
 type Mention struct {
 	ID   string `json:"id"`

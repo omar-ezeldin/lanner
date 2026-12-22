@@ -304,6 +304,27 @@ export interface MessageRecord {
   createdAt: string;
 }
 
+/** One status: a message with nothing around it, there for 24 hours. */
+export interface StatusPost extends MessageRecord {
+  /** The colour behind a text, as #rrggbb. */
+  background?: string;
+  seen?: boolean;
+  /** Who watched an own one. */
+  viewers?: { id: string; name: string; avatarUrl?: string; at: string }[];
+}
+
+/** Somebody with all posts of theirs, the oldest first. */
+export interface StatusPerson {
+  /** `me` for the own ones. */
+  id: string;
+  name: string;
+  avatarUrl?: string;
+  posts: StatusPost[];
+}
+
+/** The chat a status is in, for answering it (`replyToChatId`). */
+export const STATUS_CHAT = 'status@broadcast';
+
 /** A sticker or a GIF that can be sent. */
 export interface ClipChoice {
   id: string;
@@ -558,6 +579,13 @@ export type TransportEvent =
       type: 'chats.changed';
       accountId?: AccountId;
     }
+  /** Somebody posted a status, took one back or watched one: `listStatuses` has the news. */
+  | {
+      seq: number;
+      emittedAt: string;
+      type: 'status.changed';
+      accountId: AccountId;
+    }
   | {
       seq: number;
       emittedAt: string;
@@ -729,6 +757,19 @@ export interface Transport {
   hasGifKey(): Promise<boolean>;
   /** Saves the person's own GIPHY key on this computer; `null` removes it. */
   setGifKey(input: { key: string | null }): Promise<void>;
+
+  // Status
+  /** Who posted something in the last 24 hours: the own posts first, then the newest. */
+  listStatuses(input: { accountId: AccountId }): Promise<StatusPerson[]>;
+  /** Only for what was really on the screen. Unless reading is kept quiet, its owner is told. */
+  seeStatus(input: { accountId: AccountId; id: string }): Promise<void>;
+  /**
+   * Shows words on a colour, or a photo or video, to those the phone's status privacy names.
+   * Fails with `VALIDATION`, and a sentence for the person, when it can't be sure who that is.
+   */
+  postStatus(input: { accountId: AccountId; body: string; background?: string; media?: MediaAttachment }): Promise<void>;
+  /** Takes an own one back, for everybody. */
+  deleteStatus(input: { accountId: AccountId; id: string }): Promise<void>;
 
   // Chats
   listChats(input: {

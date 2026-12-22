@@ -8,6 +8,7 @@ import { ChatList } from '@/components/sidebar/ChatList';
 import { NewChat } from '@/components/sidebar/NewChat';
 import { Page } from '@/components/sidebar/Page';
 import { SearchResults } from '@/components/sidebar/SearchResults';
+import { StatusPage } from '@/components/status/StatusPage';
 import { Settings } from '@/components/sidebar/Settings';
 import { Caret } from '@/components/ui/Caret';
 import { IconButton } from '@/components/ui/IconButton';
@@ -225,6 +226,11 @@ export function Sidebar({ page, onPage, onOpenChat, onOpenMessage }: SidebarProp
                 Chats you archive wait here until you need them
               </p>
             )}
+          </Page>
+        )}
+        {page === 'status' && (
+          <Page key="status" title="Status" onBack={() => onPage('chats')}>
+            <StatusPage />
           </Page>
         )}
         {page === 'new' && (

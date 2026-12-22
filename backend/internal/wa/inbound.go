@@ -138,7 +138,14 @@ func ignored(chat types.JID) bool {
 }
 
 func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Message) {
-	if evt == nil || evt.Message == nil || ignored(evt.Info.Chat) {
+	if evt == nil || evt.Message == nil {
+		return
+	}
+	if evt.Info.Chat == types.StatusBroadcastJID {
+		a.handleStatus(ctx, evt)
+		return
+	}
+	if ignored(evt.Info.Chat) {
 		return
 	}
 	msg := evt.UnwrapRaw().Message
@@ -211,6 +218,10 @@ func (a *WhatsmeowAdapter) reaction(chat, sender, name string, at time.Time, rm 
 }
 
 func (a *WhatsmeowAdapter) handleReceipt(ctx context.Context, evt *events.Receipt) {
+	if evt.Chat == types.StatusBroadcastJID {
+		a.statusReceipt(ctx, evt)
+		return
+	}
 	chat := a.chatOf(ctx, evt.MessageSource).String()
 	// Read on the phone or on another computer
 	if evt.IsFromMe || a.isMe(evt.Sender) {
@@ -250,6 +261,7 @@ func (a *WhatsmeowAdapter) handleHistory(ctx context.Context, data *waHistorySyn
 	}
 	a.recentStickers(data.GetRecentStickers())
 	a.namesInHistory(ctx, data)
+	a.oldStatuses(ctx, data)
 	switch data.GetSyncType() {
 	case waHistorySync.HistorySync_INITIAL_BOOTSTRAP, waHistorySync.HistorySync_RECENT, waHistorySync.HistorySync_FULL, waHistorySync.HistorySync_ON_DEMAND:
 	case waHistorySync.HistorySync_PUSH_NAME:

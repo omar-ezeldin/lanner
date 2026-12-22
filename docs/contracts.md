@@ -559,6 +559,19 @@ export interface Transport {
   /** Saves the person's own GIPHY key on this computer; `null` removes it. */
   setGifKey(input: { key: string | null }): Promise<void>;
 
+  // Status
+  /** Who posted something in the last 24 hours: the own posts first, then the newest. */
+  listStatuses(input: { accountId: AccountId }): Promise<StatusPerson[]>;
+  /** Only for what was really on the screen. Unless reading is kept quiet, its owner is told. */
+  seeStatus(input: { accountId: AccountId; id: string }): Promise<void>;
+  /**
+   * Shows words on a colour, or a photo or video, to those the phone's status privacy names.
+   * Fails with `VALIDATION`, and a sentence for the person, when it can't be sure who that is.
+   */
+  postStatus(input: { accountId: AccountId; body: string; background?: string; media?: MediaAttachment }): Promise<void>;
+  /** Takes an own one back, for everybody. */
+  deleteStatus(input: { accountId: AccountId; id: string }): Promise<void>;
+
   // Chats
   listChats(input: {
     accountId: AccountId;

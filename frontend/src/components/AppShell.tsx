@@ -21,6 +21,9 @@ import { PdfViewer } from '@/components/modals/PdfViewer';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
 import { SendAgain } from '@/components/modals/SendAgain';
 import { Updates } from '@/components/modals/Updates';
+import { NewStatus } from '@/components/status/NewStatus';
+import { StatusViewer } from '@/components/status/StatusViewer';
+import { STATUS_CHAT } from '@/transport';
 import { Rail, type ListPage } from '@/components/rail/Rail';
 import { ListEdge } from '@/components/sidebar/ListEdge';
 import { Sidebar } from '@/components/sidebar/Sidebar';
@@ -104,6 +107,16 @@ export function AppShell() {
 
   const openMessage = useCallback(
     (chatId: string, messageId: string) => {
+      if (chatId === STATUS_CHAT) {
+        const { refreshStatuses, setWatching, showNotice } = useLannerStore.getState();
+        const look = () => {
+          const whose = useLannerStore.getState().statuses.find((p) => p.posts.some((post) => post.id === messageId));
+          if (whose) setWatching({ personId: whose.id, postId: messageId });
+          else showNotice('This status is over');
+        };
+        void refreshStatuses().then(look, look);
+        return;
+      }
       setChatInFront(true);
       const ready =
         useLannerStore.getState().activeChatId === chatId ? Promise.resolve() : selectChat(chatId);
@@ -347,6 +360,8 @@ export function AppShell() {
       <VoiceSound />
       <PhotoViewer onJumpToMessage={jump} />
       <PdfViewer />
+      <StatusViewer />
+      <NewStatus />
       <CallWindow />
       <SendAgain />
       <MessageInfo />

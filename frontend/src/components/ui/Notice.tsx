@@ -12,7 +12,7 @@ export function NoticeBar({ above }: { above: number }) {
       role="status"
       aria-live="polite"
       // Over the message box however tall it is: attached photos stay in reach
-      className="travel pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center"
+      className="travel pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex justify-center"
       style={{ transform: `translateY(${-above - 16}px)` }}
     >
       <AnimatePresence>
