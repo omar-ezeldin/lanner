@@ -110,6 +110,8 @@ export interface ChatSummary {
   subtitle?: string;
   isGroup: boolean;
   isSelfChat?: boolean;
+  /** Nothing was ever written: only in the list while it is the open chat. */
+  isNew?: boolean;
   avatarColor: string;
   avatarUrl?: string;
   unreadCount: number;

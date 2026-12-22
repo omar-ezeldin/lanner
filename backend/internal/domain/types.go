@@ -172,12 +172,14 @@ type AccountSummary struct {
 
 // ChatSummary describes a conversation row in the sidebar.
 type ChatSummary struct {
-	ID          ChatId         `json:"id"`
-	AccountID   AccountId      `json:"accountId"`
-	Title       string         `json:"title"`
-	Subtitle    string         `json:"subtitle,omitempty"`
-	IsGroup     bool           `json:"isGroup"`
-	IsSelfChat  bool           `json:"isSelfChat,omitempty"`
+	ID         ChatId    `json:"id"`
+	AccountID  AccountId `json:"accountId"`
+	Title      string    `json:"title"`
+	Subtitle   string    `json:"subtitle,omitempty"`
+	IsGroup    bool      `json:"isGroup"`
+	IsSelfChat bool      `json:"isSelfChat,omitempty"`
+	// IsNew: nothing was ever written, so it isn't in the list.
+	IsNew       bool           `json:"isNew,omitempty"`
 	AvatarColor string         `json:"avatarColor"`
 	AvatarURL   string         `json:"avatarUrl,omitempty"`
 	UnreadCount int            `json:"unreadCount"`

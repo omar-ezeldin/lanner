@@ -864,7 +864,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
           return;
         }
         set((prev) => {
-          const shouldInclude = matchesChatFilter(event.chat, prev.chatFilter);
+          // One without a word in it isn't in the list, unless it was just opened
+          const shouldInclude =
+            matchesChatFilter(event.chat, prev.chatFilter) &&
+            (!event.chat.isNew || prev.chats.some((c) => c.id === event.chat.id));
           const filtered = prev.chats.filter((c) => c.id !== event.chat.id);
           const nextChats = shouldInclude
             ? sortChats([...filtered, event.chat])

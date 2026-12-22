@@ -223,6 +223,12 @@ func TestMentionsAndGroups(t *testing.T) {
 	if body != "yes @900002" || ci.MentionedJID[0] != annaLID.String() {
 		t.Fatalf("out: %q %v", body, ci)
 	}
+	// Between two people too: each side sees its own name for them
+	body, ci = a.context(context.Background(), annaJID, domain.SendMessageInput{ChatID: annaJID.String(), Body: "@Anna and @Me",
+		Mentions: []domain.Mention{{ID: annaJID.String(), Name: "Anna"}, {ID: "me", Name: "Me"}, {ID: "all", Name: "all"}}})
+	if body != "@15550000002 and @"+meJID.User || len(ci.MentionedJID) != 2 || ci.NonJIDMentions != nil {
+		t.Fatalf("out, two people: %q %v", body, ci)
+	}
 	p, err := a.Person(context.Background(), annaJID.String())
 	if err != nil || p.PhoneNumber != "+15550000002" || p.IsMe {
 		t.Fatalf("person: %+v %v", p, err)

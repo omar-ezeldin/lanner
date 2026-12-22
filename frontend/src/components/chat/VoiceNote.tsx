@@ -168,8 +168,8 @@ export function VoiceNote({
                 className="absolute inset-0 flex items-center justify-center"
               >
                 <svg
-                  width="14"
-                  height="14"
+                  width="20"
+                  height="20"
                   viewBox="0 0 14 14"
                   fill="currentColor"
                   aria-hidden="true"
@@ -189,8 +189,8 @@ export function VoiceNote({
               >
                 {/* Pure filled triangle optically centered at geometric centroid */}
                 <svg
-                  width="14"
-                  height="14"
+                  width="20"
+                  height="20"
                   viewBox="0 0 14 14"
                   fill="currentColor"
                   aria-hidden="true"

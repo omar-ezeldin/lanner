@@ -488,7 +488,13 @@ func (s *AccountStore) DeleteChat(chatID string) error {
 // MoveChat puts a chat under another address: WhatsApp has two for the same person,
 // and sometimes the second one becomes known later.
 func (s *AccountStore) MoveChat(from string, to domain.ChatSummary) error {
-	if err := s.AddChat(to, true); err != nil {
+	// One without a word in it stays out of the list, and an old one keeps its date
+	old, err := s.GetChat(from)
+	if err != nil {
+		return err
+	}
+	to.LastActivityAt = old.LastActivityAt
+	if err := s.AddChat(to, !old.IsNew); err != nil {
 		return err
 	}
 	return s.write(func(tx *sql.Tx) error {
@@ -499,6 +505,7 @@ func (s *AccountStore) MoveChat(from string, to domain.ChatSummary) error {
 			`UPDATE chats SET (last_message_id, last_activity_at) =
 				(SELECT id, created_at FROM messages WHERE chat_id = ?2 ORDER BY created_at DESC, id DESC LIMIT 1)
 				WHERE id = ?2 AND EXISTS (SELECT 1 FROM messages WHERE chat_id = ?2);`,
+			"UPDATE chats SET is_new = 0 WHERE id = ?2 AND EXISTS (SELECT 1 FROM messages WHERE chat_id = ?2) AND ?1 != '';",
 			"DELETE FROM chats WHERE id = ?1 AND ?2 != '';",
 		} {
 			if _, err := tx.Exec(q, from, to.ID); err != nil {

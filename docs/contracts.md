@@ -111,6 +111,7 @@ interface ChatSummary {
   subtitle?: string;
   isGroup: boolean;
   isSelfChat?: boolean;
+  isNew?: boolean; // nothing was ever written: not in listChats, and chat.updated doesn't add it
   avatarColor: string;
   avatarUrl?: string;
   unreadCount: number;

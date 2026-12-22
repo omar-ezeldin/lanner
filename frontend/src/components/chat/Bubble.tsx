@@ -1,4 +1,4 @@
-import { AlertCircle, Ban, Check, Download, FileText, Forward, LoaderCircle, Mic, Pin, SmilePlus, Star } from 'lucide-react';
+import { AlertCircle, Ban, Check, Download, FileText, Forward, LoaderCircle, Pin, SmilePlus, Star } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MessageMenu } from '@/components/chat/MessageMenu';
@@ -66,7 +66,10 @@ function Heard({ fromMe, on }: { fromMe: boolean; on: boolean }) {
   const words = fromMe ? (on ? 'Played' : 'Not played yet') : on ? 'You listened to it' : 'You have not listened to it yet';
   return (
     <span role="img" aria-label={words} title={words} className={cn('pointer-events-auto inline-flex transition-colors', on && 'text-(--c-read)')}>
-      <Mic size={13} strokeWidth={2} fill={on ? 'currentColor' : 'none'} aria-hidden="true" />
+      <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="9" y="2" width="6" height="13" rx="3" fill={on ? 'currentColor' : 'none'} />
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
+      </svg>
     </span>
   );
 }

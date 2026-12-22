@@ -121,13 +121,11 @@ func (a *WhatsmeowAdapter) context(ctx context.Context, chat types.JID, input do
 		}
 	}
 	for _, m := range input.Mentions {
-		// Between two people the name stays a name: whether a phone would show one there
-		// instead of a bare number isn't known
-		if chat.Server != types.GroupServer {
-			break
-		}
-		used = true
 		if m.ID == "all" {
+			if chat.Server != types.GroupServer {
+				continue
+			}
+			used = true
 			ci.NonJIDMentions = proto.Uint32(1)
 			continue
 		}
@@ -138,6 +136,9 @@ func (a *WhatsmeowAdapter) context(ctx context.Context, chat types.JID, input do
 		if err != nil {
 			continue
 		}
+		used = true
+		// Everybody sees the name they saved. Between two people it is the number, so that an app
+		// that doesn't know mentions there still shows something to call
 		if _, hidden := a.hidden.Load(chat); hidden && jid.Server == types.DefaultUserServer {
 			if lid, err := a.cli.Store.LIDs.GetLIDForPN(ctx, jid); err == nil && !lid.IsEmpty() {
 				jid = lid.ToNonAD()

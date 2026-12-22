@@ -21,7 +21,7 @@ import (
 	"github.com/omar-ezeldin/lanner/backend/internal/text"
 )
 
-const currentSchemaVersion = 2
+const currentSchemaVersion = 3
 
 var (
 	// ErrInvalidAccountID indicates an empty or unsafe account ID.
@@ -285,6 +285,13 @@ END;
 			return fmt.Errorf("store: apply schema v2: %w", err)
 		}
 	}
+	if version == 2 {
+		// Up to canary 14 a chat without a word came into the list, dated now, when its number became known
+		if _, err := tx.Exec(`UPDATE chats SET is_new = 1 WHERE is_group = 0 AND is_self_chat = 0 AND last_message_id IS NULL
+			AND last_activity_at = created_at AND is_pinned = 0 AND is_archived = 0 AND draft_text = '';`); err != nil {
+			return fmt.Errorf("store: put empty chats away: %w", err)
+		}
+	}
 	if _, err := tx.Exec(indexReactions); err != nil {
 		return err
 	}
@@ -519,12 +526,12 @@ func (s *AccountStore) GetChat(chatID string) (domain.ChatDetails, error) {
 SELECT id, account_id, title, subtitle, is_group, is_self_chat,
 	avatar_color, avatar_url, unread_count, is_pinned, is_archived,
 	is_muted, muted_until, last_message_id, last_activity_at,
-	draft_text, presence, last_seen_at, description, phone_number, created_at, extra
+	draft_text, presence, last_seen_at, description, phone_number, created_at, extra, is_new
 FROM chats WHERE id = ?;`, chatID).Scan(
 		&d.ID, &d.AccountID, &d.Title, &d.Subtitle, &isGroup, &isSelf,
 		&d.AvatarColor, &d.AvatarURL, &d.UnreadCount, &isPinned, &isArchived,
 		&isMuted, &mutedUntil, &lastMsgID, &d.LastActivityAt,
-		&d.DraftText, &presence, &d.LastSeenAt, &d.Description, &d.PhoneNumber, &d.CreatedAt, &extra,
+		&d.DraftText, &presence, &d.LastSeenAt, &d.Description, &d.PhoneNumber, &d.CreatedAt, &extra, &d.IsNew,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
