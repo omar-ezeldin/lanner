@@ -157,6 +157,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/chats/archive", s.handleToggleArchive)
 	s.mux.HandleFunc("POST /api/chats/mute", s.handleToggleMute)
 	s.mux.HandleFunc("POST /api/chats/read", s.handleMarkRead)
+	s.mux.HandleFunc("POST /api/messages/played", s.handleMarkPlayed)
 	s.mux.HandleFunc("POST /api/chats/draft", s.handleSaveDraft)
 	s.mux.HandleFunc("POST /api/chats/presence", s.handleSendPresence)
 
@@ -448,6 +449,22 @@ func (s *Server) handleToggleMute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, chat)
+}
+
+func (s *Server) handleMarkPlayed(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		AccountID string `json:"accountId"`
+		ChatID    string `json:"chatId"`
+		MessageID string `json:"messageId"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	if err := s.mgr.MarkPlayed(body.AccountID, body.ChatID, body.MessageID); err != nil {
+		writeTransportError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleMarkRead(w http.ResponseWriter, r *http.Request) {

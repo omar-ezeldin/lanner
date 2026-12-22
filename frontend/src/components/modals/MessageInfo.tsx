@@ -109,7 +109,7 @@ function Body({ message }: { message: MessageRecord }) {
             {!info.people && <Line name="Delivered" value={when(info.deliveredAt)} icon={<Ticks status="delivered" />} />}
             {!info.people && <Line name="Read" value={when(info.readAt)} icon={<Ticks status="read" />} />}
             {!info.people && message.voiceNote && (
-              <Line name="Played" value={when(info.playedAt)} icon={<Mic size={16} strokeWidth={1.75} className="text-read" />} />
+              <Line name="Played" value={when(info.playedAt)} icon={<Mic size={16} strokeWidth={1.75} className="text-(--c-read)" />} />
             )}
             {extra}
           </dl>

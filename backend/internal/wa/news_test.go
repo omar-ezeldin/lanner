@@ -9,6 +9,8 @@ import (
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -102,6 +104,8 @@ type pictured struct {
 	data []byte
 	err  error
 	asks int
+
+	played chan string
 }
 
 func (p *pictured) Avatar(context.Context, string) ([]byte, error) { p.asks++; return p.data, p.err }
@@ -135,5 +139,80 @@ func TestOwnPicture(t *testing.T) {
 	m.ownPicture(acc)
 	if two := acc.snapshot().AvatarURL; two == one || strings.Count(two, "&v=") != 1 {
 		t.Error(two)
+	}
+}
+
+func (p *pictured) MarkPlayed(_ context.Context, _, _, id string) error {
+	p.played <- id
+	return nil
+}
+
+// Heard by them, heard by me here, heard by me on the phone.
+func TestListened(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	voice := &waE2E.Message{AudioMessage: &waE2E.AudioMessage{PTT: proto.Bool(true), Seconds: proto.Uint32(3), Mimetype: proto.String("audio/ogg")}}
+	a.handleEvent(event(annaJID, meJID, true, "V1", voice))
+	a.handleEvent(event(annaJID, annaJID, false, "V2", voice))
+	a.handleEvent(event(annaJID, annaJID, false, "V3", voice))
+	heard := func(id string) bool {
+		msg, err := acc.store.GetMessage(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return msg.VoiceNote.Listened
+	}
+	src := types.MessageSource{Chat: annaJID, Sender: annaJID}
+	a.handleEvent(&events.Receipt{MessageSource: src, MessageIDs: []string{"V1"}, Timestamp: time.Now(), Type: types.ReceiptTypeRead})
+	if heard("V1") {
+		t.Error("read is not played")
+	}
+	a.handleEvent(&events.Receipt{MessageSource: src, MessageIDs: []string{"V1"}, Timestamp: time.Now(), Type: types.ReceiptTypePlayed})
+	if !heard("V1") {
+		t.Error("played, and not shown")
+	}
+	mine := types.MessageSource{Chat: annaJID, Sender: meJID, IsFromMe: true}
+	a.handleEvent(&events.Receipt{MessageSource: mine, MessageIDs: []string{"V2"}, Timestamp: time.Now(), Type: types.ReceiptTypePlayedSelf})
+	if !heard("V2") || heard("V3") {
+		t.Error("played on the phone")
+	}
+	p := &pictured{Phone: a, played: make(chan string, 4)}
+	acc.client = p
+	for range 2 {
+		if err := m.MarkPlayed("acc", annaJID.String(), "V3"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if id := <-p.played; id != "V3" || !heard("V3") {
+		t.Error(id)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if len(p.played) != 0 {
+		t.Error("told twice")
+	}
+	if err := a.MarkPlayed(context.Background(), annaJID.String(), annaJID.String(), "V3"); err != nil {
+		t.Error("quiet: nobody is told", err)
+	}
+}
+
+// The words under a photo change, the photo stays; and not after WhatsApp stops taking it.
+func TestCaption(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	raw, _ := proto.Marshal(&waE2E.Message{ImageMessage: &waE2E.ImageMessage{Caption: proto.String("old"), DirectPath: proto.String("/p"), MediaKey: []byte{1}}})
+	msg, err := a.build(context.Background(), domain.SendMessageInput{Raw: raw}, "new", nil)
+	if err != nil || msg.GetImageMessage().GetCaption() != "new" || msg.GetImageMessage().GetDirectPath() != "/p" {
+		t.Fatal(msg, err)
+	}
+	late := domain.MessageRecord{ID: "P1", ChatID: annaJID.String(), AccountID: "acc", SenderID: "me", FromMe: true, Kind: domain.MessageKindImage, Body: "old",
+		CreatedAt: domain.FormatTimestamp(time.Now().Add(-time.Hour)), Reactions: []domain.Reaction{}, Media: &domain.MediaAttachment{MediaID: "P1", Kind: "image", Caption: "old"}}
+	a.handleEvent(event(annaJID, annaJID, false, "T1", &waE2E.Message{Conversation: proto.String("hi")}))
+	if err := acc.store.UpsertMessage(late); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.EditMessage(context.Background(), "acc", annaJID.String(), "P1", "new"); err == nil {
+		t.Error("too late, and taken")
+	}
+	got, err := acc.store.EditMessage(annaJID.String(), "P1", "new")
+	if err != nil || got.Body != "new" || got.Media == nil || got.Media.Caption != "new" {
+		t.Errorf("%+v %v", got, err)
 	}
 }

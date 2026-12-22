@@ -559,6 +559,13 @@ export function canDeleteForEveryone(message: MessageRecord): boolean {
   return message.fromMe && !message.deleted && Date.now() - Date.parse(message.createdAt) < FOR_EVERYONE_MS;
 }
 
+/** WhatsApp takes a change for 15 minutes; a later one would only be seen here. */
+export function canEdit(message: MessageRecord): boolean {
+  const { fromMe, deleted, kind, body } = message;
+  const words = kind === 'text' || ((kind === 'image' || kind === 'video' || kind === 'document') && body !== '');
+  return fromMe && !deleted && words && Date.now() - Date.parse(message.createdAt) < 15 * 60_000;
+}
+
 /** Where a message that was taken back is kept, one account apart from the other. */
 export const takenBackKey = (accountId: AccountId | null, messageId: MessageId) => `${accountId}/${messageId}`;
 
@@ -2376,6 +2383,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
             .flatMap((list) => list ?? [])
             .find((m) => m.id === messageId);
       if (!note?.voiceNote) return;
+      if (!note.fromMe && !note.voiceNote.listened && !get().heardVoice[messageId]) {
+        const { accountId, chatId } = note;
+        void activeTransport?.markPlayed({ accountId, chatId, messageId }).catch(() => {});
+      }
       set((prev) => ({
         heardVoice: { ...prev.heardVoice, [messageId]: true },
         voicePlayback: {

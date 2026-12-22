@@ -1300,8 +1300,14 @@ func (s *AccountStore) EditMessage(chatID, messageID, newText string) (domain.Me
 	var searchParts = []string{trimmed}
 	if mediaJSON.Valid {
 		var m domain.MediaAttachment
-		if json.Unmarshal([]byte(mediaJSON.String), &m) == nil && m.FileName != "" {
-			searchParts = append(searchParts, m.FileName)
+		if json.Unmarshal([]byte(mediaJSON.String), &m) == nil {
+			if m.FileName != "" {
+				searchParts = append(searchParts, m.FileName)
+			}
+			m.Caption = trimmed
+			if raw, err := json.Marshal(m); err == nil {
+				mediaJSON.String = string(raw)
+			}
 		}
 	}
 	dir := text.DetectDirection(trimmed)
@@ -1310,8 +1316,8 @@ func (s *AccountStore) EditMessage(chatID, messageID, newText string) (domain.Me
 
 	_, err := s.db.Exec(`
 UPDATE messages
-SET body = ?, search_body = ?, dir = ?, edited_at = ?
-WHERE id = ? AND chat_id = ?;`, trimmed, searchBody, dir, editedAt, messageID, chatID)
+SET body = ?, search_body = ?, dir = ?, edited_at = ?, media_json = ?
+WHERE id = ? AND chat_id = ?;`, trimmed, searchBody, dir, editedAt, mediaJSON, messageID, chatID)
 	s.writeMu.Unlock()
 	if err != nil {
 		return domain.MessageRecord{}, err

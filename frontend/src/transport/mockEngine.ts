@@ -1025,6 +1025,19 @@ export class MockEngine implements Transport {
     this.emit({ type: 'account.updated', account: clone(accountStore.account) });
   }
 
+  private hear(accountId: AccountId, chatId: ChatId, messageId: string): void {
+    const message = this.getChatStore(accountId, chatId).messages.find((m) => m.id === messageId);
+    if (!message?.voiceNote || message.voiceNote.listened) return;
+    message.voiceNote.listened = true;
+    this.emit({ type: 'message.updated', accountId, chatId, message: clone(message) });
+  }
+
+  async markPlayed(input: { accountId: AccountId; chatId: ChatId; messageId: string }): Promise<void> {
+    const { messages } = this.getChatStore(input.accountId, input.chatId);
+    if (messages.find((m) => m.id === input.messageId)?.fromMe) return;
+    this.hear(input.accountId, input.chatId, input.messageId);
+  }
+
   async saveDraft(input: {
     accountId: AccountId;
     chatId: ChatId;
@@ -1287,7 +1300,10 @@ export class MockEngine implements Transport {
         tell(() => (info.readAt = now()))();
         updateStatus('read');
       }, firstRead);
-      if (message.voiceNote) this.scheduleTimer(tell(() => (info.playedAt = now())), firstRead + 3_000);
+      if (message.voiceNote) this.scheduleTimer(tell(() => {
+        info.playedAt = now();
+        this.hear(input.accountId, input.chatId, message.id);
+      }), firstRead + 3_000);
     } else {
       // One after the other; in a big group some never do, and the ticks stay grey
       const readers = this.fastTimers ? info.people : info.people.slice(0, 8);
@@ -1422,6 +1438,7 @@ export class MockEngine implements Transport {
     }
 
     message.body = trimmed;
+    if (message.media) message.media.caption = trimmed;
     message.mentions = input.mentions?.length ? clone(input.mentions) : undefined;
     message.dir = detectTextDirection(trimmed);
     message.editedAt = new Date().toISOString();

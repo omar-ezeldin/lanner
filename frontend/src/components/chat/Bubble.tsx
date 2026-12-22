@@ -1,4 +1,4 @@
-import { Ban, Check, Download, FileText, Forward, LoaderCircle, Pin, SmilePlus, Star } from 'lucide-react';
+import { Ban, Check, Download, FileText, Forward, LoaderCircle, Mic, Pin, SmilePlus, Star } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MessageMenu } from '@/components/chat/MessageMenu';
@@ -56,6 +56,16 @@ export interface GrownFrom {
   state: 'typing' | 'recording';
   width: number;
   height: number;
+}
+
+/** On a voice message: heard or not. Filled and blue when it was, so it doesn't rest on the colour. */
+function Heard({ fromMe, on }: { fromMe: boolean; on: boolean }) {
+  const words = fromMe ? (on ? 'Played' : 'Not played yet') : on ? 'You listened to it' : 'You have not listened to it yet';
+  return (
+    <span role="img" aria-label={words} title={words} className={cn('pointer-events-auto inline-flex transition-colors', on && 'text-(--c-read)')}>
+      <Mic size={13} strokeWidth={2} fill={on ? 'currentColor' : 'none'} aria-hidden="true" />
+    </span>
+  );
 }
 
 interface BubbleProps {
@@ -168,6 +178,7 @@ export const Bubble = memo(function Bubble({
     >
       {message.isPinned && !deleted && <Pin size={11} strokeWidth={2} aria-label="Pinned" />}
       <StarMark on={message.isStarred && !deleted} live={touched.current} />
+      {voice && <Heard fromMe={fromMe} on={Boolean(voice.listened)} />}
       {message.editedAt && !deleted && <span>edited</span>}
       {deleted ? (
         <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
@@ -475,7 +486,7 @@ export const Bubble = memo(function Bubble({
                 download={file.fileName}
                 onClick={(e) => save(e, file.fullUrl, file.fileName)}
                 aria-busy={saving}
-                className="focus-ring-in -mx-1 flex w-[300px] max-w-[calc(100%+8px)] items-center gap-3 rounded-lg bg-inset px-3 py-2.5"
+                className="focus-ring-in -mx-1 flex w-[300px] max-w-[calc(100%+8px)] min-w-[calc(100%+8px)] items-center gap-3 rounded-lg bg-inset px-3 py-2.5"
               >
                 <FileText size={26} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-(--meta)" />
                 <span className="min-w-0 flex-1">

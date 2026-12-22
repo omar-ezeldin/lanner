@@ -876,6 +876,10 @@ export class WsTransport implements Transport {
     });
   }
 
+  markPlayed(input: { accountId: AccountId; chatId: ChatId; messageId: MessageId }): Promise<void> {
+    return this.request<void>('POST', '/api/messages/played', { body: input, expectVoid: true });
+  }
+
   saveDraft(input: { accountId: AccountId; chatId: ChatId; text: string }): Promise<void> {
     return this.request<void>('POST', '/api/chats/draft', {
       body: input,

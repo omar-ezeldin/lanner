@@ -57,23 +57,24 @@ type ClientCallbacks struct {
 	OnReceipt        func(chatID string, msgIDs []string, status domain.MessageStatus)
 	OnPresence       func(chatID, participantID, participantName string, state domain.PresenceState, lastSeenAt string)
 
-	OnPaired        func(phone string)
-	OnMe            func(name string)
-	OnHistory       func(h store.History, progress int)
-	OnSettled       func() // names, pins and mutes from the phone are there
-	OnNames         func(names map[string]string)
-	OnGroups        func(groups []domain.ChatDetails, all bool)
-	OnLeft          func(chatID string)
-	OnPicture       func(id string)
-	OnPlace         func(chatID string)
-	OnStickers      func(news map[string]func(*keptSticker)) // favorites, and the ones used lately
-	OnStar          func(msgID string, starred bool)
-	OnPin           func(chatID, msgID string, pinned bool)
-	OnPersonReceipt func(chatID string, r store.Receipt)
-	OnReadElsewhere func(chatID string, read bool)
-	OnChatGone      func(chatID string, deleted bool)
-	OnSameChat      func(oldID string, chat domain.ChatSummary)
-	OnDisappear     func(chatID string, seconds uint32)
+	OnPaired          func(phone string)
+	OnMe              func(name string)
+	OnHistory         func(h store.History, progress int)
+	OnSettled         func() // names, pins and mutes from the phone are there
+	OnNames           func(names map[string]string)
+	OnGroups          func(groups []domain.ChatDetails, all bool)
+	OnLeft            func(chatID string)
+	OnPicture         func(id string)
+	OnPlace           func(chatID string)
+	OnStickers        func(news map[string]func(*keptSticker)) // favorites, and the ones used lately
+	OnStar            func(msgID string, starred bool)
+	OnPin             func(chatID, msgID string, pinned bool)
+	OnPersonReceipt   func(chatID string, r store.Receipt)
+	OnReadElsewhere   func(chatID string, read bool)
+	OnPlayedElsewhere func(chatID string, msgIDs []string)
+	OnChatGone        func(chatID string, deleted bool)
+	OnSameChat        func(oldID string, chat domain.ChatSummary)
+	OnDisappear       func(chatID string, seconds uint32)
 }
 
 // AccountClient abstracts a single linked WhatsApp account session.
@@ -1122,6 +1123,9 @@ func (m *Manager) SendMessage(ctx context.Context, input domain.SendMessageInput
 	return stored, nil
 }
 
+// editWindow is a little more than the 15 minutes the window offers it for.
+const editWindow = 16 * time.Minute
+
 // EditMessage updates a message body locally and forwards the edit to AccountClient if attached.
 func (m *Manager) EditMessage(ctx context.Context, accountID, chatID, messageID, newText string) (domain.MessageRecord, error) {
 	acc, err := m.getAccount(accountID)
@@ -1133,7 +1137,20 @@ func (m *Manager) EditMessage(ctx context.Context, accountID, chatID, messageID,
 		return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, "edited text cannot be empty", false)
 	}
 	if cli := acc.getClient(); cli != nil {
-		if err := cli.EditMessage(ctx, chatID, messageID, trimmed); err != nil {
+		msg, err := acc.store.GetMessage(messageID)
+		if err != nil {
+			return domain.MessageRecord{}, mapStoreErr(err)
+		}
+		// WhatsApp takes a later one and shows it to nobody
+		if at, err := time.Parse(time.RFC3339, msg.CreatedAt); err == nil && time.Since(at) > editWindow {
+			return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, "WhatsApp only takes changes in the first 15 minutes", false)
+		}
+		if phone := acc.phone(); phone != nil && msg.Media != nil {
+			err = phone.EditCaption(ctx, chatID, messageID, acc.store.Raw(messageID), trimmed)
+		} else {
+			err = cli.EditMessage(ctx, chatID, messageID, trimmed)
+		}
+		if err != nil {
 			return domain.MessageRecord{}, err
 		}
 	}

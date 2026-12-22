@@ -1,6 +1,7 @@
 package wa
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/url"
@@ -40,6 +41,8 @@ type Phone interface {
 	Group(ctx context.Context, id string) (domain.ChatDetails, error)
 
 	MarkRead(ctx context.Context, chatID string, unread []store.Unread) error
+	MarkPlayed(ctx context.Context, chatID, senderID, id string) error
+	EditCaption(ctx context.Context, chatID, id string, raw []byte, caption string) error
 	SetChat(ctx context.Context, chatID string, set ChatSetting) error
 	Star(ctx context.Context, chatID, senderID string, fromMe bool, id string, starred bool) error
 	PinMessage(ctx context.Context, chatID, senderID string, fromMe bool, id string, pinned bool) error
@@ -356,6 +359,11 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			if err != nil {
 				return
 			}
+			if r.PlayedAt != "" {
+				if msg, err := acc.store.GetMessage(r.MessageID); err == nil && msg.VoiceNote != nil && msg.VoiceNote.Listened {
+					m.Emit(domain.TransportEvent{Type: "message.updated", AccountID: accountID, ChatID: chatID, Message: &msg})
+				}
+			}
 			m.Emit(domain.TransportEvent{Type: "message.status", AccountID: accountID, ChatID: chatID, MessageID: r.MessageID, Status: status})
 			if info, err := acc.store.MessageInfo(chatID, r.MessageID); err == nil {
 				m.Emit(domain.TransportEvent{Type: "message.info", AccountID: accountID, ChatID: chatID, MessageID: r.MessageID, Info: &info})
@@ -370,6 +378,13 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			_ = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) { e.MarkedUnread = !read })
 			m.emitChat(acc, chatID)
 			m.emitAccount(acc)
+		})
+	}
+	c.OnPlayedElsewhere = func(chatID string, ids []string) {
+		with(func(acc *managedAccount) {
+			for _, id := range ids {
+				m.listened(acc, chatID, id)
+			}
 		})
 	}
 	c.OnChatGone = func(chatID string, deleted bool) {
@@ -506,6 +521,41 @@ func (a *managedAccount) tellPhone(chatID string, set ChatSetting) error {
 	ctx, stop := context.WithTimeout(context.Background(), 12*time.Second)
 	defer stop()
 	return phone.SetChat(ctx, chatID, set)
+}
+
+// listened marks a voice message as heard and shows it, once.
+func (m *Manager) listened(acc *managedAccount, chatID, id string) (domain.MessageRecord, bool) {
+	news, err := acc.store.SetListened(chatID, id)
+	if err != nil || !news {
+		return domain.MessageRecord{}, false
+	}
+	msg, err := acc.store.GetMessage(id)
+	if err != nil {
+		return msg, false
+	}
+	m.Emit(domain.TransportEvent{Type: "message.updated", AccountID: msg.AccountID, ChatID: chatID, Message: &msg})
+	return msg, true
+}
+
+// MarkPlayed is called when somebody's voice message is heard here.
+func (m *Manager) MarkPlayed(accountID, chatID, id string) error {
+	acc, err := m.getAccount(accountID)
+	if err != nil {
+		return err
+	}
+	msg, err := acc.store.GetMessage(id)
+	if err != nil {
+		return mapStoreErr(err)
+	}
+	if msg.FromMe || msg.ChatID != chatID {
+		return nil // only they can hear it
+	}
+	if _, news := m.listened(acc, chatID, id); news {
+		if phone := acc.phone(); phone != nil {
+			go func() { _ = phone.MarkPlayed(context.Background(), chatID, cmp.Or(msg.SenderJID, msg.SenderID), id) }()
+		}
+	}
+	return nil
 }
 
 // source finds the message a file address belongs to.

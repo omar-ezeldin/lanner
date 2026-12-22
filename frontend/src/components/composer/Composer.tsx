@@ -39,7 +39,7 @@ import { useHoldSpace } from '@/lib/useHoldSpace';
 import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
-import { canWriteIn, useLannerStore } from '@/store/useLannerStore';
+import { canEdit, canWriteIn, useLannerStore } from '@/store/useLannerStore';
 import type { ChatParticipant, ClipChoice, Mention } from '@/transport';
 
 const PRESENCE_THROTTLE_MS = 3000;
@@ -457,7 +457,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     }
     if (!editing && step === 1) return false;
     const own = (useLannerStore.getState().messagesByChat[chatId] ?? []).filter(
-      (m) => m.fromMe && m.kind === 'text' && !m.deleted && m.body,
+      canEdit,
     );
     const at = editing ? own.findIndex((m) => m.id === editing.id) : own.length;
     if (at === -1) return false;
@@ -843,7 +843,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
               value={draft}
               aria-label={isEditing ? 'Edit message' : 'Write a message'}
               placeholder={
-                attached.length > 0 ? 'Add a caption' : isEditing ? 'Edit message' : 'Write a message'
+                attached.length > 0 ? 'Add a caption' : isEditing ? (target?.media ? 'Edit caption' : 'Edit message') : 'Write a message'
               }
               onChange={(e) => {
                 setDraft(chatId, e.target.value);

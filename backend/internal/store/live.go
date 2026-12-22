@@ -286,8 +286,32 @@ func (s *AccountStore) AddReceipt(chatID string, r Receipt) (domain.MessageStatu
 	if err := s.UpdateMessageStatus(chatID, r.MessageID, status); err != nil {
 		return "", err
 	}
+	if r.PlayedAt != "" {
+		var played int
+		_ = s.db.QueryRow("SELECT COUNT(*) FROM receipts WHERE message_id = ? AND played_at != '';", r.MessageID).Scan(&played)
+		if played >= others {
+			if _, err := s.SetListened(chatID, r.MessageID); err != nil {
+				return "", err
+			}
+		}
+	}
 	now, err := s.GetMessage(r.MessageID)
 	return now.Status, err
+}
+
+// SetListened marks a voice message as played: by everybody it went to, or by me.
+// It tells whether that is new.
+func (s *AccountStore) SetListened(chatID, messageID string) (bool, error) {
+	var n int64
+	err := s.write(func(tx *sql.Tx) error {
+		res, err := tx.Exec(`UPDATE messages SET voice_note_json = json_set(voice_note_json, '$.listened', json('true'))
+			WHERE id = ? AND chat_id = ? AND voice_note_json IS NOT NULL AND json_extract(voice_note_json, '$.listened') IS NOT 1;`, messageID, chatID)
+		if err == nil {
+			n, err = res.RowsAffected()
+		}
+		return err
+	})
+	return n > 0, err
 }
 
 // MessageInfo says who got a message, and when.
@@ -419,6 +443,13 @@ func (s *AccountStore) Mend() error {
 	return s.write(func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`UPDATE messages SET status = 'read' WHERE from_me = 1 AND status IN ('sent', 'delivered')
 			AND chat_id IN (SELECT id FROM chats WHERE is_self_chat = 1);`); err != nil {
+			return err
+		}
+		// Listened to before Lanner showed that
+		if _, err := tx.Exec(`UPDATE messages SET voice_note_json = json_set(voice_note_json, '$.listened', json('true'))
+			WHERE from_me = 1 AND voice_note_json IS NOT NULL AND json_extract(voice_note_json, '$.listened') IS NOT 1
+			AND id IN (SELECT r.message_id FROM receipts r WHERE r.played_at != '' GROUP BY r.message_id HAVING COUNT(*) >=
+				max(1, (SELECT COUNT(*) FROM chat_participants p WHERE p.chat_id = messages.chat_id AND p.id != 'me')));`); err != nil {
 			return err
 		}
 		_, err := tx.Exec(`UPDATE chats SET last_message_id =

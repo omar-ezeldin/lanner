@@ -206,6 +206,7 @@ interface VoiceNote {
   mimeType: string;
   durationMs: number;
   waveform: number[];      // Normalized 0..1 amplitude samples
+  /** Heard: by me, or for one I sent by everybody it went to. */
   listened?: boolean;
 }
 
@@ -630,6 +631,8 @@ export interface Transport {
     chatId: ChatId;
     upToMessageId?: MessageId;
   }): Promise<void>;
+  /** Somebody's voice message was heard here. They are told unless "Read quietly" is on. */
+  markPlayed(input: { accountId: AccountId; chatId: ChatId; messageId: MessageId }): Promise<void>;
   saveDraft(input: { accountId: AccountId; chatId: ChatId; text: string }): Promise<void>;
   sendPresence(input: {
     accountId: AccountId;

@@ -364,6 +364,23 @@ func (a *WhatsmeowAdapter) EditMessage(ctx context.Context, chatID, id, newText 
 	return err
 }
 
+// EditCaption changes the words under a photo, a video or a file: the same message goes out with others.
+func (a *WhatsmeowAdapter) EditCaption(ctx context.Context, chatID, id string, raw []byte, caption string) error {
+	chat, err := parseNonADJID(chatID)
+	if err != nil {
+		return err
+	}
+	if len(raw) == 0 {
+		return domain.NewTransportError(domain.ErrCodeValidation, "this can't be changed here", false)
+	}
+	msg, err := a.build(ctx, domain.SendMessageInput{Raw: raw}, caption, nil)
+	if err != nil {
+		return err
+	}
+	_, err = a.send(ctx, chat, a.cli.BuildEdit(chat, id, msg), "")
+	return err
+}
+
 func (a *WhatsmeowAdapter) DeleteMessage(ctx context.Context, chatID, id string) error {
 	chat, err := parseNonADJID(chatID)
 	if err != nil {
@@ -462,6 +479,29 @@ func (a *WhatsmeowAdapter) MarkRead(ctx context.Context, chatID string, unread [
 		}
 	}
 	return nil
+}
+
+// MarkPlayed tells the sender that a voice message was listened to. In quiet mode nobody is told.
+func (a *WhatsmeowAdapter) MarkPlayed(ctx context.Context, chatID, senderID, id string) error {
+	if a.options.Quiet() {
+		return nil
+	}
+	chat, sender, err := a.target(chatID, senderID, false)
+	if err != nil {
+		return err
+	}
+	if err := a.may(chat); err != nil {
+		return err
+	}
+	if chat.Server != types.GroupServer {
+		sender = types.EmptyJID
+	}
+	// Whoever turned read receipts off on the phone only tells their own devices
+	kind := types.ReceiptTypePlayed
+	if a.cli.GetPrivacySettings(ctx).ReadReceipts == types.PrivacySettingNone {
+		kind = types.ReceiptTypePlayedSelf
+	}
+	return a.cli.MarkRead(ctx, []types.MessageID{id}, time.Now(), chat, sender, kind)
 }
 
 // --- About a chat: these reach the person's own other devices, nobody else ---

@@ -214,6 +214,9 @@ func (a *WhatsmeowAdapter) handleReceipt(ctx context.Context, evt *events.Receip
 		if (evt.Type == types.ReceiptTypeRead || evt.Type == types.ReceiptTypeReadSelf) && a.callbacks.OnReadElsewhere != nil {
 			a.callbacks.OnReadElsewhere(chat, true)
 		}
+		if (evt.Type == types.ReceiptTypePlayed || evt.Type == types.ReceiptTypePlayedSelf) && a.callbacks.OnPlayedElsewhere != nil {
+			a.callbacks.OnPlayedElsewhere(chat, evt.MessageIDs)
+		}
 		return
 	}
 	at := domain.FormatTimestamp(evt.Timestamp)
@@ -355,6 +358,9 @@ func (a *WhatsmeowAdapter) oldMessage(ctx context.Context, jid, chat types.JID, 
 			return ""
 		}
 		return domain.FormatTimestamp(time.Unix(s, 0))
+	}
+	if rec.VoiceNote != nil && wm.GetStatus() == waWeb.WebMessageInfo_PLAYED {
+		rec.VoiceNote.Listened = true
 	}
 	var receipts []store.Receipt
 	if rec.FromMe {

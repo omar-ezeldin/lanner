@@ -24,7 +24,7 @@ import { focusMessageBox } from '@/lib/focus';
 import { MenuLine } from '@/components/ui/SubMenu';
 import { copyPhoto, copyText, saveFile } from '@/lib/copy';
 import { stickerShown } from '@/components/chat/Clip';
-import { canDeleteForEveryone, canWriteIn, useLannerStore } from '@/store/useLannerStore';
+import { canDeleteForEveryone, canEdit, canWriteIn, useLannerStore } from '@/store/useLannerStore';
 import type { MessageRecord } from '@/transport';
 
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
@@ -97,9 +97,9 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
           Reply privately
         </MenuItem>
       )}
-      {fromMe && message.kind === 'text' && canWrite && (
+      {canWrite && canEdit(message) && (
         <MenuItem icon={Pencil} onSelect={act(() => s.setComposerMode('edit', message))}>
-          Edit
+          {media ? 'Edit caption' : 'Edit'}
         </MenuItem>
       )}
       {copy && (

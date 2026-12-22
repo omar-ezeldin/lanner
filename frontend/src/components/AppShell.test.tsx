@@ -513,11 +513,17 @@ describe('AppShell', () => {
     const user = userEvent.setup();
     render(<AppShell />);
     const input = await screen.findByRole('textbox', { name: /write a message/i });
-    const own = useLannerStore
-      .getState()
-      .messagesByChat[useLannerStore.getState().activeChatId!]!.filter(
-        (m) => m.fromMe && m.kind === 'text' && !m.deleted && m.body,
-      );
+    const chatId = useLannerStore.getState().activeChatId!;
+    const list = useLannerStore.getState().messagesByChat[chatId]!;
+    const texts = list.filter((m) => m.fromMe && m.kind === 'text' && !m.deleted && m.body);
+    // Two that are new enough to be changed; the one before them is too old
+    const own = texts.slice(-2);
+    const now = new Date().toISOString();
+    act(() =>
+      useLannerStore.setState((s) => ({
+        messagesByChat: { ...s.messagesByChat, [chatId]: list.map((m) => (own.includes(m) ? { ...m, createdAt: now } : m)) },
+      })),
+    );
     const target = () => useLannerStore.getState().composer.targetMessage?.id;
 
     await user.click(input);
