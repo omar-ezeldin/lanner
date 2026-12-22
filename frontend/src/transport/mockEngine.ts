@@ -27,6 +27,7 @@ import {
   type ExportResult,
   type MediaItem,
   type MessageKind,
+  type Mention,
   type MessageRecord,
   type MessageStatus,
   type OutboundPresenceState,
@@ -55,6 +56,7 @@ type EventPayloadWithoutMeta =
   | Omit<Extract<TransportEvent, { type: 'message.updated' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'message.deleted' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'message.status' }>, 'seq' | 'emittedAt'>
+  | Omit<Extract<TransportEvent, { type: 'message.info' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'backup.progress' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'backup.completed' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'update.available' }>, 'seq' | 'emittedAt'>
@@ -654,6 +656,9 @@ export class MockEngine implements Transport {
     return clone(message);
   }
 
+  /** What really happened to the messages sent since the start. */
+  private receipts = new Map<string, MessageInfo>();
+
   async getMessageInfo(input: {
     accountId: AccountId;
     chatId: ChatId;
@@ -668,6 +673,8 @@ export class MockEngine implements Transport {
         retryable: false,
       });
     }
+    const known = this.receipts.get(message.id);
+    if (known) return clone(known);
     const after = (seconds: number) =>
       new Date(Math.min(Date.now(), Date.parse(message.createdAt) + seconds * 1000)).toISOString();
     const delivered = message.status === 'delivered' || message.status === 'read';
@@ -677,6 +684,7 @@ export class MockEngine implements Transport {
         sentAt: message.createdAt,
         deliveredAt: delivered ? after(2) : undefined,
         readAt: read ? after(95) : undefined,
+        playedAt: read && message.voiceNote ? after(140) : undefined,
       };
     }
     return {
@@ -1038,6 +1046,7 @@ export class MockEngine implements Transport {
           }
         : undefined,
       isStarred: false,
+      mentions: input.mentions?.length ? clone(input.mentions) : undefined,
       forwarded: input.forwarded,
       quoted:
         input.replyToChatId && input.replyToChatId !== input.chatId
@@ -1097,9 +1106,53 @@ export class MockEngine implements Transport {
       });
     };
 
+    const others = chat.participants.filter((p) => p.id !== 'me');
+    const info: MessageInfo = {
+      sentAt: message.createdAt,
+      people: chat.isGroup ? others.map((p) => ({ id: p.id, name: p.displayName })) : undefined,
+    };
+    this.receipts.set(message.id, info);
+    const tell = (change: () => void) => () => {
+      if (message.deleted) return;
+      change();
+      this.emit({
+        type: 'message.info',
+        accountId: input.accountId,
+        chatId: input.chatId,
+        messageId: message.id,
+        info: clone(info),
+      });
+    };
+    const now = () => new Date().toISOString();
+
     this.scheduleTimer(() => updateStatus('sent'), stepSent);
-    this.scheduleTimer(() => updateStatus('delivered'), stepDelivered);
-    this.scheduleTimer(() => updateStatus('read'), stepRead);
+    this.scheduleTimer(() => {
+      tell(() => {
+        info.deliveredAt = info.people ? undefined : now();
+        for (const p of info.people ?? []) p.deliveredAt = now();
+      })();
+      updateStatus('delivered');
+    }, stepDelivered);
+    // Slow enough to be watched in "Message info", unless an answer comes at once
+    const answers = !this.disableAutoReply && Boolean(AUTO_REPLIES[input.chatId]);
+    const firstRead = this.fastTimers || (answers && !chat.isGroup) ? stepRead : 6_000;
+    if (!info.people) {
+      this.scheduleTimer(() => {
+        tell(() => (info.readAt = now()))();
+        updateStatus('read');
+      }, firstRead);
+      if (message.voiceNote) this.scheduleTimer(tell(() => (info.playedAt = now())), firstRead + 3_000);
+    } else {
+      // One after the other; in a big group some never do, and the ticks stay grey
+      const readers = this.fastTimers ? info.people : info.people.slice(0, 8);
+      readers.forEach((p, k) => {
+        this.scheduleTimer(() => {
+          tell(() => (p.readAt = now()))();
+          if (info.people!.every((one) => one.readAt)) updateStatus('read');
+        }, firstRead + (this.fastTimers ? 0 : k * 2_500));
+      });
+      if (readers.length === 0) this.scheduleTimer(() => updateStatus('read'), firstRead);
+    }
 
     // Optional live auto-reply in select 1:1 chats for browser liveliness
     if (!this.disableAutoReply && AUTO_REPLIES[input.chatId]) {
@@ -1195,6 +1248,7 @@ export class MockEngine implements Transport {
     chatId: ChatId;
     messageId: string;
     text: string;
+    mentions?: Mention[];
   }): Promise<MessageRecord> {
     const { chat, messages } = this.getChatStore(input.accountId, input.chatId);
     const message = messages.find((m) => m.id === input.messageId);
@@ -1222,6 +1276,7 @@ export class MockEngine implements Transport {
     }
 
     message.body = trimmed;
+    message.mentions = input.mentions?.length ? clone(input.mentions) : undefined;
     message.dir = detectTextDirection(trimmed);
     message.editedAt = new Date().toISOString();
     this.refreshChatMeta(chat, messages);

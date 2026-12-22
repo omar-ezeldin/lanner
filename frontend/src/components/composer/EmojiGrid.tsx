@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { noteEmoji, recentEmoji } from '@/lib/recentEmoji';
 
 const GROUPS: Array<[string, string]> = [
   ['Smileys', '😀 😃 😄 😁 😅 😂 🤣 😊 🙂 🙃 😉 😍 🥰 😘 😋 😜 🤪 🤗 🤔 🤨 😐 🙄 😏 😴 😌 😔 😢 😭 😤 😠 😡 🤯 😳 🥺 😱 😰 😬 🫠 🫡 🤝 😷 🤒 😎 🥳 🤓 😇'],
@@ -6,26 +7,10 @@ const GROUPS: Array<[string, string]> = [
   ['Life', '☕ 🍕 🍔 🍟 🥙 🍰 🎂 🍎 ⚽ 🏀 🎮 🎧 🎬 📚 💻 📱 📸 💡 🔑 🚗 🚇 ✈️ 🏠 🎓 💼 💰 🛒 ⏰ 📅 📍'],
   ['Nature and signs', '☀️ 🌙 ⭐ 🌧️ ❄️ 🌊 🌹 🌴 🐱 🐶 🦅 🪶 ✅ ❌ ❓ ❗ ⚠️ 🚀'],
 ];
-const RECENT_KEY = 'lanner.recent-emoji';
-
-function recentEmoji(): string[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
-    return Array.isArray(saved) ? saved.filter((e) => typeof e === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
 export function EmojiGrid({ onPick }: { onPick: (emoji: string) => void }) {
   const [recent] = useState(recentEmoji);
   const pick = (emoji: string) => {
-    const next = [emoji, ...recentEmoji().filter((e) => e !== emoji)].slice(0, 16);
-    try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-    } catch {
-      // Private window: no recent ones, nothing else is lost
-    }
+    noteEmoji(emoji);
     onPick(emoji);
   };
   const groups: Array<[string, string[]]> = GROUPS.map(([name, list]) => [name, list.split(' ')]);

@@ -18,6 +18,7 @@ import {
   type MediaItem,
   type MessageId,
   type MessageKind,
+  type Mention,
   type MessageRecord,
   type OutboundPresenceState,
   type SearchHit,
@@ -831,6 +832,7 @@ export class WsTransport implements Transport {
     chatId: ChatId;
     messageId: MessageId;
     text: string;
+    mentions?: Mention[];
   }): Promise<MessageRecord> {
     return this.request<MessageRecord>('PATCH', '/api/messages', {
       body: input,

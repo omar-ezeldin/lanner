@@ -1,9 +1,25 @@
 import { Fragment } from 'react';
+import { splitMentions } from '@/lib/suggest';
+import type { Mention } from '@/transport';
 
 const INLINE_TOKEN_REGEX =
   /(`[^`]+`|https?:\/\/[^\s<>)"']+|\b\d+(?:\.\d+)?[×x](?![\p{L}\p{N}]))/gu;
 
-export function renderText(text: string): React.ReactNode {
+/** With the people it mentions set apart, each name in its own direction. */
+export function renderText(text: string, mentions?: Mention[]): React.ReactNode {
+  if (!mentions?.length) return renderPlain(text);
+  return splitMentions(text, mentions).map((part, i) =>
+    typeof part === 'string' ? (
+      <Fragment key={i}>{renderPlain(part)}</Fragment>
+    ) : (
+      <bdi key={i} className="font-semibold text-(--c-link)">
+        @{part.name}
+      </bdi>
+    ),
+  );
+}
+
+function renderPlain(text: string): React.ReactNode {
   const parts = text.split(INLINE_TOKEN_REGEX);
   if (parts.length === 1) {
     return text;

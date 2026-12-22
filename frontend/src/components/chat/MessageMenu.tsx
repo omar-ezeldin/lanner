@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
-import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
+import { Menu, MenuItem, MenuItemTwice, type MenuPoint } from '@/components/ui/Menu';
 import { cn } from '@/lib/cn';
 import { focusMessageBox } from '@/lib/focus';
 import { MenuLine } from '@/components/ui/SubMenu';
@@ -145,16 +145,29 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
         Select
       </MenuItem>
       <MenuLine />
-      <MenuItem
-        icon={Trash2}
-        danger
-        onSelect={act(() => {
-          focusMessageBox();
-          return s.deleteMessage(chatId, id, forEveryone ? 'everyone' : 'me');
-        })}
-      >
-        {isNotes ? 'Delete' : forEveryone ? 'Delete for everyone' : 'Delete for me'}
-      </MenuItem>
+      {forEveryone ? (
+        <MenuItemTwice
+          icon={Trash2}
+          ask="Sure? Click again"
+          onSelect={act(() => {
+            focusMessageBox();
+            return s.deleteMessage(chatId, id, 'everyone');
+          })}
+        >
+          Delete for everyone
+        </MenuItemTwice>
+      ) : (
+        <MenuItem
+          icon={Trash2}
+          danger
+          onSelect={act(() => {
+            focusMessageBox();
+            return s.deleteMessage(chatId, id, 'me');
+          })}
+        >
+          {isNotes ? 'Delete' : 'Delete for me'}
+        </MenuItem>
+      )}
     </div>
   );
 }

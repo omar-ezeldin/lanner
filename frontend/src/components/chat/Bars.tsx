@@ -2,7 +2,7 @@ import { Copy, Forward, Info, Pin, PinOff, Star, StarOff, Trash2, X } from 'luci
 import { AnimatePresence } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { IconButton } from '@/components/ui/IconButton';
-import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
+import { Menu, MenuItem, MenuItemTwice, type MenuPoint } from '@/components/ui/Menu';
 import { copyText } from '@/lib/copy';
 import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
@@ -190,9 +190,9 @@ function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageReco
         <Trash2 size={20} strokeWidth={1.75} aria-hidden="true" />
       </IconButton>
       <Menu at={deleteAt} label="Delete" onClose={() => setDeleteAt(null)}>
-        <MenuItem icon={Trash2} danger onSelect={() => remove('everyone')}>
+        <MenuItemTwice icon={Trash2} ask="Sure? Click again" onSelect={() => remove('everyone')}>
           Delete for everyone
-        </MenuItem>
+        </MenuItemTwice>
         <MenuItem icon={Trash2} danger onSelect={() => remove('me')}>
           Delete for me
         </MenuItem>

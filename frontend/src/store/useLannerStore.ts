@@ -178,6 +178,8 @@ export interface LannerState {
   question: Question | null;
   /** The message whose readers are shown. */
   infoFor: MessageRecord | null;
+  /** News about that message since its window was opened. */
+  infoNow: MessageInfo | null;
   /** Whose list of reactions is open, and the emoji it starts with. */
   reactedTo: { chatId: ChatId; messageId: MessageId; emoji?: string } | null;
   /** The one call there is, in whichever account. */
@@ -202,7 +204,7 @@ export interface LannerState {
   sendMessage: (
     body: string,
     options?: Partial<
-      Pick<SendMessageInput, 'kind' | 'media' | 'voiceNote' | 'poll' | 'replyToMessageId'>
+      Pick<SendMessageInput, 'kind' | 'media' | 'voiceNote' | 'poll' | 'replyToMessageId' | 'mentions'>
     > & {
       /** What is typed stays in the box: a sticker goes out beside it. */
       keepDraft?: boolean;
@@ -369,6 +371,7 @@ function createInitialDataState() {
     selected: null as MessageId[] | null,
     question: null as Question | null,
     infoFor: null as MessageRecord | null,
+    infoNow: null as MessageInfo | null,
     reactedTo: null as LannerState['reactedTo'],
     call: null as Call | null,
     chatTags: { labels: [] as string[], favorites: false },
@@ -832,6 +835,13 @@ export const useLannerStore = create<LannerState>((set, get) => {
             },
           };
         });
+        return;
+      }
+
+      case 'message.info': {
+        if (event.accountId === state.activeAccountId && state.infoFor?.id === event.messageId) {
+          set({ infoNow: event.info });
+        }
         return;
       }
 
@@ -1303,6 +1313,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           chatId: activeChatId,
           messageId: composer.targetMessage.id,
           text: body,
+          mentions: options?.mentions,
         });
 
         if (get().activeAccountId === activeAccountId) {
@@ -1358,6 +1369,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           kind: options?.kind,
           media: options?.media,
           voiceNote: options?.voiceNote,
+          mentions: options?.mentions,
           poll: options?.poll,
           replyToMessageId,
           // A private reply answers a message from the group
@@ -1775,7 +1787,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
     },
 
     ask: (question) => set({ question }),
-    setInfoFor: (infoFor) => set({ infoFor }),
+    setInfoFor: (infoFor) => set({ infoFor, infoNow: null }),
     setReactedTo: (reactedTo) => set({ reactedTo }),
 
     refreshChatTags: async () => {

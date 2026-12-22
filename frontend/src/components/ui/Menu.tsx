@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/cn';
 import { focusMessageBox } from '@/lib/focus';
@@ -177,6 +177,42 @@ export function MenuItem({ icon: Icon, children, danger, onSelect }: MenuItemPro
     >
       <Icon size={17} strokeWidth={1.75} aria-hidden="true" className={danger ? '' : 'text-ink2'} />
       <span className="flex-1">{children}</span>
+    </button>
+  );
+}
+
+/** Nobody reads a question between the two clicks of a double click. */
+const TOO_FAST_MS = 450;
+
+/** For what can't be taken back: the first press asks in the same place, the second one does it. */
+export function MenuItemTwice({ icon: Icon, children, ask, onSelect }: Omit<MenuItemProps, 'danger'> & { ask: string }) {
+  const [asked, setAsked] = useState(0);
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        if (!asked) setAsked(performance.now());
+        else if (performance.now() - asked > TOO_FAST_MS) onSelect();
+      }}
+      // Held down, Enter would answer its own question
+      onKeyDown={(e) => {
+        if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+      }}
+      className={cn(
+        'relative flex h-9 w-full items-center gap-3 overflow-hidden rounded-lg px-2.5 text-start text-[14px] text-danger outline-none',
+        !asked && 'hover:bg-hover focus:bg-hover',
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className="travel absolute inset-0 origin-left rounded-lg bg-danger"
+        style={{ transform: asked ? 'none' : 'scaleX(0)', opacity: asked ? 1 : 0 }}
+      />
+      <Icon size={17} strokeWidth={1.75} aria-hidden="true" className={cn('relative transition-colors', asked && 'text-bg')} />
+      <span aria-live="polite" className={cn('relative flex-1 transition-colors', asked && 'font-semibold text-bg')}>
+        {asked ? ask : children}
+      </span>
     </button>
   );
 }

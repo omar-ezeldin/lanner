@@ -1,6 +1,6 @@
 import { ChartBar, Check, FileText, Image as ImageIcon, Mic, Pause, Pencil, Plus, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Picker, type ClipKind } from '@/components/composer/Picker';
 import { NewPoll } from '@/components/composer/NewPoll';
 import { PhotoEditor } from '@/components/modals/PhotoEditor';
@@ -15,6 +15,9 @@ import { focusMessageBox, setMessageBox } from '@/lib/focus';
 import { formatBytes, formatDuration } from '@/lib/format';
 import { drawOnto, marksOf, type Drawing } from '@/lib/marks';
 import { fileFacts, filePreview, type FilePreview } from '@/lib/filePreview';
+import { noteEmoji, recentEmoji } from '@/lib/recentEmoji';
+import { findEmoji, findPeople, mentionsIn, typedAt, type EmojiList } from '@/lib/suggest';
+import { LIST_ID, Suggestions, optionId, type Suggestion } from '@/components/composer/Suggestions';
 import { startRecording, whyNoMicrophone, type Recorder } from '@/lib/recorder';
 import { RecordingLine } from '@/components/composer/RecordingLine';
 import { useHoldSpace } from '@/lib/useHoldSpace';
@@ -22,7 +25,7 @@ import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
 import { canWriteIn, useLannerStore } from '@/store/useLannerStore';
-import type { ClipChoice } from '@/transport';
+import type { ChatParticipant, ClipChoice, Mention } from '@/transport';
 
 const PRESENCE_THROTTLE_MS = 3000;
 const PRESENCE_IDLE_MS = 3500;
@@ -46,6 +49,8 @@ interface Attached {
   original?: { file: File; url: string };
   drawing?: Drawing;
 }
+
+const NOBODY: ChatParticipant[] = [];
 
 let lastId = 0;
 const release = ({ url, original }: Attached) => {
@@ -479,6 +484,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     void addFiles(dropped.files);
   }, [addFiles, chatId, dropped, onDroppedTaken]);
 
+  const mentioned = (text: string) => (isGroup ? mentionsIn(text, people, picked.current) : undefined);
+
   const submit = async () => {
     const text = draft.trim();
     if (!canSend || (isEditing && !text) || sendingFiles.current) return;
@@ -487,7 +494,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     let files = attached;
     try {
       if (files.length === 0) {
-        await sendMessage(text);
+        await sendMessage(text, { mentions: mentioned(text) });
         return;
       }
       setAttached([]);
@@ -511,6 +518,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         await sendMessage(caption, {
           kind,
           chatId,
+          mentions: mentioned(caption),
           media: {
             kind,
             mimeType: file.type || 'application/octet-stream',
@@ -614,6 +622,60 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     }
   };
 
+  // What is typed at the cursor, and what the list offers for it
+  const [cursor, setCursor] = useState(0);
+  const [choice, setChoice] = useState(0);
+  const [emojiList, setEmojiList] = useState<EmojiList | null>(null);
+  /** Shut with Esc: it stays shut for that `@` or `:`. */
+  const [shut, setShut] = useState<number | null>(null);
+  const picked = useRef<Mention[]>([]);
+  const people = useLannerStore((s) => s.chatDetailsById[chatId]?.participants) ?? NOBODY;
+  const isGroup = useLannerStore((s) => s.chats.find((c) => c.id === chatId)?.isGroup ?? false);
+  const typed = isRecording || cursor > draft.length ? null : typedAt(draft, cursor);
+  const wantsEmoji = typed?.kind === 'emoji';
+  useEffect(() => {
+    if (!wantsEmoji || emojiList) return;
+    import('@/data/emoji.json').then(
+      (file) => setEmojiList(file.default as unknown as EmojiList),
+      () => {},
+    );
+  }, [emojiList, wantsEmoji]);
+  const typedKey = typed && typed.start !== shut ? `${typed.kind}:${typed.query}` : null;
+  const suggestions = useMemo((): Suggestion[] => {
+    if (!typedKey) return [];
+    const [kind] = typedKey.split(':', 1);
+    const query = typedKey.slice(kind!.length + 1);
+    if (kind === 'emoji') {
+      return findEmoji(emojiList ?? [], query, recentEmoji()).map((hit) => ({ kind: 'emoji', ...hit }));
+    }
+    if (!isGroup) return [];
+    const wrote = (useLannerStore.getState().messagesByChat[chatId] ?? []).map((m) => m.senderId).reverse();
+    return findPeople(people, query, [...new Set(wrote)]).map((m) => ({ kind: 'mention', ...m }));
+  }, [chatId, emojiList, isGroup, people, typedKey]);
+  const [suggestedFor, setSuggestedFor] = useState(typedKey);
+  if (suggestedFor !== typedKey) {
+    setSuggestedFor(typedKey);
+    setChoice(0);
+  }
+  if (shut !== null && typed?.start !== shut) setShut(null);
+  const suggesting = suggestions.length > 0;
+
+  const complete = (item: Suggestion) => {
+    const input = textareaRef.current;
+    if (!typed || !input) return;
+    const text = item.kind === 'emoji' ? `${item.emoji} ` : `@${item.name} `;
+    if (item.kind === 'emoji') noteEmoji(item.emoji);
+    else picked.current = [{ id: item.id, name: item.name }, ...picked.current.filter((m) => m.id !== item.id)];
+    // A space that is already there isn't doubled
+    const end = draft[cursor] === ' ' ? cursor + 1 : cursor;
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(typed.start, end);
+    // Like typing it: Ctrl Z takes it back
+    if (document.execCommand?.('insertText', false, text)) return;
+    setDraft(chatId, draft.slice(0, typed.start) + text + draft.slice(end));
+    setCursor(typed.start + text.length);
+  };
+
   /** One layer per press. True when there was one. */
   const closeOne = (): boolean => {
     if (isRecording) {
@@ -650,6 +712,18 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         className="travel pointer-events-auto relative w-full max-w-[1000px]"
         style={{ transform: away ? 'translateY(40px)' : undefined, opacity: away ? 0 : 1 }}
       >
+        <AnimatePresence>
+          {suggesting && (
+            <Pop
+              key="suggestions"
+              away="translateY(10px)"
+              // Where the text is written
+              className={cn(getBidiProps(draft).dir === 'rtl' ? 'right-0' : 'left-0', 'absolute bottom-full z-10 mb-2 w-80 max-w-full overflow-hidden rounded-2xl bg-raised shadow-(--c-shadow)')}
+            >
+              <Suggestions items={suggestions} at={choice} people={people} onHover={setChoice} onPick={complete} />
+            </Pop>
+          )}
+        </AnimatePresence>
         <AnimatePresence initial={false}>
           {attached.length > 0 && (
             <Strip key="files">
@@ -746,8 +820,17 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
               }
               onChange={(e) => {
                 setDraft(chatId, e.target.value);
+                setCursor(e.target.selectionStart);
                 if (e.target.value.trim()) emitComposingThrottled(chatId);
                 else emitPaused(chatId);
+              }}
+              aria-autocomplete="list"
+              aria-controls={suggesting ? LIST_ID : undefined}
+              aria-activedescendant={suggesting ? optionId(choice) : undefined}
+              onSelect={(e) => {
+                const { selectionStart: from, selectionEnd: to } = e.currentTarget;
+                // Nothing is offered over a marked piece of text
+                setCursor(from === to ? from : Infinity);
               }}
               onBlur={() => {
                 if (lastPresenceStateRef.current === 'composing') emitPaused(chatId);
@@ -759,6 +842,19 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
               }}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
+                if (suggesting && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+                  const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+                  const known = step !== 0 || ['Enter', 'Tab', 'Escape'].includes(e.key);
+                  if (known) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.nativeEvent.stopImmediatePropagation();
+                    if (step) setChoice((choice + step + suggestions.length) % suggestions.length);
+                    else if (e.key === 'Escape') setShut(typed!.start);
+                    else complete(suggestions[choice]!);
+                    return;
+                  }
+                }
                 if (draft === '' && attached.length === 0 && !isEditing && holdSpace(e)) {
                   e.preventDefault();
                   return;

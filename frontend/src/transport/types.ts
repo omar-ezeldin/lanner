@@ -210,6 +210,8 @@ export interface MessageInfo {
   sentAt: string;
   deliveredAt?: string;
   readAt?: string;
+  /** A voice message was listened to. */
+  playedAt?: string;
   /** In a group: one line for each person. */
   people?: Array<{ id: string; name: string; deliveredAt?: string; readAt?: string }>;
 }
@@ -250,6 +252,8 @@ export interface MessageRecord {
   voiceNote?: VoiceNote;
   poll?: PollData;
   isStarred: boolean;
+  /** Who the text mentions. The engine writes them the way WhatsApp does. */
+  mentions?: Mention[];
   forwarded?: boolean;
   /** For everyone in the chat. */
   isPinned?: boolean;
@@ -287,6 +291,13 @@ export interface GifPage {
   needsKey?: boolean;
 }
 
+export interface Mention {
+  /** A participant, or `all` for everyone in the group. */
+  id: string;
+  /** As it stands in the text, after the `@`. */
+  name: string;
+}
+
 export interface SendMessageInput {
   accountId: AccountId;
   chatId: ChatId;
@@ -304,6 +315,8 @@ export interface SendMessageInput {
     multiSelect: boolean;
   };
   /** It was somebody's message before; shown on it as "Forwarded". */
+  /** Who the text mentions. The engine writes them the way WhatsApp does. */
+  mentions?: Mention[];
   forwarded?: boolean;
   /** Sent from outside the chat: what is typed there stays. */
   keepDraft?: boolean;
@@ -522,6 +535,16 @@ export type TransportEvent =
   | {
       seq: number;
       emittedAt: string;
+      /** Somebody got, read or played it. In a group the status alone doesn't say who. */
+      type: 'message.info';
+      accountId: AccountId;
+      chatId: ChatId;
+      messageId: MessageId;
+      info: MessageInfo;
+    }
+  | {
+      seq: number;
+      emittedAt: string;
       type: 'backup.progress';
       accountId: AccountId;
       jobId: string;
@@ -671,6 +694,7 @@ export interface Transport {
     chatId: ChatId;
     messageId: MessageId;
     text: string;
+    mentions?: Mention[];
   }): Promise<MessageRecord>;
   deleteMessage(input: {
     accountId: AccountId;

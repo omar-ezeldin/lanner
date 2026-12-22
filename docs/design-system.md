@@ -134,9 +134,13 @@ A right-click menu is a short way to what is likely now. It is not a list of eve
 8. **Wording:** a verb, no "the" or "this", and "…" when something is asked first. No shortcuts in the menu; they are in Settings.
 9. **What the two chat menus are about:** in the list it is the chat's place there; at the top of an open chat it is what is in it.
 
+### Suggestions while typing
+
+`@` in a group lists its people, who wrote last first, then `all` (more than 32 people: only for admins). `:` and two letters list emoji. Arrows choose, Enter or Tab puts it in, Esc shuts only the list, Ctrl Z takes it back. Accents, case and the spellings of alef don't matter. Nothing opens in a private chat, an email address, a time or a web address.
+
 ### Deleting
 
-- **For everyone happens at once.** A wait for "Undo" would leave the message readable in the seconds that matter.
+- **For everyone asks once, in the same place.** The first click turns the item into "Sure? Click again", the second deletes; closing the menu forgets it, and a double click counts as one. Then it happens at once: a wait for "Undo" would leave the message readable in the seconds that matter.
 - **The way back is where the message was.** "You deleted this message" has **Write again** (the text returns to the message box, before what is typed there) or **Send again** (photo, voice message, sticker, poll). It works until the app is closed, and is never stored.
 - **For me** can be undone for six seconds; WhatsApp is told after that.
 

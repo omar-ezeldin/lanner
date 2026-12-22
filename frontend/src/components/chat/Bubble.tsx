@@ -167,7 +167,7 @@ export const Bubble = memo(function Bubble({
           onClick={() => useLannerStore.getState().setInfoFor(message)}
           onDoubleClick={(e) => e.stopPropagation()}
           // Easier to hit than it looks
-          className="press pointer-events-auto relative inline-flex cursor-pointer items-center gap-1 underline-offset-2 after:absolute after:-inset-x-1.5 after:-inset-y-2 hover:underline"
+          className="press pointer-events-auto relative inline-flex cursor-pointer items-center gap-1 transition-colors after:absolute after:-inset-x-1.5 after:-inset-y-2 hover:text-ink"
         >
           <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
           {fromMe && <Ticks status={message.status} />}
@@ -453,6 +453,7 @@ export const Bubble = memo(function Bubble({
             ) : text ? (
               <TextWithTime
                 text={text}
+                mentions={message.mentions}
                 dir={dir}
                 big={bigEmoji}
                 inset={wide ? 'photo' : quote ? 'quote' : undefined}
@@ -536,6 +537,7 @@ export const Bubble = memo(function Bubble({
  */
 function TextWithTime({
   text,
+  mentions,
   dir,
   big,
   inset,
@@ -546,6 +548,7 @@ function TextWithTime({
   fromMe,
 }: {
   text: string;
+  mentions?: MessageRecord['mentions'];
   dir: ReturnType<typeof getBidiProps>;
   big: boolean;
   /** What is over it in the bubble. */
@@ -576,7 +579,7 @@ function TextWithTime({
           rtl ? 'flex-auto text-right' : 'text-left',
         )}
       >
-        <span data-text>{renderText(text)}</span>
+        <span data-text>{renderText(text, mentions)}</span>
         {!rtl && <span aria-hidden="true" className="inline-block h-3" style={{ width }} />}
       </p>
       <span className={rtl ? 'mb-px translate-y-px' : cn('absolute', inset === 'photo' ? 'right-2.5 bottom-[5px]' : inset ? 'right-1.5 bottom-0' : 'right-0 -bottom-0.5')}>
