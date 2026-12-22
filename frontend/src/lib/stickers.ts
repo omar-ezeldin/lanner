@@ -33,6 +33,7 @@ export function stickerFrom(media: MediaAttachment): ClipChoice {
     label: media.caption ?? 'Sticker',
     url,
     thumbUrl: media.thumbUrl,
+    soundUrl: media.soundUrl,
     mimeType: media.mimeType,
     sizeBytes: media.sizeBytes,
     width: media.width ?? 512,

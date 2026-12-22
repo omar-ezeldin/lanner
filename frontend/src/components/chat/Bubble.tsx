@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageMenu } from '@/components/chat/MessageMenu';
 import { Poll } from '@/components/chat/Poll';
 import { renderText } from '@/components/chat/text';
-import { Gif, VideoMark } from '@/components/chat/Clip';
+import { Gif, Sticker, VideoMark } from '@/components/chat/Clip';
 import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
 import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { Ticks } from '@/components/ui/Ticks';
@@ -326,14 +326,7 @@ export const Bubble = memo(function Bubble({
 
             {sticker && (
               <div className={cn('flex flex-col', fromMe ? 'items-end' : 'items-start')}>
-                <img
-                  src={sticker.fullUrl ?? sticker.thumbUrl}
-                  alt={`Sticker${sticker.caption ? `: ${sticker.caption}` : ''}`}
-                  width={160}
-                  height={160}
-                  draggable={false}
-                  className="h-40 w-40 object-contain"
-                />
+                <Sticker media={sticker} />
                 <span
                   className={cn('mt-0.5 flex rounded-full px-1.5 py-[3px]', !quote && (fromMe ? 'bg-out' : 'bg-in'))}
                 >

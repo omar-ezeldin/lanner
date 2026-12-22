@@ -183,6 +183,8 @@ interface MediaAttachment {
   fullUrl?: string;
   /** A video that plays by itself, silent and in a loop. */
   gif?: boolean;
+  /** A sticker's sound. It is silent until the sticker is pressed. */
+  soundUrl?: string;
 }
 
 /** What can be set on a chat with `updateChat`. */
@@ -246,6 +248,8 @@ interface ClipChoice {
   width: number;
   height: number;
   durationMs?: number;
+  /** A sticker's sound. It is silent until the sticker is pressed. */
+  soundUrl?: string;
 }
 
 /** One page of GIFs. */

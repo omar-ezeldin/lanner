@@ -1,5 +1,7 @@
-import { Play } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Play, Square, Volume2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Swap } from '@/components/ui/Swap';
+import { useLannerStore } from '@/store/useLannerStore';
 import { formatDuration } from '@/lib/format';
 import { prefersReducedMotion } from '@/motion/springs';
 import type { MediaAttachment } from '@/transport';
@@ -59,6 +61,72 @@ export function Gif({ media }: { media: MediaAttachment }) {
         style={{ opacity: still ? 1 : 0, transform: still ? 'none' : 'scale(0.7)' }}
       >
         GIF
+      </span>
+    </button>
+  );
+}
+
+/** Only one sticker is heard at a time. */
+let quiet: (() => void) | null = null;
+
+/** Silent in the chat, like the others; a press plays its sound, another one stops it. */
+export function Sticker({ media }: { media: MediaAttachment }) {
+  const [playing, setPlaying] = useState(false);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const stop = useCallback(() => {
+    audio.current?.pause();
+    audio.current = null;
+    if (quiet === stop) quiet = null;
+    setPlaying(false);
+  }, []);
+  useEffect(() => stop, [stop]);
+
+  const name = `Sticker${media.caption ? `: ${media.caption}` : ''}`;
+  const picture = (
+    <img
+      src={media.fullUrl ?? media.thumbUrl}
+      alt={name}
+      width={160}
+      height={160}
+      draggable={false}
+      className="travel h-40 w-40 object-contain"
+      style={{ transform: playing ? 'scale(1.08)' : 'none' }}
+    />
+  );
+  if (!media.soundUrl) return picture;
+
+  const press = () => {
+    if (playing) return stop();
+    quiet?.();
+    const sound = new Audio(media.soundUrl);
+    audio.current = sound;
+    quiet = stop;
+    // A voice message and a sticker at once: neither can be heard
+    useLannerStore.getState().pauseVoiceNote();
+    sound.onended = stop;
+    setPlaying(true);
+    sound.play().catch(() => {
+      if (audio.current !== sound) return;
+      stop();
+      useLannerStore.getState().showNotice('This sound can’t be played');
+    });
+  };
+  return (
+    <button
+      type="button"
+      onClick={press}
+      aria-label={`${playing ? 'Stop' : 'Play'} the sound. ${name}`}
+      title={playing ? 'Stop' : 'Play the sound'}
+      className="focus-ring-in relative block rounded-xl"
+    >
+      {picture}
+      <span
+        aria-hidden="true"
+        className="absolute right-1 bottom-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white"
+      >
+        <Swap id={playing ? 'stop' : 'play'}>
+          {playing ? <Square size={12} fill="currentColor" strokeWidth={2} /> : <Volume2 size={16} strokeWidth={2} />}
+        </Swap>
       </span>
     </button>
   );

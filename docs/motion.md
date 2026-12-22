@@ -75,6 +75,7 @@ None at the moment. The filters, rows and panes move with `transform` instead, w
 - **Menus beside a menu** (Mute, Labels): grow out of their item, on the side with room (`ui/SubMenu.tsx`).
 - **Deleted for me, chat cleared:** the messages shrink and fade where they stand (150 ms), then the others close the gap. Undo brings them in like new ones and the others make room.
 - **Choosing messages:** the ticks come in and incoming bubbles move 34 px aside; the bar rises where the message box sinks. The same way back.
+- **Sticker with a sound:** grows to 1.08 while it is heard, and back.
 - **Pinned message:** its bar slides out from behind the header. The text under it stays where it is.
 - **Windows and quick search:** fade in, rise 12 px and take the same way back (`ui/Dialog.tsx`). The focus is inside from the first frame and goes back at once on closing.
 - **List and details:** slide their full width from the edge. The conversation changes width in one step and `usePaneShift` lets its content travel from the old place (FLIP). The header and the message box are the only elements whose `width` is animated.
