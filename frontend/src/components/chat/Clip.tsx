@@ -64,7 +64,7 @@ export function Gif({ media }: { media: MediaAttachment }) {
       />
       <span
         aria-hidden="true"
-        className="travel absolute inset-y-0 right-(--tail-r) left-(--tail-l) m-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/60 text-[13px] font-semibold text-white"
+        className="travel absolute inset-0 m-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/60 text-[13px] font-semibold text-white"
         style={{ opacity: still ? 1 : 0, transform: still ? 'none' : 'scale(0.7)' }}
       >
         GIF
@@ -145,13 +145,13 @@ export function VideoMark({ durationMs }: { durationMs?: number }) {
     <>
       <span
         aria-hidden="true"
-        className="absolute inset-y-0 right-(--tail-r) left-(--tail-l) m-auto flex h-13 w-13 items-center justify-center rounded-full bg-black/60 text-white"
+        className="absolute inset-0 m-auto flex h-13 w-13 items-center justify-center rounded-full bg-black/60 text-white"
       >
         {/* A triangle's middle is left of its box's */}
         <Play size={24} fill="currentColor" strokeWidth={1.5} className="translate-x-[2px]" />
       </span>
       {durationMs !== undefined && (
-        <span className="absolute bottom-1.5 left-[calc(6px+var(--tail-l,0px))] flex h-[18px] items-center rounded-full bg-black/60 px-1.5 text-[11px] leading-none text-white tabular-nums">
+        <span className="absolute bottom-1.5 left-1.5 flex h-[18px] items-center rounded-full bg-black/60 px-1.5 text-[11px] leading-none text-white tabular-nums">
           {formatDuration(durationMs)}
         </span>
       )}

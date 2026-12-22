@@ -292,7 +292,7 @@
   transition: background-color 200ms var(--ease);
 }
 
-/* A pale photo would run into the pale chat. It follows the tail too. */
+/* A pale photo would run into the pale chat. */
 [data-theme='alabaster'] .photo-edge {
   filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.45));
 }

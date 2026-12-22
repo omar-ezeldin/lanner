@@ -12,7 +12,6 @@ import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { focusMessageBox, focusNextMessage } from '@/lib/focus';
 import { formatBytes, formatMessageTime } from '@/lib/format';
-import { photoShape, TAIL } from '@/lib/photoShape';
 import { messagePreview } from '@/lib/preview';
 import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
 import { usePopPresence } from '@/motion/usePopPresence';
@@ -148,7 +147,8 @@ export const Bubble = memo(function Bubble({
   const named = isGroup && !fromMe && first && Boolean(message.senderName);
   // What stands over a photo; without it the photo is the top of the bubble
   const above = named || (Boolean(message.forwarded) && !deleted) || Boolean(quote);
-  const tail = wide && first && !above ? (fromMe ? 'right' : 'left') : undefined;
+  // A photo's bubble is a plain rounded box
+  const tail = first && !wide;
   const quoteText = quote ? messagePreview(quote) : '';
   const quoteDir = getBidiProps(quoteText);
 
@@ -254,7 +254,7 @@ export const Bubble = memo(function Bubble({
           className={cn(
             'bubble relative max-w-full min-w-0 rounded-[10px] text-ink',
             highlighted && 'bubble-lit',
-            first && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
+            tail && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
             wide
               ? 'p-0'
               : quote || sticker
@@ -264,7 +264,7 @@ export const Bubble = memo(function Bubble({
                 : 'px-2.5 pt-[5px] pb-[7px]', // Letters sit low in their line
           )}
         >
-          {first && !tail && !(sticker && !quote) && <Tail fromMe={fromMe} />}
+          {tail && !(sticker && !quote) && <Tail fromMe={fromMe} />}
           <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', wide && 'w-[340px] max-w-full')}>
             <div className={cn(wide && above && 'px-1 pt-1', wide && above && !quote && 'pb-1')}>
             {named && (
@@ -321,16 +321,11 @@ export const Bubble = memo(function Bubble({
             {wide && (
               <div className="photo-edge relative">
                 <div
-                  className="relative overflow-hidden bg-inset"
-                  style={
-                    {
-                      '--tail-l': tail === 'left' ? `${TAIL}px` : '0px',
-                      '--tail-r': tail === 'right' ? `${TAIL}px` : '0px',
-                      marginLeft: tail === 'left' ? -TAIL : 0,
-                      marginRight: tail === 'right' ? -TAIL : 0,
-                      clipPath: photoShape({ tail, top: !above, bottom: !text }),
-                    } as React.CSSProperties
-                  }
+                  className={cn(
+                    'relative overflow-hidden bg-inset',
+                    !above && 'rounded-t-[10px]',
+                    !text && 'rounded-b-[10px]',
+                  )}
                 >
                   {gif && <Gif media={gif} />}
                   {image && (
