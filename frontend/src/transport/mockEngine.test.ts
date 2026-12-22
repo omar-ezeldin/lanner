@@ -73,13 +73,13 @@ describe('MockEngine', () => {
     // Search for Work-only term in Personal returns zero hits
     const personalSearch = await engine.searchMessages({
       accountId: 'acc-personal',
-      query: 'NSIS upgrade tested',
+      query: 'boxes are packed',
     });
     expect(personalSearch.items).toHaveLength(0);
 
     const workSearch = await engine.searchMessages({
       accountId: 'acc-work',
-      query: 'NSIS upgrade tested',
+      query: 'boxes are packed',
     });
     expect(workSearch.items.length).toBeGreaterThan(0);
     expect(workSearch.items[0]?.chatId).toBe('chat-release-ops');
@@ -276,7 +276,7 @@ describe('MockEngine', () => {
 
     const englishHits = await engine.searchMessages({
       accountId: 'acc-personal',
-      query: 'tray sleep',
+      query: 'flat white',
     });
     expect(englishHits.items.length).toBeGreaterThan(0);
 

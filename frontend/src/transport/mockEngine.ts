@@ -54,35 +54,16 @@ const URL_TEST_REGEX = /https?:\/\/[^\s<>)"']+/i;
 
 const AUTO_REPLIES: Record<ChatId, { en: string[]; ar: string[] }> = {
   'chat-ziad': {
-    en: [
-      'Got it! Just checked on my end and the render timings look silky smooth.',
-      'Nice — let’s run the full Vitest suite and inspect the motion curves at 0.25x.',
-      'Clean! Pushing a quick review comment now.',
-    ],
-    ar: [
-      'تمام جداً يا كريم! جربتها عندي والدنيا سلسة جداً ما شاء الله.',
-      'حلو أوي، خلينا نراجع النتايج سوا بعد ما الـ tests تعدي.',
-      'تسلم إيدك! متابع معاك لحظة بلحظة 🚀',
-    ],
+    en: ['Okay, see you there', 'Haha fine', 'Wait, let me ask Youssef', 'Sure, no problem'],
+    ar: ['تمام يا كريم', 'ماشي، أشوفك هناك', 'ههههه حاضر', 'ثواني أسأل يوسف'],
   },
   'chat-nour': {
-    en: [
-      'Sounds great! Let’s meet at 8 then.',
-      'Perfect, I’ll bring my notes too.',
-    ],
-    ar: [
-      'تمام جداً! يبقى الساعة 8 مناسب أوي.',
-      'ممتاز، هجهز الملاحظات ونراجعها سوا.',
-    ],
+    en: ['Sounds good, let’s meet at 8 then', 'Perfect, I’ll bring my notes too'],
+    ar: ['تمام، يبقى الساعة ٨', 'ممتاز، هجيب الملاحظات معايا'],
   },
   'chat-hana': {
-    en: [
-      'Thanks Karim! I’ll verify the export output in Safari and Chrome.',
-      'Awesome, adding that to the release checklist.',
-    ],
-    ar: [
-      'شكراً يا كريم! هراجع الـ export دلوقتي وأرد عليك.',
-    ],
+    en: ['Thanks Karim, I’ll check it today', 'Great, talk tomorrow'],
+    ar: ['شكراً يا كريم، هراجعها وأرد عليك'],
   },
 };
 

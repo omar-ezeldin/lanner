@@ -31,7 +31,11 @@ export interface InitialFixtureState {
   availableUpdate: UpdateInfo;
 }
 
-const BASE_EPOCH = Date.parse('2026-12-20T15:30:00Z');
+/** Tests stand still; the running demo is always "just now". */
+const BASE_EPOCH =
+  import.meta.env.MODE === 'test'
+    ? Date.parse('2026-12-20T15:30:00Z')
+    : Date.now();
 
 function isoMinutesAgo(minutesAgo: number): string {
   return new Date(BASE_EPOCH - minutesAgo * 60_000).toISOString();
@@ -120,6 +124,7 @@ function createChatDetails(params: {
   isGroup: boolean;
   isSelfChat?: boolean;
   avatarColor: string;
+  avatarUrl?: string;
   unreadCount: number;
   isPinned: boolean;
   isArchived?: boolean;
@@ -147,6 +152,7 @@ function createChatDetails(params: {
     isGroup: params.isGroup,
     isSelfChat: params.isSelfChat,
     avatarColor: params.avatarColor,
+    avatarUrl: params.avatarUrl,
     unreadCount: params.unreadCount,
     isPinned: params.isPinned,
     isArchived: params.isArchived ?? false,
@@ -178,412 +184,76 @@ function createZiadThread(): MessageSeed[] {
   };
 
   const pairs: Array<Omit<MessageSeed, 'id' | 'minutesAgo'>> = [
-    {
-      ...ziad,
-      body: 'Karim, I just checked the early Lanner prototype — the warm obsidian background feels so calm compared to stock clients.',
-    },
-    {
-      ...me,
-      body: 'Right? Replacing pure black with #111110 and 1px hairlines makes reading long threads way easier on the eyes.',
-    },
-    {
-      ...ziad,
-      body: 'والله فكرة الـ Warm Alabaster كمان جميلة جداً الصبح في الإضاءة العالية.',
-    },
-    {
-      ...me,
-      body: 'بالظبط! عايزين الثيمين يبقوا بنفس الجودة — مفيش ثيم يبان إنه متكروت.',
-    },
-    {
-      ...ziad,
-      body: 'How are you handling Arabic + English mixed threads? Most desktop chat apps mess up alignment.',
-    },
-    {
-      ...me,
-      body: 'Per-message Unicode strong-character detection. Every bubble sets its own dir and lang="ar" automatically.',
-      isStarred: true,
-    },
-    {
-      ...ziad,
-      body: 'حتى لو الرسالة بدأت بـ emoji أو لينك أو @mention؟',
-    },
-    {
-      ...me,
-      body: 'أيوه، بنعدي الـ URLs والـ mentions والرموز لحد أول حرف قوي عشان الاتجاه يطلع صح 100%.',
-      reactions: [
-        {
-          emoji: '🔥',
-          senderId: 'user-ziad',
-          senderName: 'Ziad Hany',
-          fromMe: false,
-          updatedAt: isoMinutesAgo(640),
-        },
-      ],
-    },
-    {
-      ...ziad,
-      body: 'Smart. And what about the Go backend in Phase 2? Still going with whatsmeow + SQLite WAL?',
-    },
-    {
-      ...me,
-      body: 'Yep — one isolated directory per account: whatsmeow.db, messages.db with FTS5, and local media cache.',
-    },
-    {
-      ...ziad,
-      body: 'Keeping Personal and Work completely isolated on disk is huge. Zero accidental cross-account leaks.',
-    },
-    {
-      ...me,
-      body: 'Even backups run per account via atomic SQLite VACUUM INTO + optional AES-256-GCM passphrase encryption.',
-    },
-    {
-      ...ziad,
-      body: 'يا سلام! يعني أقدر آخد نسخة احتياطية لحساب الشغل لوحده وأفتحها في أي وقت؟',
-    },
-    {
-      ...me,
-      body: 'بالظبط، ومعاها كمان export لأي محادثة كـ JSON أو standalone HTML ملف واحد بيتفتح في أي متصفح.',
-    },
-    {
-      ...ziad,
-      body: 'Wait — did you draw the architecture diagram yet? Send it over if you have it handy.',
-    },
-    {
-      ...me,
-      kind: 'image',
-      body: 'Here is the 3-layer boundary spec — React never touches SQLite or whatsmeow directly.',
-      media: {
-        mediaId: 'media-ziad-arch',
-        kind: 'image',
-        mimeType: 'image/svg+xml',
-        fileName: 'lanner-architecture.svg',
-        caption: 'Lanner strict Transport boundary — Phase 1 to Phase 3',
-        sizeBytes: 42_680,
-        width: 1200,
-        height: 800,
-        thumbUrl: '/mock-media/lanner-architecture.svg',
-        fullUrl: '/mock-media/lanner-architecture.svg',
-      },
-      reactions: [
-        {
-          emoji: '👌',
-          senderId: 'user-ziad',
-          senderName: 'Ziad Hany',
-          fromMe: false,
-          updatedAt: isoMinutesAgo(560),
-        },
-        {
-          emoji: '✨',
-          senderId: 'me',
-          senderName: 'Karim Adel',
-          fromMe: true,
-          updatedAt: isoMinutesAgo(558),
-        },
-      ],
-      isStarred: true,
-    },
-    {
-      ...ziad,
-      body: 'That diagram is super crisp. Having MockEngine implement the exact same Transport interface means UI tests stay deterministic.',
-      replyToMessageId: 'msg-ziad-16',
-    },
-    {
-      ...me,
-      body: 'Exactly — and in Phase 2 we swap in HttpWsTransport without touching a single React component.',
-    },
-    {
-      ...ziad,
-      body: 'طب والأنيميشن؟ سمعتك بتتكلم عن Motion Inspector بسرعة 0.25x.',
-    },
-    {
-      ...me,
-      body: 'أيوه! عملنا 4 springs مركزيين في springs.ts ومعاهم slow-mo scaler يحافظ على نفس الـ damping ratio بالظبط.',
-    },
-    {
-      ...ziad,
-      body: 'Scaling stiffness by 1/s² and damping by 1/s — nice physics detail.',
-    },
-    {
-      ...me,
-      body: 'Every shared-element layoutId is also documented in docs/motion.md so nothing collides.',
-    },
-    {
-      ...ziad,
-      body: 'By the way, how fast is the timeline when a thread hits hundreds of messages?',
-    },
-    {
-      ...me,
-      body: 'Using @tanstack/react-virtual with dynamic height measurement so even 5,000 messages scroll at 60fps.',
-    },
-    {
-      ...ziad,
-      body: 'ممتاز. جربت تعمل keyboard shortcuts زي ⌘K للبحث والتبديل السريع بين المحادثات؟',
-    },
-    {
-      ...me,
-      body: 'آه، Command Palette فيه بحث فوري جوا الحساب الحالي + أوامر سريعة زي تبديل الثيم أو فتح النسخ الاحتياطي.',
-    },
-    {
-      ...ziad,
-      kind: 'voice',
-      body: '',
-      voiceNote: {
-        mediaId: 'voice-ziad-1',
-        url: 'mock://voice/ziad-feedback-1.ogg',
-        mimeType: 'audio/ogg; codecs=opus',
-        durationMs: 28_400,
-        waveform: makeWaveform(3, 32),
-        listened: true,
-      },
-    },
-    {
-      ...me,
-      body: 'Just listened — totally agree on keeping the voice note scrubber interactive with 1x / 1.5x / 2x speed pills.',
-      replyToMessageId: 'msg-ziad-27',
-    },
-    {
-      ...ziad,
-      body: 'Especially for long Arabic voice notes from family groups 😂 1.5x saves hours every week.',
-    },
-    {
-      ...me,
-      body: 'حرفياً! ده أهم feature في أي client واتساب محترم.',
-    },
-    {
-      ...ziad,
-      body: 'Are we keeping tabular-nums on all timestamps and voice durations?',
-    },
-    {
-      ...me,
-      body: 'Always. No horizontal jitter while a voice note counter ticks from 00:08 to 00:09.',
-    },
-    {
-      ...ziad,
-      body: 'Nice. What about desktop RAM usage once Wails v3 lands?',
-    },
-    {
-      ...me,
-      body: 'Tray Sleep! When you close the window, the WebView tears down completely while the Go daemon stays under 40 MB.',
-      isStarred: true,
-    },
-    {
-      ...ziad,
-      body: 'أقل من 40 ميجا رام في الخلفية؟ مقارنة بـ Electron ده فرق السما والأرض.',
-    },
-    {
-      ...me,
-      body: 'وكمان التحديثات هتكون موقعة بـ Ed25519 مع قناتين Stable و Canary يشتغلوا جنب بعض.',
-    },
-    {
-      ...ziad,
-      body: 'Side-by-side Canary install without touching my Stable database is chef’s kiss.',
-    },
-    {
-      ...me,
-      body: 'Yep — com.lanner.canary gets its own AppData folder and tray icon.',
-    },
-    {
-      ...ziad,
-      body: 'Check out the reference link I found on Windows per-user NSIS silent updates: https://nsis.sourceforge.io/Docs/',
-    },
-    {
-      ...me,
-      body: 'Bookmarked! Per-user %LOCALAPPDATA% install means zero UAC prompts during /S upgrades.',
-    },
-    {
-      ...ziad,
-      body: 'عظيم جداً. طب خلينا نظبط شكل الـ desk setup للـ screenshot بتاعة README.',
-    },
-    {
-      ...me,
-      kind: 'image',
-      body: 'Sharing the Warm Obsidian vs Warm Alabaster token comparison sheet too.',
-      media: {
-        mediaId: 'media-ziad-tokens',
-        kind: 'image',
-        mimeType: 'image/svg+xml',
-        fileName: 'design-tokens.svg',
-        caption: 'Warm Obsidian & Alabaster tokens',
-        sizeBytes: 46_110,
-        width: 1200,
-        height: 800,
-        thumbUrl: '/mock-media/design-tokens.svg',
-        fullUrl: '/mock-media/design-tokens.svg',
-      },
-    },
-    {
-      ...ziad,
-      body: 'يا نهار أبيض على النضافة! الخطوط والتباين مريحين جداً.',
-      reactions: [
-        {
-          emoji: '💚',
-          senderId: 'me',
-          senderName: 'Karim Adel',
-          fromMe: true,
-          updatedAt: isoMinutesAgo(240),
-        },
-      ],
-    },
-    {
-      ...me,
-      body: 'Still polishing the hover actions on bubbles so they never cause layout shift.',
-    },
-    {
-      ...ziad,
-      body: 'Definitely animate only transform and opacity on bubble toolbars.',
-    },
-    {
-      ...me,
-      body: '100% — GPU-composited properties only, zero width/height animation.',
-    },
-    {
-      ...ziad,
-      body: 'Have you tested right-to-left Arabic quotes inside an English reply bubble?',
-    },
-    {
-      ...me,
-      body: 'Yes! Both the quoted preview bar and the main bubble body run getBidiProps() independently.',
-    },
-    {
-      ...ziad,
-      body: 'طب وجربت لو حد عدل رسالته؟ بيظهر label صغير edited؟',
-    },
-    {
-      ...me,
-      body: 'أيوه، والنسخة الجديدة بتتحدّث لحظياً وتظهر علامة edited جنب التوقيت — زي الرسالة دي بالظبط.',
-      editedAt: isoMinutesAgo(155),
-    },
-    {
-      ...ziad,
-      body: 'Smooth. What about deleting a message? Soft tombstone instead of jarring disappearance?',
-    },
-    {
-      ...me,
-      body: 'Soft tombstone with subtle italic muted styling so reply chains stay coherent.',
-    },
-    {
-      ...ziad,
-      body: 'Good call. How is the multi-account rail looking on the far left?',
-    },
-    {
-      ...me,
-      body: 'Slim 60px rail with per-account accents: Botanical Jade #10B981 for Personal, Warm Ochre #D4A359 for Work.',
-    },
-    {
-      ...ziad,
-      body: 'Switching accounts should immediately clear any open lightbox or cross-account search state, right?',
-    },
-    {
-      ...me,
-      body: 'Handled right inside switchAccount() in the Zustand store — clean isolation every time.',
-    },
-    {
-      ...ziad,
-      body: 'Let’s test search across Arabic diacritics and mixed English terms too.',
-    },
-    {
-      ...me,
-      body: 'On it — MockEngine search handles case-insensitive English + Arabic substring matching with contextual snippets.',
-    },
-    {
-      ...ziad,
-      kind: 'voice',
-      body: '',
-      voiceNote: {
-        mediaId: 'voice-ziad-2',
-        url: 'mock://voice/ziad-sprint-plan.ogg',
-        mimeType: 'audio/ogg; codecs=opus',
-        durationMs: 41_200,
-        waveform: makeWaveform(11, 32),
-        listened: false,
-      },
-    },
-    {
-      ...me,
-      body: 'سمعت الفويس نوت! تمام جداً، نخلص Milestone 2 النهاردة وندخل على الـ shell والـ components فوراً.',
-      replyToMessageId: 'msg-ziad-59',
-    },
-    {
-      ...ziad,
-      body: 'متحمس أشوف الـ virtualization شغالة على المحادثة دي وهي فيها أكتر من 64 رسالة.',
-    },
-    {
-      ...ziad,
-      body: 'Morning Karim — ready to review the Warm Obsidian workspace layout before we ship?',
-    },
-    {
-      ...me,
-      kind: 'image',
-      body: 'Snapped the latest Warm Obsidian studio preview — crisp 1px hairlines and zero edge bleed.',
-      media: {
-        mediaId: 'media-ziad-desk',
-        kind: 'image',
-        mimeType: 'image/svg+xml',
-        fileName: 'obsidian-desk.svg',
-        caption: 'Warm Obsidian studio preview',
-        sizeBytes: 51_920,
-        width: 1200,
-        height: 800,
-        thumbUrl: '/mock-media/obsidian-desk.svg',
-        fullUrl: '/mock-media/obsidian-desk.svg',
-      },
-      reactions: [
-        {
-          emoji: '🔥',
-          senderId: 'user-ziad',
-          senderName: 'Ziad Hany',
-          fromMe: false,
-          updatedAt: isoMinutesAgo(34),
-        },
-      ],
-    },
-    {
-      ...ziad,
-      body: 'يا نهار أبيض على النضافة! الخطوط والتباين مريحين جداً للعين، والـ Instrument Serif في الفواصل تحفة ✨',
-      replyToMessageId: 'msg-ziad-63',
-    },
-    {
-      ...ziad,
-      kind: 'voice',
-      body: '',
-      voiceNote: {
-        mediaId: 'voice-ziad-3',
-        url: 'mock://voice/ziad-today-review.ogg',
-        mimeType: 'audio/ogg; codecs=opus',
-        durationMs: 34_600,
-        waveform: makeWaveform(17, 32),
-        listened: false,
-      },
-    },
-    {
-      ...me,
-      body: 'سمعت الفويس نوت! ظبطنا سرعة التشغيل 1.5× وتوقيت الرسايل بالعربي — جربه كده.',
-      replyToMessageId: 'msg-ziad-65',
-      isStarred: true,
-    },
-    {
-      ...ziad,
-      body: 'Just tested both Warm Obsidian and Warm Alabaster — silky smooth. Ship it whenever you’re ready 🚀',
-      reactions: [
-        {
-          emoji: '🚀',
-          senderId: 'me',
-          senderName: 'Karim Adel',
-          fromMe: true,
-          updatedAt: isoMinutesAgo(6),
-        },
-      ],
-    },
-    {
-      ...me,
-      body: 'تسلم يا زياد! أول ما الـ tests كلها تعدي أخضر هبعتلك اللينك فوراً.',
-      status: 'read',
-    },
+    { ...ziad, body: "يا كريم صحيت؟" },
+    { ...me, body: "لسه صاحي حالاً" },
+    { ...ziad, body: "النهاردة الكورة الساعة ٨، جاي؟" },
+    { ...me, body: "أكيد. مين جاي؟" },
+    { ...ziad, body: "أنا ويوسف ومصطفى واتنين من الجامعة" },
+    { ...me, body: "تمام، ناقصنا جول كيبر 😂" },
+    { ...ziad, body: "يوسف قال هيقف جول" },
+    { ...me, body: "يبقى هنخسر" },
+    { ...ziad, body: "Did you finish the statics sheet?" },
+    { ...me, body: "Up to question 7. The last three are strange." },
+    { ...ziad, body: "Question 9 is wrong in the PDF, the angle should be 30 not 60" },
+    { ...me, body: "That explains two hours of my life" },
+    { ...ziad, body: "😂😂" },
+    { ...ziad, body: "The TA sent the fixed one: https://example.com/statics/sheet-4" },
+    { ...me, body: "Thank you, I muted that group" },
+    { ...ziad, body: "One sec" },
+    { ...me, body: "وانت خلصت الـ report؟" },
+    { ...ziad, body: "كتبت المقدمة بس" },
+    { ...me, body: "ده تسليم بكرة يا ابني" },
+    { ...ziad, body: "عارف، هخلصه بالليل" },
+    { ...me, body: "Coffee first?", kind: 'image', media: { mediaId: 'media-ziad-21', kind: 'image', mimeType: 'image/svg+xml', fileName: 'coffee-brew.svg', caption: "Coffee first?", sizeBytes: 51_920, width: 1200, height: 800, thumbUrl: '/mock-media/coffee-brew.svg', fullUrl: '/mock-media/coffee-brew.svg' } },
+    { ...ziad, body: "Where is this?" },
+    { ...me, body: "The new place next to the library" },
+    { ...ziad, body: "Looks good. How much is a flat white?" },
+    { ...me, body: "85" },
+    { ...ziad, body: "Okay, never mind" },
+    { ...ziad, kind: 'voice', body: '', voiceNote: { mediaId: 'voice-ziad-27', url: 'mock://voice/ziad-27.ogg', mimeType: 'audio/ogg; codecs=opus', durationMs: 27000, waveform: makeWaveform(5, 32), listened: false } },
+    { ...me, body: "Haha okay, tell your brother I said congratulations" },
+    { ...ziad, body: "هقوله، الفرح يوم ١٥ ومش هقبل أعذار" },
+    { ...me, body: "جاي طبعاً" },
+    { ...ziad, body: "Do you still have my charger?" },
+    { ...me, body: "The white one? Yes, it is in my bag" },
+    { ...ziad, body: "Bring it today please, my laptop is at 9%" },
+    { ...me, body: "Okay" },
+    { ...ziad, body: "وصلت؟" },
+    { ...me, body: "في المترو، قدامي ٣ محطات" },
+    { ...ziad, body: "مستنيك عند البوابة" },
+    { ...me, body: "تمام" },
+    { ...ziad, body: "That lecture could have been an email" },
+    { ...me, body: "I understood nothing after the first ten minutes" },
+    { ...ziad, body: "Same. I took photos of the board, I will send them tonight" },
+    { ...me, body: "You are a good person" },
+    { ...ziad, body: "Movie on Thursday?" },
+    { ...me, body: "Which one?" },
+    { ...ziad, body: "Any of them, I just want to leave the house" },
+    { ...me, body: "Thursday works. After 6" },
+    { ...ziad, body: "Booked. Three seats, row F" },
+    { ...me, body: "Three?" },
+    { ...ziad, body: "Nour is coming too" },
+    { ...me, body: "Nice" },
+    { ...ziad, body: "كلمت ماما على العزومة؟" },
+    { ...me, body: "آه، بتقولك هات أخوك معاك" },
+    { ...ziad, body: "ربنا يخليهالك" },
+    { ...me, body: "وبتسألك بتحب إيه" },
+    { ...ziad, body: "أي حاجة من إيدها" },
+    { ...me, body: "هقولها محشي" },
+    { ...ziad, body: "❤️❤️" },
+    { ...ziad, body: "صباح الخير. فاضي النهاردة بعد العصر؟" },
+    { ...me, body: "The view from the bridge just now", kind: 'image', media: { mediaId: 'media-ziad-59', kind: 'image', mimeType: 'image/svg+xml', fileName: 'cairo-sunset.svg', caption: "The view from the bridge just now", sizeBytes: 51_920, width: 1200, height: 800, thumbUrl: '/mock-media/cairo-sunset.svg', fullUrl: '/mock-media/cairo-sunset.svg' }, reactions: [{ emoji: '😍', senderId: 'user-ziad', senderName: 'Ziad Hany', fromMe: false, updatedAt: isoMinutesAgo(30) }] },
+    { ...ziad, body: "الله! دي متصورة بالموبايل؟ ابعتهالي بجودة عالية عشان أحطها خلفية", replyToMessageId: 'msg-ziad-59' },
+    { ...ziad, kind: 'voice', body: '', voiceNote: { mediaId: 'voice-ziad-61', url: 'mock://voice/ziad-61.ogg', mimeType: 'audio/ogg; codecs=opus', durationMs: 34600, waveform: makeWaveform(17, 32), listened: false } },
+    { ...me, body: "سمعتها. تمام، أعدي عليك الساعة ٦ ونروح سوا", replyToMessageId: 'msg-ziad-61', isStarred: true },
+    { ...ziad, body: "Perfect. I will be downstairs, call me when you are close", reactions: [{ emoji: '👍', senderId: 'me', senderName: 'Karim Adel', fromMe: true, updatedAt: isoMinutesAgo(6) }] },
+    { ...me, body: "تمام، ولو اتأخرت هبعتلك", editedAt: isoMinutesAgo(32) },
+    { ...ziad, body: "And bring the charger this time 😅" },
+    { ...me, body: "It is already in the bag" },
   ];
 
-  // Place the last 7 messages on Today so the initial viewport opens cleanly
-  // with an editorial Instrument Serif "Today" break, photo, quote, voice note, and Arabic+English rhythm.
-  const todayOffsets = [46, 38, 29, 22, 14, 7, 3];
+  // The last ones are from today
+  const todayOffsets = [96, 58, 55, 52, 41, 39, 33, 12, 9];
   const todayStartIdx = pairs.length - todayOffsets.length;
 
   return pairs.map((item, idx) => {
@@ -774,18 +444,18 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#F59E0B',
       fromMe: false,
       kind: 'image',
-      body: 'Updated the Warm Obsidian vs Warm Alabaster token comparison sheet.',
+      body: 'First version of the poster. Too much yellow?',
       media: {
         mediaId: 'media-core-tokens',
         kind: 'image',
         mimeType: 'image/svg+xml',
-        fileName: 'design-tokens.svg',
-        caption: 'Warm Obsidian & Warm Alabaster specimen',
+        fileName: 'poster.svg',
+        caption: 'Poster, first version',
         sizeBytes: 46_110,
         width: 1200,
         height: 800,
-        thumbUrl: '/mock-media/design-tokens.svg',
-        fullUrl: '/mock-media/design-tokens.svg',
+        thumbUrl: '/mock-media/poster.svg',
+        fullUrl: '/mock-media/poster.svg',
       },
       reactions: [
         {
@@ -796,7 +466,7 @@ export function createInitialFixtureState(): InitialFixtureState {
           updatedAt: isoMinutesAgo(190),
         },
       ],
-      minutesAgo: 210,
+      minutesAgo: 245,
     },
     {
       id: 'msg-core-2',
@@ -804,9 +474,9 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
-      body: 'Those hairlines and stone tones look super refined, Sara! Merging into index.css today.',
+      body: 'I like the yellow. The title could be bigger',
       replyToMessageId: 'msg-core-1',
-      minutesAgo: 185,
+      minutesAgo: 220,
     },
     {
       id: 'msg-core-3',
@@ -815,20 +485,20 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#60A5FA',
       fromMe: false,
       kind: 'image',
-      body: 'Verified the transport diagram aligns with our Phase 2 Go package layout.',
+      body: 'The hall plan is attached, we get the stage from 2 pm',
       media: {
         mediaId: 'media-core-arch',
         kind: 'image',
         mimeType: 'image/svg+xml',
-        fileName: 'lanner-architecture.svg',
-        caption: 'Go engine + Transport layer',
+        fileName: 'hall-plan.svg',
+        caption: 'Hall plan',
         sizeBytes: 42_680,
         width: 1200,
         height: 800,
-        thumbUrl: '/mock-media/lanner-architecture.svg',
-        fullUrl: '/mock-media/lanner-architecture.svg',
+        thumbUrl: '/mock-media/hall-plan.svg',
+        fullUrl: '/mock-media/hall-plan.svg',
       },
-      minutesAgo: 130,
+      minutesAgo: 165,
     },
     {
       id: 'msg-core-4',
@@ -837,33 +507,33 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#34D399',
       fromMe: false,
       kind: 'poll',
-      body: 'Phase 2 priority after whatsmeow sync?',
+      body: 'What do we eat after?',
       poll: {
-        question: 'Phase 2 priority after whatsmeow sync?',
+        question: 'What do we eat after?',
         multiSelect: true,
         totalVotes: 5,
         options: [
           {
             id: 'opt-core-1',
-            label: 'FTS5 Arabic + English search indexing',
+            label: 'Koshari',
             voterIds: ['user-ziad', 'me', 'user-sara'],
             votedByMe: true,
           },
           {
             id: 'opt-core-2',
-            label: 'Encrypted local backups (VACUUM INTO + AES-256-GCM)',
+            label: 'Pizza',
             voterIds: ['user-youssef'],
             votedByMe: false,
           },
           {
             id: 'opt-core-3',
-            label: 'Voice note Opus waveform extraction',
+            label: 'Whatever is closest',
             voterIds: ['user-sara'],
             votedByMe: false,
           },
         ],
       },
-      minutesAgo: 88,
+      minutesAgo: 123,
     },
     {
       id: 'msg-core-5',
@@ -881,7 +551,7 @@ export function createInitialFixtureState(): InitialFixtureState {
         waveform: makeWaveform(15, 32),
         listened: false,
       },
-      minutesAgo: 35,
+      minutesAgo: 70,
     },
     {
       id: 'msg-core-6',
@@ -889,8 +559,8 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Youssef Tariq',
       senderColor: '#60A5FA',
       fromMe: false,
-      body: 'Just pushed the golden JSON contract checklist. Ready for Phase 2 once Milestone 2 tests pass!',
-      minutesAgo: 20,
+      body: 'The printer closes at 5, so I need the final file before 4 🙏',
+      minutesAgo: 55,
     },
   ]);
 
@@ -915,7 +585,7 @@ export function createInitialFixtureState(): InitialFixtureState {
         thumbUrl: '/mock-media/coffee-brew.svg',
         fullUrl: '/mock-media/coffee-brew.svg',
       },
-      minutesAgo: 260,
+      minutesAgo: 410,
     },
     {
       id: 'msg-nour-2',
@@ -924,7 +594,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#10B981',
       fromMe: true,
       body: 'أجمل بداية يوم! جربت الـ Yirgacheffe الأسبوع اللي فات وكان تحفة.',
-      minutesAgo: 245,
+      minutesAgo: 395,
     },
     {
       id: 'msg-nour-3',
@@ -942,7 +612,7 @@ export function createInitialFixtureState(): InitialFixtureState {
         waveform: makeWaveform(19, 32),
         listened: false,
       },
-      minutesAgo: 72,
+      minutesAgo: 222,
     },
     {
       id: 'msg-nour-4',
@@ -951,7 +621,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#F472B6',
       fromMe: false,
       body: 'كريم، هنراجع الـ slides بتاعة الـ presentation الساعة 7 ولا نخليها 8؟',
-      minutesAgo: 42,
+      minutesAgo: 192,
     },
   ]);
 
@@ -963,7 +633,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#38BDF8',
       fromMe: false,
       body: 'Reminder: Lab 6 on smart pointers and RAII is due Thursday at 23:59.',
-      minutesAgo: 420,
+      minutesAgo: 1920,
     },
     {
       id: 'msg-cse-2',
@@ -972,7 +642,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#FB923C',
       fromMe: false,
       body: 'حد عنده مشكلة في Valgrind لما بنستخدم std::unique_ptr مع linked list؟',
-      minutesAgo: 390,
+      minutesAgo: 1890,
     },
     {
       id: 'msg-cse-3',
@@ -990,7 +660,7 @@ export function createInitialFixtureState(): InitialFixtureState {
           updatedAt: isoMinutesAgo(365),
         },
       ],
-      minutesAgo: 375,
+      minutesAgo: 1875,
     },
     {
       id: 'msg-cse-4',
@@ -999,7 +669,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#38BDF8',
       fromMe: false,
       body: 'Good tip! Also compile with -Wall -Wextra -fsanitize=address before submitting.',
-      minutesAgo: 340,
+      minutesAgo: 1840,
     },
   ]);
 
@@ -1010,8 +680,8 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Youssef Tariq',
       senderColor: '#60A5FA',
       fromMe: false,
-      body: 'Are we testing the SQLite backup restore flow on both encrypted and unencrypted files?',
-      minutesAgo: 290,
+      body: 'Are you selling the old monitor or giving it to your brother?',
+      minutesAgo: 3390,
     },
     {
       id: 'msg-yous-2',
@@ -1019,9 +689,9 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
-      body: 'Yes — both AES-256-GCM passphrase snapshots and raw VACUUM INTO archives.',
+      body: 'Selling it. 24 inch, no scratches, box and cables included',
       editedAt: isoMinutesAgo(275),
-      minutesAgo: 280,
+      minutesAgo: 3380,
     },
     {
       id: 'msg-yous-3',
@@ -1032,7 +702,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       body: 'This message was deleted',
       deleted: true,
       deletedScope: 'everyone',
-      minutesAgo: 220,
+      minutesAgo: 3320,
     },
     {
       id: 'msg-yous-4',
@@ -1040,8 +710,8 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Youssef Tariq',
       senderColor: '#60A5FA',
       fromMe: false,
-      body: 'Sent the wrong port in the previous message — use 127.0.0.1:47821 for the local daemon.',
-      minutesAgo: 215,
+      body: 'My cousin wants it. Can he come and see it on Saturday?',
+      minutesAgo: 3315,
     },
   ]);
 
@@ -1052,9 +722,9 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
-      body: 'Architecture rule: React UI only imports from @/transport and @/store/useLannerStore — never MockEngine directly.',
+      body: 'Milk, bread, eggs, the small light bulbs, batteries AA',
       isStarred: true,
-      minutesAgo: 620,
+      minutesAgo: 5120,
     },
     {
       id: 'msg-saved-2',
@@ -1062,8 +732,8 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
-      body: 'ملاحظة سريعة: اختبار اتجاه النصوص العربية والإنجليزية في البحث + الـ quotes + الرسائل الصوتية.',
-      minutesAgo: 500,
+      body: 'رقم الموظف في السجل المدني: الشباك رقم ٤، من ٩ لحد ١٢',
+      minutesAgo: 5000,
     },
     {
       id: 'msg-saved-3',
@@ -1071,8 +741,8 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Karim Adel',
       senderColor: '#10B981',
       fromMe: true,
-      body: 'Release spec reference: https://lanner.app/docs/release-and-updates',
-      minutesAgo: 180,
+      body: 'Recipe to try: https://example.com/recipes/koshari',
+      minutesAgo: 4680,
     },
   ]);
 
@@ -1100,10 +770,11 @@ export function createInitialFixtureState(): InitialFixtureState {
   const personalChats: Record<ChatId, ChatDetails> = {
     'chat-ziad': createChatDetails({
       id: 'chat-ziad',
+      avatarUrl: '/avatars/sea.svg',
       accountId: 'acc-personal',
       title: 'Ziad Hany',
       subtitle: 'Online',
-      description: 'Systems & UI collaborator on Lanner.',
+      description: 'At the gym, call instead',
       phoneNumber: '+20 100 000 0001',
       isGroup: false,
       avatarColor: '#10B981',
@@ -1116,6 +787,7 @@ export function createInitialFixtureState(): InitialFixtureState {
     }),
     'chat-family': createChatDetails({
       id: 'chat-family',
+      avatarUrl: '/avatars/home.svg',
       accountId: 'acc-personal',
       title: 'العائلة — Family',
       subtitle: 'ماما، بابا، سلمى، كريم',
@@ -1138,7 +810,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       accountId: 'acc-personal',
       title: 'Saved Notes',
       subtitle: 'Message yourself',
-      description: 'Private scratchpad for snippets, links, and checklists.',
+      description: 'Notes to yourself',
       phoneNumber: '+20 100 000 0000',
       isGroup: false,
       isSelfChat: true,
@@ -1152,10 +824,11 @@ export function createInitialFixtureState(): InitialFixtureState {
     }),
     'chat-lanner-core': createChatDetails({
       id: 'chat-lanner-core',
+      avatarUrl: '/avatars/lights.svg',
       accountId: 'acc-personal',
-      title: 'Lanner Core Team',
+      title: 'Winter Event Team',
       subtitle: 'Karim, Ziad, Sara, Youssef',
-      description: 'Core engineering, Warm Minimal design system, and Go daemon planning.',
+      description: 'Everything for the winter event on the 28th.',
       isGroup: true,
       avatarColor: '#0D9488',
       unreadCount: 2,
@@ -1166,10 +839,11 @@ export function createInitialFixtureState(): InitialFixtureState {
     }),
     'chat-nour': createChatDetails({
       id: 'chat-nour',
+      avatarUrl: '/avatars/cup.svg',
       accountId: 'acc-personal',
       title: 'Nour Hassan',
       subtitle: 'Last seen recently',
-      description: 'Coffee enthusiast & project partner.',
+      description: '☕ and deadlines',
       phoneNumber: '+20 100 000 0004',
       isGroup: false,
       avatarColor: '#EC4899',
@@ -1184,7 +858,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       id: 'chat-cse131',
       accountId: 'acc-personal',
       title: 'CSE 131 Study Group',
-      subtitle: 'C++ pointers, labs & office hours',
+      subtitle: 'Karim, Ziad, Mostafa',
       description: 'Course discussion for CSE 131 — Data Structures & C++.',
       isGroup: true,
       avatarColor: '#3B82F6',
@@ -1201,10 +875,11 @@ export function createInitialFixtureState(): InitialFixtureState {
     }),
     'chat-youssef': createChatDetails({
       id: 'chat-youssef',
+      avatarUrl: '/avatars/peak.svg',
       accountId: 'acc-personal',
       title: 'Youssef Tariq',
       subtitle: 'Last seen 1h ago',
-      description: 'Backend & storage systems engineer.',
+      description: 'Hey there! I am using WhatsApp.',
       phoneNumber: '+20 100 000 0003',
       isGroup: false,
       avatarColor: '#6366F1',
@@ -1220,7 +895,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       accountId: 'acc-personal',
       title: 'Old Delivery',
       subtitle: 'Archived conversation',
-      description: 'Completed courier notification thread.',
+      description: 'Courier',
       phoneNumber: '+20 100 000 0005',
       isGroup: false,
       avatarColor: '#78716C',
@@ -1290,7 +965,7 @@ export function createInitialFixtureState(): InitialFixtureState {
   // --- ACCOUNT 2: WORK ---
   const meWork: ChatParticipant = {
     id: 'me',
-    displayName: 'Karim — Engineering',
+    displayName: 'Karim Adel',
     phoneNumber: '+20 100 000 0006',
     avatarColor: '#F59E0B',
     role: 'admin',
@@ -1304,28 +979,28 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#F59E0B',
       fromMe: false,
       kind: 'image',
-      body: 'Shared the finalized Warm Obsidian & Warm Alabaster token matrix for sign-off.',
+      body: 'The two label designs for the new coffee bags. Which one do we print?',
       media: {
         mediaId: 'media-guild-tokens',
         kind: 'image',
         mimeType: 'image/svg+xml',
-        fileName: 'design-tokens.svg',
-        caption: 'Dual-theme Warm Minimal tokens',
+        fileName: 'labels.svg',
+        caption: 'Label designs, version 3',
         sizeBytes: 46_110,
         width: 1200,
         height: 800,
-        thumbUrl: '/mock-media/design-tokens.svg',
-        fullUrl: '/mock-media/design-tokens.svg',
+        thumbUrl: '/mock-media/labels.svg',
+        fullUrl: '/mock-media/labels.svg',
       },
       minutesAgo: 220,
     },
     {
       id: 'msg-guild-2',
       senderId: 'me',
-      senderName: 'Karim — Engineering',
+      senderName: 'Karim Adel',
       senderColor: '#F59E0B',
       fromMe: true,
-      body: 'Contrast ratios pass AA+ across every primary and secondary surface in both themes.',
+      body: 'The second one. You can read it from the other side of the shop',
       minutesAgo: 190,
     },
     {
@@ -1335,18 +1010,18 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#34D399',
       fromMe: false,
       kind: 'image',
-      body: 'Mocked up the obsidian desktop canvas under warm studio light for the marketing hero.',
+      body: 'This is the desk we could use for the photos on Tuesday',
       media: {
         mediaId: 'media-guild-desk',
         kind: 'image',
         mimeType: 'image/svg+xml',
-        fileName: 'obsidian-desk.svg',
-        caption: 'Obsidian studio desk hero',
+        fileName: 'desk.svg',
+        caption: 'Desk for the photos',
         sizeBytes: 51_920,
         width: 1200,
         height: 800,
-        thumbUrl: '/mock-media/obsidian-desk.svg',
-        fullUrl: '/mock-media/obsidian-desk.svg',
+        thumbUrl: '/mock-media/desk.svg',
+        fullUrl: '/mock-media/desk.svg',
       },
       minutesAgo: 95,
     },
@@ -1357,21 +1032,21 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#F59E0B',
       fromMe: false,
       kind: 'poll',
-      body: 'Default sidebar width on 1440px displays?',
+      body: 'Where do we take the photos?',
       poll: {
-        question: 'Default sidebar width on 1440px displays?',
+        question: 'Where do we take the photos?',
         multiSelect: false,
         totalVotes: 3,
         options: [
           {
             id: 'opt-guild-1',
-            label: '312px — balanced scannability',
+            label: 'In the shop, before opening',
             voterIds: ['user-layla', 'user-tarek'],
             votedByMe: false,
           },
           {
             id: 'opt-guild-2',
-            label: '340px — extra room for Arabic previews',
+            label: 'At the studio',
             voterIds: ['me'],
             votedByMe: true,
           },
@@ -1385,7 +1060,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Tarek Zaki',
       senderColor: '#34D399',
       fromMe: false,
-      body: 'Let’s lock the spring presets in docs/motion.md before Thursday’s design review.',
+      body: 'Then I need the bags by Thursday, please',
       minutesAgo: 14,
     },
   ]);
@@ -1397,16 +1072,16 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Dr. Khaled Mansour',
       senderColor: '#38BDF8',
       fromMe: false,
-      body: 'السلام عليكم يا كريم، اطلعت على تقرير الـ Architecture — التنظيم ممتاز جداً.',
+      body: 'السلام عليكم يا كريم، قريت التقرير. التنظيم ممتاز جداً.',
       minutesAgo: 310,
     },
     {
       id: 'msg-khaled-2',
       senderId: 'me',
-      senderName: 'Karim — Engineering',
+      senderName: 'Karim Adel',
       senderColor: '#F59E0B',
       fromMe: true,
-      body: 'وعليكم السلام يا دكتور، شكراً لحضرتك! ضفت قسم منفصل للـ SQLite WAL benchmarks والـ FTS5 Arabic tokenization.',
+      body: 'وعليكم السلام يا دكتور، شكراً لحضرتك! ضفت صفحة فيها نتايج القياسات.',
       minutesAgo: 270,
     },
     {
@@ -1427,16 +1102,16 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Nadia Farouk',
       senderColor: '#A78BFA',
       fromMe: false,
-      body: 'Canary tag v0.2.0-canary.4 built cleanly across Windows NSIS (amd64), macOS DMG/tar.gz (arm64/amd64), and Linux AppImage.',
+      body: 'The delivery van is booked for Wednesday, 9 in the morning',
       minutesAgo: 165,
     },
     {
       id: 'msg-ops-2',
       senderId: 'me',
-      senderName: 'Karim — Engineering',
+      senderName: 'Karim Adel',
       senderColor: '#F59E0B',
       fromMe: true,
-      body: 'Confirmed Ed25519 manifest.json.sig verifies against the embedded public key (kid: lanner-ed25519-2026).',
+      body: 'Good. I sent the driver the new address',
       replyToMessageId: 'msg-ops-1',
       reactions: [
         {
@@ -1455,7 +1130,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderName: 'Rami Adel',
       senderColor: '#34D399',
       fromMe: false,
-      body: 'Zero-UAC silent NSIS upgrade tested on Windows 11 — relaunched in 1.8s with WAL truncated cleanly.',
+      body: 'All 40 boxes are packed and counted, they are next to the back door',
       minutesAgo: 98,
     },
   ]);
@@ -1468,13 +1143,13 @@ export function createInitialFixtureState(): InitialFixtureState {
       senderColor: '#F472B6',
       fromMe: false,
       kind: 'image',
-      body: 'Grabbed coffee before the sprint retro — ready whenever you are.',
+      body: 'Got us coffee before the meeting, come down when you are ready',
       media: {
         mediaId: 'media-hana-coffee',
         kind: 'image',
         mimeType: 'image/svg+xml',
         fileName: 'coffee-brew.svg',
-        caption: 'Pre-retro pour-over',
+        caption: 'Got us coffee before the meeting',
         sizeBytes: 34_890,
         width: 1200,
         height: 800,
@@ -1504,10 +1179,10 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-hana-3',
       senderId: 'me',
-      senderName: 'Karim — Engineering',
+      senderName: 'Karim Adel',
       senderColor: '#F59E0B',
       fromMe: true,
-      body: 'Great summary, Hana! Added the export HTML formatting tweak to our checklist.',
+      body: 'Thanks Hana, that was clear. I will call the printer about it',
       replyToMessageId: 'msg-hana-2',
       minutesAgo: 118,
     },
@@ -1517,10 +1192,10 @@ export function createInitialFixtureState(): InitialFixtureState {
     {
       id: 'msg-vendor-1',
       senderId: 'user-vendor',
-      senderName: 'Vendor Support',
+      senderName: 'Paper Supplier',
       senderColor: '#78716C',
       fromMe: false,
-      body: 'Ticket #99142 has been closed. Let us know if you need another code-signing certificate invoice.',
+      body: 'Your order #99142 has been paid. Thank you for buying from us.',
       minutesAgo: 7_200,
     },
   ]);
@@ -1529,9 +1204,9 @@ export function createInitialFixtureState(): InitialFixtureState {
     'chat-design-guild': createChatDetails({
       id: 'chat-design-guild',
       accountId: 'acc-work',
-      title: 'Design Systems Guild',
+      title: 'Coffee Bag Design',
       subtitle: 'Karim, Layla, Tarek',
-      description: 'Warm Minimal token governance, motion curves, and accessibility audits.',
+      description: 'New bags for the spring roast.',
       isGroup: true,
       avatarColor: '#D97706',
       unreadCount: 2,
@@ -1549,7 +1224,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       accountId: 'acc-work',
       title: 'Dr. Khaled Mansour',
       subtitle: 'Last seen 30m ago',
-      description: 'Faculty advisor — systems & database research.',
+      description: 'Mechanical engineering department',
       phoneNumber: '+20 100 000 0007',
       isGroup: false,
       avatarColor: '#0284C7',
@@ -1572,9 +1247,9 @@ export function createInitialFixtureState(): InitialFixtureState {
     'chat-release-ops': createChatDetails({
       id: 'chat-release-ops',
       accountId: 'acc-work',
-      title: 'Release Ops — Canary',
-      subtitle: 'NSIS, DMG, AppImage & Ed25519',
-      description: 'Signed release verification and Canary channel rollouts.',
+      title: 'Deliveries',
+      subtitle: 'Karim, Nadia, Rami',
+      description: 'Who brings what, and when.',
       isGroup: true,
       avatarColor: '#7C3AED',
       unreadCount: 0,
@@ -1592,7 +1267,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       accountId: 'acc-work',
       title: 'Hana El-Sayed',
       subtitle: 'Online',
-      description: 'Product engineering & QA lead.',
+      description: 'Only calls after 10, please',
       phoneNumber: '+20 100 000 0008',
       isGroup: false,
       avatarColor: '#DB2777',
@@ -1615,9 +1290,9 @@ export function createInitialFixtureState(): InitialFixtureState {
     'chat-vendor': createChatDetails({
       id: 'chat-vendor',
       accountId: 'acc-work',
-      title: 'Vendor Support',
+      title: 'Paper Supplier',
       subtitle: 'Archived conversation',
-      description: 'Code-signing & billing support channel.',
+      description: 'Orders and invoices.',
       isGroup: false,
       avatarColor: '#78716C',
       unreadCount: 0,
@@ -1625,7 +1300,7 @@ export function createInitialFixtureState(): InitialFixtureState {
       isArchived: true,
       participants: [
         meWork,
-        { id: 'user-vendor', displayName: 'Vendor Support', avatarColor: '#78716C', role: 'member' },
+        { id: 'user-vendor', displayName: 'Paper Supplier', avatarColor: '#78716C', role: 'member' },
       ],
       messages: vendorMessages,
       createdAt: isoMinutesAgo(90_000),
@@ -1689,7 +1364,7 @@ export function createInitialFixtureState(): InitialFixtureState {
   const workAccount: AccountSummary = {
     id: 'acc-work',
     label: 'Work',
-    displayName: 'Karim — Engineering',
+    displayName: 'Karim Adel',
     phoneNumber: '+20 100 000 0006',
     accentColor: '#D4A359',
     avatarColor: '#2B2214',
