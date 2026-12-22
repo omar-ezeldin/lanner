@@ -797,6 +797,8 @@ export interface DesktopSettings {
   notifyPlace: '' | 'bottom-right' | 'top-right' | 'top' | 'bottom-left';
   /** 0: until it is closed. */
   notifySeconds: number;
+  /** Only in Lanner Canary: it notifies also for accounts that Lanner, running beside it, already notifies for. */
+  alongside?: boolean;
 }
 
 export type TransportEvent =

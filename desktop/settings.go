@@ -19,6 +19,8 @@ type settings struct {
 	NotifyPlace string `json:"notifyPlace"`
 	// NotifySeconds is how long one stays; 0 until it is closed.
 	NotifySeconds int `json:"notifySeconds"`
+	// Alongside: Canary notifies also for accounts Lanner already does.
+	Alongside bool `json:"alongside"`
 	// Told: it was explained once that closing doesn't end the program.
 	Told bool `json:"told"`
 	// SaveIn is the folder the last file was saved in.

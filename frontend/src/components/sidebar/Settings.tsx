@@ -1,4 +1,5 @@
 import {
+  CopyCheck,
   AppWindow,
   AudioLines,
   Bell,
@@ -241,6 +242,15 @@ function Notifications({ now, onChange }: { now: DesktopSettings; onChange: Chan
             on={now.notifyText}
             onClick={() => void onChange({ notifyText: !now.notifyText })}
           />
+          {now.alongside !== undefined && (
+            <Row
+              icon={<CopyCheck {...icon} />}
+              title="Notify beside Lanner too"
+              detail={now.alongside ? 'While both run, you’re told twice' : 'While both run, only Lanner tells you'}
+              on={now.alongside}
+              onClick={() => void onChange({ alongside: !now.alongside })}
+            />
+          )}
           <NotifyLook now={now} onChange={onChange} />
         </>
       )}

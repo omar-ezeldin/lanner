@@ -93,6 +93,17 @@ type News = wa.News
 // OnNews tells about messages somebody should hear of, and about the unread total. Both have to return quickly.
 func (e *Engine) OnNews(tell func(News), unread func(total int)) { e.mgr.OnNews(tell, unread) }
 
+// Connected are the numbers of the accounts that get messages now, by account.
+func (e *Engine) Connected() map[string]string {
+	out := map[string]string{}
+	for _, a := range e.mgr.ListAccounts() {
+		if a.ConnectionState == domain.ConnectionStateConnected && a.PhoneNumber != "" {
+			out[string(a.ID)] = a.PhoneNumber
+		}
+	}
+	return out
+}
+
 // ShowChat has the window open a chat.
 func (e *Engine) ShowChat(accountID, chatID string) { e.mgr.ShowChat(accountID, chatID) }
 

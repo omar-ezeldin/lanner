@@ -14,6 +14,7 @@ import (
 
 	"github.com/omar-ezeldin/lanner/backend/engine"
 	"github.com/omar-ezeldin/lanner/desktop/notify"
+	"github.com/omar-ezeldin/lanner/desktop/turns"
 	"github.com/omar-ezeldin/lanner/desktop/updater"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -37,6 +38,7 @@ var canaryTrayIconNew []byte
 // background is Lanner without its window: the icon beside the clock and the notifications.
 type background struct {
 	name     string
+	canary   bool
 	app      *application.App
 	window   *application.WebviewWindow
 	settings *settingsFile
@@ -51,6 +53,7 @@ type background struct {
 	unread   atomic.Int64
 	counting atomic.Bool
 	cards    cards
+	signs    turns.Signs
 
 	// A chat asked for before the page was there
 	mu   sync.Mutex
@@ -121,6 +124,25 @@ func (b *background) start() {
 	})
 }
 
+// sign tells Canary which accounts Lanner notifies for.
+func (b *background) sign() {
+	if b.canary {
+		return
+	}
+	var numbers []string
+	if chats := b.chats(); chats != nil && b.settings.get().Notify {
+		for _, number := range chats.Connected() {
+			numbers = append(numbers, number)
+		}
+	}
+	b.signs.Set(numbers)
+}
+
+// leaves says whether this message is Lanner's to notify about, and not Canary's.
+func (b *background) leaves(chats *engine.Engine, account string) bool {
+	return b.canary && !b.settings.get().Alongside && turns.Taken(chats.Connected()[account])
+}
+
 // openChat shows the window with this chat.
 func (b *background) openChat(account, chat string) {
 	b.mu.Lock()
@@ -162,6 +184,9 @@ func (b *background) watch(chats *engine.Engine) {
 	chats.OnNews(
 		func(n engine.News) {
 			b.later(func() {
+				if b.leaves(chats, n.AccountID) {
+					return
+				}
 				note := notify.Note{Account: n.AccountID, Chat: n.ChatID, Title: n.Title, Text: n.Text}
 				// Own ones count for themselves. In a full screen game or with Do not disturb, Windows
 				// keeps the message in its list and stays quiet
@@ -173,6 +198,7 @@ func (b *background) watch(chats *engine.Engine) {
 			})
 		},
 		func(total int) {
+			b.later(b.sign) // an account may have come, gone or lost its connection
 			if total == 0 {
 				b.later(b.cards.clear)
 			}
@@ -226,16 +252,16 @@ func (b *background) opened() map[string]string {
 func (b *background) serveSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var ask struct {
-			KeepRunning, Notify, NotifyText *bool
-			NotifyStyle, NotifyPlace        *string
-			NotifySeconds                   *int
+			KeepRunning, Notify, NotifyText, Alongside *bool
+			NotifyStyle, NotifyPlace                   *string
+			NotifySeconds                              *int
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&ask); err != nil {
 			http.Error(w, "not settings", http.StatusBadRequest)
 			return
 		}
 		err := b.settings.change(func(s *settings) {
-			for _, c := range []struct{ to, from *bool }{{&s.KeepRunning, ask.KeepRunning}, {&s.Notify, ask.Notify}, {&s.NotifyText, ask.NotifyText}} {
+			for _, c := range []struct{ to, from *bool }{{&s.KeepRunning, ask.KeepRunning}, {&s.Notify, ask.Notify}, {&s.NotifyText, ask.NotifyText}, {&s.Alongside, ask.Alongside}} {
 				if c.from != nil {
 					*c.to = *c.from
 				}
@@ -254,10 +280,12 @@ func (b *background) serveSettings(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "not saved", http.StatusInternalServerError)
 			return
 		}
+		b.later(b.sign)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(struct {
 		settings
-		Open map[string]string `json:"open,omitempty"`
-	}{b.settings.get(), b.opened()})
+		Canary bool              `json:"canary,omitempty"`
+		Open   map[string]string `json:"open,omitempty"`
+	}{b.settings.get(), b.canary, b.opened()})
 }

@@ -68,7 +68,7 @@ func main() {
 
 	var app *application.App
 	var window *application.WebviewWindow
-	back := &background{name: name, settings: openSettings(filepath.Join(data, "desktop.json")), toasts: notifications.New()}
+	back := &background{name: name, canary: channel == "canary", settings: openSettings(filepath.Join(data, "desktop.json")), toasts: notifications.New()}
 	up := updater.New(updater.Config{
 		Version: version, Channel: channel, AppID: id, Repo: repo, PublicKey: key,
 		Dir: filepath.Join(data, "update"), OS: runtime.GOOS, Arch: runtime.GOARCH, Kind: "nsis",

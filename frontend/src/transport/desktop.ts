@@ -15,7 +15,7 @@ async function call(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown
   return (await answer.json()) as UpdateState;
 }
 
-type Settings = DesktopSettings & { open?: { accountId: string; chatId: string } };
+type Settings = DesktopSettings & { canary?: boolean; open?: { accountId: string; chatId: string } };
 
 async function file<T>(ask: Record<string, string>): Promise<T | null> {
   const answer = await fetch('/api/desktop/file', { method: 'POST', body: JSON.stringify(ask) });
@@ -80,8 +80,8 @@ export function withDesktop(engine: Transport): Transport {
 
   const own: Partial<Transport> = {
     getDesktopSettings: async () => {
-      const { keepRunning, notify, notifyText, notifyStyle, notifyPlace, notifySeconds } = await settings();
-      return { keepRunning, notify, notifyText, notifyStyle, notifyPlace, notifySeconds };
+      const { keepRunning, notify, notifyText, notifyStyle, notifyPlace, notifySeconds, alongside, canary } = await settings();
+      return { keepRunning, notify, notifyText, notifyStyle, notifyPlace, notifySeconds, ...(canary && { alongside }) };
     },
     setDesktopSettings: async (change) => void (await settings(change)),
     previewNotification: () => askNotice({ do: 'preview' }),

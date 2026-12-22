@@ -18,6 +18,8 @@ Lanner supports **side-by-side Stable and Canary installations** with cryptograp
 
 Both channels can be installed and run **simultaneously** on the same machine without sharing databases, tray icons, single-instance locks, or updater state.
 
+**Who notifies.** When both run with the same WhatsApp account, only Lanner does. It holds a named mutex for each connected account (`desktop/turns`) while its notifications are on; Canary looks for it before every notification. If Lanner is closed, offline, not linked or has notifications off, Canary notifies as usual. Canary's Settings → Notifications → "Notify beside Lanner too" makes both tell.
+
 ---
 
 ## 2. Platform Packaging Matrix
