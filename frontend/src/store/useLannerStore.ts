@@ -1,3 +1,4 @@
+import type { Mark } from '@/lib/marks';
 import { create } from 'zustand';
 import {
   createTransport,
@@ -32,6 +33,41 @@ export type RightDrawerTab = null | 'info' | 'media' | 'backup';
 export type ComposerMode = 'idle' | 'reply' | 'edit' | 'voice';
 export type VoiceSpeed = 1 | 1.5 | 2;
 export const VOICE_SPEEDS: readonly VoiceSpeed[] = [1, 1.5, 2];
+
+export type OutgoingMessage = Omit<SendMessageInput, 'accountId' | 'chatId' | 'clientTempId'>;
+
+/** Somebody to send to: a chat, or a contact there is no chat with yet. */
+export interface Recipient {
+  id: string;
+  title: string;
+  avatarUrl?: string;
+  isGroup?: boolean;
+  isSelfChat?: boolean;
+  /** Set when the chat has to be started first. */
+  contactId?: string;
+}
+
+/** A photo from a chat that is being drawn on, to be sent as a new one. */
+export interface PhotoToEdit {
+  mediaId: string;
+  chatId: ChatId;
+  url: string;
+  mimeType: string;
+  fileName: string;
+  sizeBytes: number;
+  marks?: Mark[];
+}
+
+export function photoToEdit(item: MediaItem): PhotoToEdit {
+  return {
+    mediaId: item.mediaId,
+    chatId: item.chatId,
+    url: item.url ?? item.thumbUrl ?? '',
+    mimeType: item.mimeType ?? 'image/jpeg',
+    fileName: item.fileName ?? 'photo.jpg',
+    sizeBytes: item.sizeBytes ?? 0,
+  };
+}
 
 export interface ComposerState {
   mode: ComposerMode;
@@ -84,6 +120,8 @@ export interface LannerState {
   /** The chat list is folded away. */
   listHidden: boolean;
   notice: Notice | null;
+  editingPhoto: PhotoToEdit | null;
+  forwarding: MessageRecord[] | null;
   composer: ComposerState;
   voicePlayback: VoicePlaybackState;
 
@@ -118,6 +156,13 @@ export interface LannerState {
   starMessage: (chatId: ChatId, messageId: MessageId, starred: boolean) => Promise<void>;
   votePoll: (chatId: ChatId, messageId: MessageId, optionId: string) => Promise<void>;
 
+  setEditingPhoto: (photo: PhotoToEdit | null) => void;
+  setForwarding: (messages: MessageRecord[] | null) => void;
+  /** All chats that can be written to, then the people without one. */
+  listRecipients: () => Promise<Recipient[]>;
+  /** Sends to other chats than the open one. Drafts stay as they are. */
+  sendToChats: (to: Recipient[], messages: OutgoingMessage[]) => Promise<void>;
+  forwardMessages: (messages: MessageRecord[], to: Recipient[]) => Promise<void>;
   listContacts: () => Promise<Contact[]>;
   listStickers: () => Promise<ClipChoice[]>;
   searchGifs: (query?: string, cursor?: string) => Promise<GifPage>;
@@ -208,6 +253,8 @@ function createInitialDataState() {
     updateModalOpen: false,
     lightboxMediaId: null as string | null,
     listHidden: false,
+    editingPhoto: null as PhotoToEdit | null,
+    forwarding: null as MessageRecord[] | null,
     notice: null as Notice | null,
     composer: {
       mode: 'idle' as ComposerMode,
@@ -932,6 +979,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
         lastExportResult: null,
         lightboxMediaId: null,
         notice: null,
+        editingPhoto: null,
+        forwarding: null,
         composer: {
           mode: 'idle',
           targetMessage: null,
@@ -1296,6 +1345,58 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
     hasGifKey: () => ensureTransport().hasGifKey(),
     setGifKey: (key) => ensureTransport().setGifKey({ key }),
+
+    setEditingPhoto: (editingPhoto) => set({ editingPhoto }),
+    setForwarding: (forwarding) => set({ forwarding }),
+
+    listRecipients: async () => {
+      const { activeAccountId: accountId } = get();
+      if (!accountId) return [];
+      const transport = ensureTransport();
+      const [{ items }, contacts] = await Promise.all([
+        transport.listChats({ accountId, filter: 'all' }),
+        transport.listContacts({ accountId }),
+      ]);
+      const known = new Set(items.flatMap((c) => (c.isGroup ? [c.id] : [c.id, c.title])));
+      return [
+        ...items.map(({ id, title, avatarUrl, isGroup, isSelfChat }) => ({ id, title, avatarUrl, isGroup, isSelfChat })),
+        ...contacts
+          .filter((c) => !known.has(c.id) && !known.has(c.displayName))
+          .map((c) => ({ id: c.id, title: c.displayName, avatarUrl: c.avatarUrl, contactId: c.id })),
+      ];
+    },
+
+    sendToChats: async (to, messages) => {
+      const { activeAccountId: accountId } = get();
+      if (!accountId) return;
+      const transport = ensureTransport();
+      for (const { id, contactId } of to) {
+        const chatId = contactId ? (await transport.startChat({ accountId, contactId })).id : id;
+        for (const message of messages) {
+          await transport.sendMessage({ ...message, accountId, chatId, keepDraft: true });
+        }
+        if (get().messagesByChat[chatId]) void refreshChatMetaAndMedia(transport, accountId, chatId);
+      }
+    },
+
+    forwardMessages: (messages, to) =>
+      get().sendToChats(
+        to,
+        messages
+          .filter((m) => !m.deleted && m.kind !== 'system')
+          .map((m) => ({
+            kind: m.kind as OutgoingMessage['kind'],
+            body: m.body,
+            media: m.media && { ...m.media, mediaId: undefined },
+            voiceNote: m.voiceNote && { ...m.voiceNote, mediaId: undefined, listened: false },
+            poll: m.poll && {
+              question: m.poll.question,
+              options: m.poll.options.map((o) => o.label),
+              multiSelect: m.poll.multiSelect,
+            },
+            forwarded: true,
+          })),
+      ),
 
     listContacts: async () => {
       const { activeAccountId } = get();

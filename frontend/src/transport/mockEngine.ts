@@ -764,11 +764,12 @@ export class MockEngine implements Transport {
           }
         : undefined,
       isStarred: false,
+      forwarded: input.forwarded,
       createdAt,
     };
 
     messages.push(message);
-    chat.draftText = undefined;
+    if (!input.keepDraft) chat.draftText = undefined;
     let unarchived = false;
     if (chat.isArchived) {
       chat.isArchived = false;

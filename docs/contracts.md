@@ -192,6 +192,7 @@ interface MessageRecord {
   voiceNote?: VoiceNote;
   poll?: PollData;
   isStarred: boolean;
+  forwarded?: boolean;
   editedAt?: string;
   deleted?: boolean;
   deletedScope?: 'me' | 'everyone';
@@ -236,6 +237,10 @@ interface SendMessageInput {
     options: string[];
     multiSelect: boolean;
   };
+  /** It was somebody's message before; shown on it as "Forwarded". */
+  forwarded?: boolean;
+  /** Sent from outside the chat: what is typed there stays. */
+  keepDraft?: boolean;
 }
 
 interface SearchHit {

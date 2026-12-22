@@ -30,7 +30,7 @@ export function linePath(points: number[]): string {
 }
 
 /** The photo with its marks, as a new file in the photo's full size. */
-export async function drawOnto(photo: File, url: string, marks: Mark[]): Promise<File> {
+export async function drawOnto(photo: { type: string; name: string }, url: string, marks: Mark[]): Promise<File> {
   const img = new Image();
   img.src = url;
   await img.decode();

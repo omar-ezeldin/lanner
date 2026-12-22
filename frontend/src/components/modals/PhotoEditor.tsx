@@ -34,6 +34,9 @@ interface PhotoEditorProps {
   /** The small picture it opens out of, and goes back into. */
   from: () => Element | null;
   onDone: (marks: Mark[]) => void;
+  doneLabel?: string;
+  /** A window lies over it and has the keys. */
+  covered?: boolean;
   onClose: (unsaved: Mark[] | null) => void;
 }
 
@@ -46,7 +49,7 @@ interface Writing {
 }
 
 /** Draw and write on a photo before it is sent. Use it inside `<AnimatePresence>`. */
-export function PhotoEditor({ url, width, height, marks: before, from, onDone, onClose }: PhotoEditorProps) {
+export function PhotoEditor({ url, width, height, marks: before, from, onDone, doneLabel = 'Done', covered, onClose }: PhotoEditorProps) {
   const slowMo = useLannerStore((s) => s.slowMo);
   const [isPresent, safeToRemove] = usePresence();
   const backRef = useRef<HTMLDivElement>(null);
@@ -138,7 +141,10 @@ export function PhotoEditor({ url, width, height, marks: before, from, onDone, o
     backRef.current?.focus({ preventScroll: true });
     return () => {
       root?.removeAttribute('inert');
-      focusMessageBox();
+      // Back to the photo it was opened from, if that is still open
+      const viewer = document.querySelector<HTMLElement>('[data-viewer]');
+      if (viewer) viewer.focus({ preventScroll: true });
+      else focusMessageBox();
     };
   }, [isPresent]);
 
@@ -176,6 +182,7 @@ export function PhotoEditor({ url, width, height, marks: before, from, onDone, o
   useEffect(() => {
     if (!isPresent) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (covered) return;
       e.stopPropagation();
       if (e.isComposing) return;
       const command = (e.ctrlKey || e.metaKey) && !e.altKey;
@@ -357,7 +364,7 @@ export function PhotoEditor({ url, width, height, marks: before, from, onDone, o
           onClick={() => onDone(endWriting())}
           className="press h-10 justify-self-end rounded-full bg-[#25cf72] px-5 text-[14px] font-semibold text-[#04200f] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
-          Done
+          {doneLabel}
         </button>
       </header>
 

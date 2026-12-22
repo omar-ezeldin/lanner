@@ -1,4 +1,4 @@
-import { Copy, Download, Pencil, Plus, Reply, Star, StarOff, Trash2 } from 'lucide-react';
+import { Brush, Copy, Download, Forward, Pencil, Plus, Reply, Star, StarOff, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
@@ -26,6 +26,9 @@ export function MessageMenu({ message, at, reactOnly, onClose }: MessageMenuProp
 
   const text = message.body || message.media?.caption || '';
   const file = message.media?.fullUrl;
+  const photo = message.media?.kind === 'image' ? message.media : undefined;
+  const setForwarding = useLannerStore((s) => s.setForwarding);
+  const setEditingPhoto = useLannerStore((s) => s.setEditingPhoto);
   const mine = message.reactions.find((r) => r.fromMe)?.emoji;
   const react = (emoji: string) => {
     onClose();
@@ -60,6 +63,33 @@ export function MessageMenu({ message, at, reactOnly, onClose }: MessageMenuProp
               }}
             >
               Copy
+            </MenuItem>
+          )}
+          <MenuItem
+            icon={Forward}
+            onSelect={() => {
+              onClose();
+              setForwarding([message]);
+            }}
+          >
+            Forward
+          </MenuItem>
+          {photo && (
+            <MenuItem
+              icon={Brush}
+              onSelect={() => {
+                onClose();
+                setEditingPhoto({
+                  mediaId: photo.mediaId,
+                  chatId: message.chatId,
+                  url: photo.fullUrl ?? photo.thumbUrl ?? '',
+                  mimeType: photo.mimeType,
+                  fileName: photo.fileName ?? 'photo.jpg',
+                  sizeBytes: photo.sizeBytes,
+                });
+              }}
+            >
+              Draw on it and send
             </MenuItem>
           )}
           {file && (

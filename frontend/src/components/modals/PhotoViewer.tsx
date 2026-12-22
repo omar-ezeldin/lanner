@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, SmilePlus, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Forward, Pencil, SmilePlus, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { AnimatePresence, usePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Reactions } from '@/components/chat/Bubble';
@@ -9,7 +9,7 @@ import { Swap } from '@/components/ui/Swap';
 import { getBidiProps } from '@/lib/bidi';
 import { formatSidebarTime } from '@/lib/format';
 import { playGlide, prefersReducedMotion } from '@/motion/springs';
-import { useLannerStore } from '@/store/useLannerStore';
+import { photoToEdit, useLannerStore } from '@/store/useLannerStore';
 import type { MediaItem } from '@/transport';
 
 const NOTHING: MediaItem[] = [];
@@ -43,6 +43,8 @@ export function PhotoViewer() {
 /** The photo flies out of its message, and back into it. */
 function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
   const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
+  const setEditingPhoto = useLannerStore((s) => s.setEditingPhoto);
+  const setForwarding = useLannerStore((s) => s.setForwarding);
   const [isPresent, safeToRemove] = usePresence();
   const backRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLElement>(null);
@@ -118,7 +120,8 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
     if (!isPresent) return;
     const onKeyDown = (e: KeyboardEvent) => {
       // The open menu, and a bar that is held with the keys, come first
-      if (reactAt) return;
+      const { editingPhoto, forwarding } = useLannerStore.getState();
+      if (reactAt || editingPhoto || forwarding) return;
       if (e.key === 'Escape' && document.fullscreenElement) void document.exitFullscreen();
       else if (e.key === 'Escape') setLightboxMediaId(null);
       else if ((e.target as HTMLElement).closest('[role="slider"]')) return;
@@ -140,6 +143,7 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
     <div
       ref={backRef}
       role="dialog"
+      data-viewer
       aria-modal="true"
       aria-label={isVideo ? 'Video' : 'Photo'}
       tabIndex={-1}
@@ -171,6 +175,16 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
                 <ZoomIn size={20} strokeWidth={1.75} aria-hidden="true" />
               )}
             </Swap>
+          </button>
+        )}
+        {!isVideo && (
+          <button type="button" aria-label="Edit and send" title="Edit and send" onClick={() => setEditingPhoto(photoToEdit(photo))} className={button}>
+            <Pencil size={19} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        )}
+        {message && (
+          <button type="button" aria-label="Forward" title="Forward" onClick={() => setForwarding([message])} className={button}>
+            <Forward size={20} strokeWidth={1.75} aria-hidden="true" />
           </button>
         )}
         <a href={url} download={photo.fileName ?? (isVideo ? 'video' : 'photo')} aria-label={isVideo ? 'Save video' : 'Save photo'} title={isVideo ? 'Save video' : 'Save photo'} className={button}>
@@ -208,6 +222,7 @@ function Viewer({ id, photos }: { id: string; photos: MediaItem[] }) {
                     <img
                       ref={here ? (imgRef as React.Ref<HTMLImageElement>) : undefined}
                       src={p.url ?? p.thumbUrl ?? ''}
+                      data-viewing={here ? p.mediaId : undefined}
                       alt={here ? (p.caption ?? 'Photo') : ''}
                       draggable={false}
                       onClick={() => setZoomed((z) => !z)}

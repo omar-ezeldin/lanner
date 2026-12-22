@@ -1,4 +1,4 @@
-import { Ban, ChevronDown, Download, FileText, SmilePlus, Star } from 'lucide-react';
+import { Ban, ChevronDown, Download, FileText, Forward, SmilePlus, Star } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageMenu } from '@/components/chat/MessageMenu';
@@ -219,6 +219,13 @@ export const Bubble = memo(function Bubble({
                 style={{ color: nameColour(message.senderId, dark) }}
               >
                 <bdi>{message.senderName}</bdi>
+              </p>
+            )}
+
+            {message.forwarded && !deleted && (
+              <p className={cn('flex items-center gap-1 text-[12px] leading-5 text-(--meta)', (wide || quote) && 'px-1.5')}>
+                <Forward size={13} strokeWidth={2} aria-hidden="true" />
+                Forwarded
               </p>
             )}
 

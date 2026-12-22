@@ -81,8 +81,13 @@ export function Caret() {
       for (const name of COPIED) mirror.style[name] = style[name];
       const padX = parseFloat(style.paddingLeft);
       const padY = parseFloat(style.paddingTop);
-      const width = field.clientWidth - padX - parseFloat(style.paddingRight);
-      const height = field.clientHeight - padY - parseFloat(style.paddingBottom);
+      // For an input Chrome counts the padding into its client box, so that is worked out here
+      const edgeX = parseFloat(style.borderLeftWidth) || 0;
+      const edgeY = parseFloat(style.borderTopWidth) || 0;
+      const roomX = many ? field.clientWidth : field.offsetWidth - edgeX - (parseFloat(style.borderRightWidth) || 0);
+      const roomY = many ? field.clientHeight : field.offsetHeight - edgeY - (parseFloat(style.borderBottomWidth) || 0);
+      const width = roomX - padX - parseFloat(style.paddingRight);
+      const height = roomY - padY - parseFloat(style.paddingBottom);
       const row = many ? parseFloat(style.lineHeight) || height : height;
       mirror.style.width = `${width}px`;
       mirror.style.lineHeight = `${row}px`;
@@ -96,11 +101,11 @@ export function Caret() {
 
       // From the bottom: the message box grows upwards, and the last line stays
       const tall = Math.round(parseFloat(style.fontSize) * 1.3);
-      const left = field.offsetLeft + field.clientLeft + padX + x;
-      const up = field.clientHeight - padY - y - (row + tall) / 2;
-      const inside = up > -tall / 2 && up < field.clientHeight - tall / 2;
+      const left = field.offsetLeft + edgeX + padX + x;
+      const up = roomY - padY - y - (row + tall) / 2;
+      const inside = up > -tall / 2 && up < roomY - tall / 2;
       const parent = field.offsetParent as HTMLElement | null;
-      const end = field.offsetTop + field.clientTop + field.clientHeight;
+      const end = field.offsetTop + edgeY + roomY;
       caret.style.bottom = `${(parent?.clientHeight ?? end) - end}px`;
       caret.style.height = `${tall}px`;
       caret.style.opacity = inside ? '1' : '0';

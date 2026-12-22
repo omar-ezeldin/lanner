@@ -9,6 +9,7 @@ import { Composer } from '@/components/composer/Composer';
 import { Details } from '@/components/drawer/Details';
 import { Backups } from '@/components/modals/Backups';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
+import { SendAgain } from '@/components/modals/SendAgain';
 import { Updates } from '@/components/modals/Updates';
 import { Rail, type ListPage } from '@/components/rail/Rail';
 import { Sidebar } from '@/components/sidebar/Sidebar';
@@ -109,7 +110,7 @@ export function AppShell() {
         s.setListHidden(!s.listHidden);
         return;
       }
-      const covered = s.lightboxMediaId || s.commandPaletteOpen || s.backupModalOpen || s.updateModalOpen;
+      const covered = s.lightboxMediaId || s.editingPhoto || s.forwarding || s.commandPaletteOpen || s.backupModalOpen || s.updateModalOpen;
 
       if (e.key === 'Escape') {
         if (e.defaultPrevented) return;
@@ -266,6 +267,7 @@ export function AppShell() {
       </AnimatePresence>
 
       <PhotoViewer />
+      <SendAgain />
       <QuickSearch onNewChat={newChat} onOpenChat={openChat} onOpenMessage={openMessage} />
       <Backups />
       <Updates />
