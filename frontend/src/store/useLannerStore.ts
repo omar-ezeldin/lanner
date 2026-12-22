@@ -175,6 +175,8 @@ export interface LannerState {
     > & {
       /** What is typed stays in the box: a sticker goes out beside it. */
       keepDraft?: boolean;
+      /** The open chat, unless said: several files go out one after another. */
+      chatId?: ChatId;
     },
   ) => Promise<MessageRecord | null>;
   editMessage: (
@@ -1247,7 +1249,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
     },
 
     sendMessage: async (body, options) => {
-      const { activeAccountId, activeChatId, composer } = get();
+      const { activeAccountId, composer } = get();
+      const activeChatId = options?.chatId ?? get().activeChatId;
       if (!activeAccountId || !activeChatId) {
         return null;
       }

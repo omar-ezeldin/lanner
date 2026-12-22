@@ -108,6 +108,8 @@ Lanner is designed for natural **English + Arabic** conversations (including mix
 - **Elevation:** space first, then a change of surface, then a hairline. Shadows only under what floats.
 - **Focus:** a visible 2px green ring (`focus-ring`, `focus-ring-in`).
 
+**A file with a picture of itself looks like a photo.** The top of its first page fills the bubble; name, pages and size stand under it. PDFs, text and code, and photos sent as files get one when they are attached (`lib/filePreview.ts`), as WhatsApp does it: the chat itself never opens a file. Anything else, and a locked or broken PDF, stays a plain row.
+
 **Photos, videos and GIFs fill their bubble.** No frame: the bubble's rounded corners cut the picture, and it meets a caption in a straight line. These bubbles have no tail. A name, "Forwarded" or a quote stands above it on the bubble's colour. In the light theme a hair of shadow keeps a pale photo off the pale chat.
 
 **A sticker with sound shows a crossed-out speaker** until it is pressed, so nobody expects or fears a sound.

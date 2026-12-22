@@ -186,6 +186,8 @@ export interface MediaAttachment {
   width?: number;
   height?: number;
   durationMs?: number;
+  /** A document's pages. Its `thumbUrl` is a picture of the first one, `width` and `height` that picture's size. */
+  pageCount?: number;
   thumbUrl?: string;
   fullUrl?: string;
   /** A video that plays by itself, silent and in a loop. */

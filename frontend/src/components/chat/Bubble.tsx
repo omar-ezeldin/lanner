@@ -11,7 +11,8 @@ import { TICK_WORDS, Ticks } from '@/components/ui/Ticks';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { focusMessageBox, focusNextMessage } from '@/lib/focus';
-import { formatBytes, formatMessageTime } from '@/lib/format';
+import { fileFacts } from '@/lib/filePreview';
+import { formatMessageTime } from '@/lib/format';
 import { messagePreview } from '@/lib/preview';
 import { groupReactions, shortNames, shownReactions } from '@/lib/reactions';
 import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
@@ -128,7 +129,10 @@ export const Bubble = memo(function Bubble({
   const image = media?.kind === 'image' || (media?.kind === 'video' && !gif) ? media : null;
   const video = image?.kind === 'video';
   const file = media && !image && !gif && !sticker ? media : null;
-  const wide = Boolean(image || gif);
+  // A file that shows its first page looks like a photo, with its name under it
+  const page = file?.thumbUrl ? file : null;
+  const photo = Boolean(image || gif);
+  const wide = photo || Boolean(page);
   const voice = !deleted ? message.voiceNote : undefined;
   const poll = !deleted && message.poll;
   const text = deleted || poll ? '' : message.body.trim();
@@ -242,7 +246,7 @@ export const Bubble = memo(function Bubble({
             {
               '--meta': fromMe ? 'var(--c-out-meta)' : 'var(--c-ink2)',
               // A sticker with nothing else has no bubble
-              backgroundColor: (sticker && !quote) || (wide && !above && !text) ? 'transparent' : fromMe ? 'var(--c-out)' : 'var(--c-in)',
+              backgroundColor: (sticker && !quote) || (photo && !above && !text) ? 'transparent' : fromMe ? 'var(--c-out)' : 'var(--c-in)',
             } as React.CSSProperties
           }
           className={cn(
@@ -301,18 +305,18 @@ export const Bubble = memo(function Bubble({
                     {quoteText}
                   </bdi>
                 </span>
-                {!quote.deleted && quote.media && quote.media.kind !== 'document' && (quote.media.thumbUrl ?? quote.media.fullUrl) && (
+                {!quote.deleted && quote.media && (quote.media.thumbUrl || (quote.media.kind !== 'document' && quote.media.fullUrl)) && (
                   <img
                     src={quote.media.thumbUrl ?? quote.media.fullUrl}
                     alt=""
-                    className={cn('h-12 w-12', quote.media.kind === 'sticker' ? 'object-contain p-1' : 'object-cover')}
+                    className={cn('h-12 w-12', quote.media.kind === 'sticker' ? 'object-contain p-1' : 'object-cover', quote.media.kind === 'document' && 'object-top')}
                   />
                 )}
               </button>
             )}
             </div>
 
-            {wide && (
+            {photo && (
               <div className="photo-edge relative">
                 <div
                   className={cn(
@@ -369,7 +373,41 @@ export const Bubble = memo(function Bubble({
               </div>
             )}
 
-            {file && (
+            {page && (
+              <a
+                href={page.fullUrl}
+                download={page.fileName}
+                title="Save"
+                className="focus-ring-in relative block rounded-[10px]"
+              >
+                <span className={cn('relative block overflow-hidden border-b border-line bg-inset', !above && 'rounded-t-[10px]')}>
+                  <img
+                    src={page.thumbUrl}
+                    alt=""
+                    draggable={false}
+                    // The top of a page says the most
+                    className="block w-full object-cover object-top"
+                    style={{ aspectRatio: Math.max(1.5, (page.width || 3) / (page.height || 4)) }}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="fade pointer-events-none absolute inset-0 bg-green/35"
+                    style={{ opacity: highlighted ? 1 : 0 }}
+                  />
+                </span>
+                <span className="flex items-start gap-3 px-2.5 pt-2 pb-1.5">
+                  <span className="min-w-0 flex-1">
+                    <bdi className="block truncate text-[14px] leading-5 font-semibold">{page.fileName ?? 'File'}</bdi>
+                    <span className={cn('block truncate text-[12px] leading-5 text-(--meta) tabular-nums', !text && 'pe-20')}>
+                      {fileFacts(page.fileName, page.sizeBytes, page.pageCount)}
+                    </span>
+                  </span>
+                  <Download size={18} strokeWidth={1.75} aria-label="Save" className="mt-px shrink-0 text-(--meta)" />
+                </span>
+              </a>
+            )}
+
+            {file && !page && (
               <a
                 href={file.fullUrl}
                 download={file.fileName}
@@ -378,7 +416,7 @@ export const Bubble = memo(function Bubble({
                 <FileText size={26} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-(--meta)" />
                 <span className="min-w-0 flex-1">
                   <bdi className="block truncate text-[14px] font-semibold">{file.fileName ?? 'File'}</bdi>
-                  <span className="text-[12px] text-(--meta) tabular-nums">{formatBytes(file.sizeBytes)}</span>
+                  <span className="text-[12px] text-(--meta) tabular-nums">{fileFacts(file.fileName, file.sizeBytes, file.pageCount)}</span>
                 </span>
                 <Download size={18} strokeWidth={1.75} aria-label="Save" className="shrink-0 text-(--meta)" />
               </a>
@@ -418,7 +456,14 @@ export const Bubble = memo(function Bubble({
                 fromMe={fromMe}
               />
             ) : (
-              (file || poll) && <p className="mt-1.5 flex justify-end">{meta}</p>
+              page ? (
+                // On the line with the size, but not inside the link
+                <p className="pointer-events-none relative -mt-[25px] flex justify-end px-2.5 pb-1.5 [&_button]:pointer-events-auto">
+                  {meta}
+                </p>
+              ) : (
+                (file || poll) && <p className="mt-1.5 flex justify-end">{meta}</p>
+              )
             )}
           </div>
 

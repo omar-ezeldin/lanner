@@ -14,6 +14,7 @@ import type { DroppedFiles } from '@/lib/useFileDrop';
 import { focusMessageBox, setMessageBox } from '@/lib/focus';
 import { formatBytes, formatDuration } from '@/lib/format';
 import { drawOnto, marksOf, type Drawing } from '@/lib/marks';
+import { fileFacts, filePreview, type FilePreview } from '@/lib/filePreview';
 import { startRecording, whyNoMicrophone, type Recorder } from '@/lib/recorder';
 import { RecordingLine } from '@/components/composer/RecordingLine';
 import { useHoldSpace } from '@/lib/useHoldSpace';
@@ -37,6 +38,8 @@ interface Attached {
   /** A video's first picture. */
   thumbUrl?: string;
   durationMs?: number;
+  /** A document's; its first page is `thumbUrl`. */
+  pageCount?: number;
   width: number;
   height: number;
   /** The photo without what was drawn on it, and the drawing: it can be changed again. */
@@ -53,7 +56,11 @@ const release = ({ url, original }: Attached) => {
 async function readAttached(file: File, asFile: boolean): Promise<Attached> {
   const url = URL.createObjectURL(file);
   const plain: Attached = { id: ++lastId, file, url, kind: 'document', width: 0, height: 0 };
-  if (asFile) return plain;
+  return asFile ? plain : readPicture(plain);
+}
+
+async function readPicture(plain: Attached): Promise<Attached> {
+  const { file, url } = plain;
   if (file.type.startsWith('video/')) return readVideo(plain);
   if (!file.type.startsWith('image/')) return plain;
   return new Promise((resolve) => {
@@ -63,6 +70,13 @@ async function readAttached(file: File, asFile: boolean): Promise<Attached> {
     probe.onerror = () => resolve(plain);
     probe.src = url;
   });
+}
+
+/** What a file shows of itself. A photo sent as a file is its own picture. */
+async function previewOf(plain: Attached): Promise<FilePreview | null> {
+  if (!/^(image|video)\//.test(plain.file.type)) return filePreview(plain.file);
+  const { kind, url, thumbUrl, width, height } = await readPicture(plain);
+  return kind === 'document' ? null : { thumbUrl: thumbUrl ?? url, width, height };
 }
 
 /** Its size, its length and a picture of it. A video this browser can't show goes as a file. */
@@ -157,6 +171,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const [take, setTake] = useState<'held' | 'running' | 'done'>('running');
   const recordingRef = useRef<HTMLDivElement>(null);
   const sendingVoice = useRef(false);
+  const sendingFiles = useRef(false);
+  const previews = useRef(new Map<number, Promise<FilePreview | null>>());
   /** Empty while the browser asks for the microphone. */
   const [recorder, setRecorder] = useState<Recorder | null>(null);
   const sentRecorder = useRef(false);
@@ -422,6 +438,15 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       if (useLannerStore.getState().activeChatId !== chatId) return;
       setAttached((now) => [...now, ...read].slice(0, 10));
       focusMessageBox();
+      // The file is there at once, its first page follows
+      for (const one of read) {
+        if (one.kind !== 'document') continue;
+        const drawn = previewOf(one).then((preview) => {
+          if (preview) setAttached((now) => now.map((f) => (f.id === one.id ? { ...f, ...preview } : f)));
+          return preview;
+        });
+        previews.current.set(one.id, drawn);
+      }
     },
     [chatId, clearComposerTarget, showNotice],
   );
@@ -435,10 +460,10 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
 
   const submit = async () => {
     const text = draft.trim();
-    if (!canSend || (isEditing && !text)) return;
+    if (!canSend || (isEditing && !text) || sendingFiles.current) return;
     emitPaused(chatId);
     focusMessageBox();
-    const files = attached;
+    let files = attached;
     try {
       if (files.length === 0) {
         await sendMessage(text);
@@ -449,10 +474,22 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       // An offer to bring a drawing back is too late now
       useLannerStore.getState().hideNotice();
       // The text goes with the first one, as its caption
-      for (const [i, { file, url, kind, thumbUrl, durationMs, width, height }] of files.entries()) {
+      // Sent before the first page was drawn: a moment for it, then without
+      sendingFiles.current = true;
+      files = await Promise.all(
+        files.map(async (f) => {
+          const drawn = previews.current.get(f.id);
+          previews.current.delete(f.id);
+          if (!drawn || f.thumbUrl) return f;
+          const late = new Promise<null>((give) => window.setTimeout(() => give(null), 2500));
+          return { ...f, ...(await Promise.race([drawn, late])) };
+        }),
+      );
+      for (const [i, { file, url, kind, thumbUrl, durationMs, pageCount, width, height }] of files.entries()) {
         const caption = i === 0 ? text : '';
         await sendMessage(caption, {
           kind,
+          chatId,
           media: {
             kind,
             mimeType: file.type || 'application/octet-stream',
@@ -462,6 +499,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
             width: width || undefined,
             height: height || undefined,
             durationMs,
+            pageCount,
             thumbUrl: kind === 'image' ? url : thumbUrl,
             fullUrl: url,
           },
@@ -471,6 +509,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       setDraft(chatId, text);
       setAttached(files);
       showNotice('Couldn’t send it. Your message is still in the box.');
+    } finally {
+      sendingFiles.current = false;
     }
   };
 
@@ -904,7 +944,7 @@ function Files({
 }) {
   return (
     <ul className="flex gap-2 overflow-x-auto pb-1">
-      {files.map(({ id, file, url, kind, thumbUrl, durationMs }, i) => (
+      {files.map(({ id, file, url, kind, thumbUrl, durationMs, pageCount }, i) => (
         <li key={id} className="content-in relative shrink-0">
           {kind === 'image' && file.type !== 'image/gif' ? (
             <button
@@ -933,11 +973,15 @@ function Files({
               )}
             </>
           ) : (
-            <span className="flex h-20 w-44 items-center gap-2.5 rounded-[14px] bg-inset px-3">
-              <FileText size={24} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-ink2" />
+            <span className="flex h-20 w-56 items-center gap-2.5 overflow-hidden rounded-[14px] bg-inset pe-8">
+              {thumbUrl ? (
+                <img src={thumbUrl} alt="" className="content-in h-20 w-16 shrink-0 object-cover object-top" />
+              ) : (
+                <FileText size={24} strokeWidth={1.5} aria-hidden="true" className="ms-3 shrink-0 text-ink2" />
+              )}
               <span className="min-w-0">
                 <bdi className="block truncate text-[14px] font-semibold">{file.name}</bdi>
-                <span className="text-[12px] text-ink2 tabular-nums">{formatBytes(file.size)}</span>
+                <span className="block text-[12px] leading-4 text-ink2 tabular-nums">{fileFacts(file.name, file.size, pageCount)}</span>
               </span>
             </span>
           )}
