@@ -17,6 +17,7 @@
   const RINGS = [[1.02, 0.035, 0.0, -0.06], [0.9, 0.12, 0.1, -0.09], [0.72, 0.155, 0.16, -0.12], [0.5, 0.2, 0.17, -0.2], [0.12, 0.25, 0.17, -0.25], [-0.35, 0.17, 0.12, -0.16], [-0.72, 0.085, 0.05, -0.06]];
   const body = [];
   const ring = ([z, w, t, b]) => [V(0, t, z), V(w * 0.8, mix(b, t, 0.72), z), V(w, mix(b, t, 0.42), z), V(w * 0.55, mix(b, t, 0.08), z), V(0, b, z), V(-w * 0.55, mix(b, t, 0.08), z), V(-w, mix(b, t, 0.42), z), V(-w * 0.8, mix(b, t, 0.72), z)];
+  const AWAKE = new Set(['eye', 'pupil', 'glint']);
   const TONE = [['cap', 'cap', 'cheek', 'pale', 'pale', 'cheek', 'cap', 'cap']];
   for (let i = 0; i < RINGS.length - 1; i++) {
     const a = ring(RINGS[i]), b = ring(RINGS[i + 1]);
@@ -26,9 +27,19 @@
       body.push({ p: [a[k], b[k], b[n], a[n]], tone });
     }
   }
-  body.push({ p: [V(0, 0.0, 1.02), V(0.035, -0.02, 1.0), V(0, -0.09, 1.1), V(-0.035, -0.02, 1.0)], tone: 'beak' });
+  // Yellow where the beak begins, grey to its hooked tip
   for (const s of [1, -1]) {
-    body.push({ p: [V(s * 0.108, 0.06, 0.865), V(s * 0.142, 0.075, 0.8), V(s * 0.146, 0.03, 0.79), V(s * 0.12, 0.018, 0.85)], tone: 'eye', lift: 0.05 });
+    body.push({ p: [V(0, 0.012, 0.99), V(s * 0.05, -0.022, 0.97), V(s * 0.034, -0.062, 1.02), V(0, -0.008, 1.085)], tone: 'cere', lift: 0.03, side: 0 });
+    body.push({ p: [V(0, -0.008, 1.085), V(s * 0.034, -0.062, 1.02), V(s * 0.01, -0.08, 1.05), V(0, -0.125, 1.1)], tone: 'beak', lift: 0.031, side: 0 });
+  }
+  for (const s of [1, -1]) {
+    // Like a lanner's: big, round and nearly black, in a bright yellow ring. It lies flat on the side of the head.
+    const on = norm(V(-s * 0.19, 0, 1)), up = norm(V(-s * 0.38, 1, -0.07)), out = norm(cross(up, on)).map((v) => v * s);
+    const spot = (u, v) => [0, 1, 2].map((k) => [s * 0.122, 0.046, 0.812][k] + on[k] * u + up[k] * v + out[k] * 0.006);
+    const disc = (tone, r, dx, dy, lift) => body.push({ tone, lift, side: s, p: Array.from({ length: 24 }, (_, i) => spot(Math.cos((i / 24) * Math.PI * 2) * r + dx, Math.sin((i / 24) * Math.PI * 2) * r + dy)) });
+    disc('eye', 0.057, 0, 0, 0.05); disc('pupil', 0.042, 0.002, 0, 0.06); disc('glint', 0.01, 0.015, 0.012, 0.07);
+    // The brow comes down over it, lower in front: that is what makes a falcon look like one
+    body.push({ tone: 'cap', lift: 0.08, side: s, p: [spot(-0.075, 0.046), spot(-0.02, 0.04), spot(0.075, 0.016), spot(0.07, 0.062), spot(-0.05, 0.078)] });
     body.push({ p: [V(s * 0.125, 0.01, 0.86), V(s * 0.155, 0.02, 0.79), V(s * 0.15, -0.085, 0.74)], tone: 'cap', lift: 0.03 });
   }
 
@@ -85,19 +96,19 @@
   window.drawFalcon = (g, { x, y, size, pose, tones, ground = '#000000', tint = 0, mark = 0, strips = null }) => {
     const faces = [...body, ...wing(pose, 1), ...wing(pose, -1), ...tail(pose)], sea = hex(ground), far = 7;
     const turn = (p) => rot(rot(rot(p, 'z', pose.bank ?? 0), 'x', pose.pitch ?? 0), 'y', pose.yaw ?? 0);
-    const done = faces.filter((f) => !f.lift || turn([Math.sign(f.p[0][0]), 0, 0.25])[2] > 0.12).map((f) => {
+    const done = faces.filter((f) => !f.lift || turn([(f.side ?? Math.sign(f.p[0][0])), 0, 0.25])[2] > 0.12).map((f) => {
       const p = f.p.map(turn); let n = norm(cross(sub(p[1], p[0]), sub(p[2], p[0])));
       if (n[2] < 0) n = n.map((v) => -v);
       const z = p.reduce((a, v) => a + v[2], 0) / p.length + (f.lift ?? 0);
       const lit = 0.74 + 0.38 * (n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
       if (p.length === 3) p.push(p[2]); // the mark's slices have four corners
-      return { p, z, lit: f.tone === 'pale' || f.tone === 'eye' ? Math.max(0.9, lit) : lit, tone: f.tone };
+      return { p, z, lit: AWAKE.has(f.tone) ? 1 : f.tone === 'pale' ? Math.max(0.9, lit) : lit, tone: f.tone };
     }).sort((a, b) => a.z - b.z);
     g.lineJoin = 'round';
     done.forEach((f, n) => {
       const goal = mark > 0 && strips ? strips[Math.floor((n / done.length) * strips.length)] : null;
       const late = (n % 9) / 9 * 0.35, u = Math.min(1, Math.max(0, (mark - late) / 0.65)), go = goal ? u * u * (3 - 2 * u) : 0;
-      let c = hex(tones[f.tone]).map((v, i) => mix(Math.min(255, v * f.lit), sea[i], f.tone === 'eye' ? tint * 0.1 : tint)); // the eye stays awake at night
+      let c = hex(tones[f.tone]).map((v, i) => mix(Math.min(255, v * f.lit), sea[i], AWAKE.has(f.tone) ? tint * 0.1 : tint)); // the eye stays awake at night
       if (goal) c = c.map((v, i) => mix(v, hex(goal.tone)[i], go));
       c = c.map(Math.round);
       g.fillStyle = g.strokeStyle = `rgb(${c})`; g.lineWidth = Math.max(0.6, size * 0.0025);
