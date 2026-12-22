@@ -1,6 +1,6 @@
 {
   const canvas = document.getElementById('sky'), g = canvas.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)');
-  const TONES = { cap: '#0b2a1b', cheek: '#fbf8ea', pale: '#fbf8ea', back: '#0f4d31', back2: '#14613d', beak: '#4b5b66', cere: '#ffc92e', eye: '#ffd21f', pupil: '#17100a', glint: '#ffffff', cover: '#0c3b26', cover2: '#10492f', wing: '#fbf8ea', wing2: '#e6ecd9', long: '#0a2f1f', long2: '#0e3d28' };
+  const TONES = { cap: '#0b2a1b', cheek: '#fbf8ea', pale: '#fbf8ea', back: '#0f4d31', back2: '#14613d', beak: '#4b5b66', cere: '#ffc92e', eye: '#ffd52e', eye2: '#f2b91c', eye3: '#ffe272', pupil: '#17100a', pupil2: '#33241a', glint: '#ffffff', cover: '#0c3b26', cover2: '#10492f', wing: '#fbf8ea', wing2: '#e6ecd9', long: '#0a2f1f', long2: '#0e3d28' };
   // Where the falcon is while a section's middle is in the middle of the screen. x and y are parts of the screen,
   // size is a part of its width; `tall` is for phones.
   const SCENES = {
@@ -11,9 +11,9 @@
     missing: { x: 0.85, y: 0.25, size: 0.13, fold: 0.1, flap: 0.45, bank: -0.25, pitch: 0.45, yaw: -0.6, tint: 0, sky: '#8fe8b0', land: '#2fc874', far: '#62da93', speed: 2.5, mark: 0, ride: 1, tall: { x: 0.62, y: 0.15, size: 0.18 } },
     end: { x: 0.5, y: 0.4, size: 0.23, fold: 0, flap: 0.2, bank: 0, pitch: 0.9, yaw: 0, tint: 0, sky: '#2fd67c', land: '#1fae62', far: '#28c36f', speed: 3, mark: 1, tall: { x: 0.5, y: 0.34, size: 0.3 } },
   };
-  // The wing has a canvas of its own, above everything
-  const root = document.documentElement, wing = document.getElementById('wing'), f = wing.getContext('2d'), SWAP = 0.62;
-  let pin = 0, sweep = 0, night = false;
+  // Close up, the falcon is drawn on a canvas of its own, above everything
+  const root = document.documentElement, wing = document.getElementById('wing'), f = wing.getContext('2d'), SWAP = 0.72, RANGE = 1.7;
+  let pin = 0, sweep = 0, night = false, gone = false;
   const sections = [...document.querySelectorAll('[data-scene]')], mix = (a, b, t) => a + (b - a) * t, ease = (t) => t * t * (3 - 2 * t);
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), rgb = (c) => `rgb(${c.map(Math.round)})`;
   const blend = (a, b, t) => { const o = {}; for (const k in a) o[k] = k === 'tall' || k === 'rise' || k === 'ride' ? 0 : typeof a[k] === 'string' ? null : mix(a[k], b[k], t); for (const k of ['sky', 'land', 'far']) { const p = Array.isArray(a[k]) ? a[k] : hex(a[k]), q = Array.isArray(b[k]) ? b[k] : hex(b[k]); o[k] = p.map((v, i) => mix(v, q[i], t)); } return o; };
@@ -54,8 +54,8 @@
     if (!still.matches) {
       const fast = stops.find((s) => s.name === 'fast'), quiet = stops.find((s) => s.name === 'quiet');
       // Out on one side, and back in from there once the wing has passed
-      if (!night && y > fast.to) { const v = at(fast, fast.to), out = Math.min(1, sweep / 0.34) ** 2; v.x += out * 1.3; v.size *= 1 + out * 1.4; v.bank -= out * 0.5; v.speed = Math.min(y, pin) / Math.max(1, h); return v; }
-      if (night && y < quiet.to) { const v = at(quiet, quiet.from), back = (1 - ease(Math.min(1, Math.max(0, (sweep - 0.72) / 0.28)))); v.x += back * 0.95; v.bank += back * 0.5; v.speed = y / Math.max(1, h); return v; }
+      if (!night && y > fast.to) { const v = at(fast, fast.to), out = Math.min(1, sweep / 0.22) ** 2; v.x += out * 1.2; v.size *= 1 + out * 0.6; v.bank -= out * 0.5; v.speed = Math.min(y, pin) / Math.max(1, h); v.gone = sweep > 0.24; return v; }
+      if (night && y < quiet.to) { const v = at(quiet, quiet.from); v.speed = y / Math.max(1, h); v.gone = sweep < 0.94; return v; }
     }
     let i = stops.findIndex((s) => y <= s.to); if (i < 0) i = stops.length - 1;
     const s = stops[i], before = stops[i - 1]; let v;
@@ -85,6 +85,7 @@
     const strips = v.mark > 0 ? MARK.map((s) => ({ tone: s.tone, p: s.p.map((q) => [w * v.x + q[0] * k, h * v.y + q[1] * k]) })) : null;
     const small = Math.min(size, h * 0.36);
     // The slices are straight and cut the curves short: once they have landed, the whole shape takes over
+    if (gone) return;
     const whole = Math.min(1, Math.max(0, (v.mark - 0.94) / 0.05));
     if (whole < 1) drawFalcon(g, { x: w * v.x, y: h * v.y + idle * small * 0.05 * calm, size: small, tones: TONES, ground: '#' + sky.map((c) => Math.round(c).toString(16).padStart(2, '0')).join(''), tint: Math.max(0, dark), mark: v.mark, strips,
       pose: { fold: v.fold, flap: v.flap + beat * 0.07 * calm, bank: v.bank + idle * 0.035 * calm, pitch: v.pitch, yaw: v.yaw } });
@@ -98,37 +99,46 @@
       g.restore();
     }
   }
-  // A wing far too big for the screen, from its front edge to the tips of its long feathers. It goes from left to right.
-  function drawWing(t) {
-    wing.hidden = t <= 0 || t >= 1; if (wing.hidden) return;
-    f.clearRect(0, 0, w, h);
-    const X = (-0.3 + 2.78 * t) * w, tilt = Math.min(0.2 * w, 0.2 * h), rnd = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
-    // x counts back from the front edge in screen widths, y down the screen in heights; the front edge is bent
-    const pt = (x, y) => [X - x * w - ((y - 0.45) * 1.5) ** 2 * 0.1 * w - (y - 0.5) * 2 * tilt, y * h];
-    const face = (tone, ...pts) => { f.fillStyle = f.strokeStyle = tone; f.lineWidth = 1; f.beginPath(); pts.forEach((p, i) => f[i ? 'lineTo' : 'moveTo'](...pt(...p))); f.closePath(); f.fill(); f.stroke(); };
-    const rows = (n, draw) => { for (let i = n; i >= -1; i--) draw(i, i / n, 1 / n); };
-    // One piece below them all, so nothing shines through between two feathers
-    face('#0c3724', ...[0, 0.25, 0.5, 0.75, 1].map((y) => [0.06, y * 1.2 - 0.1]), [1.7, 1.1], [1.7, -0.1]);
-    rows(8, (i, y, d) => { const end = 2.02 + 0.2 * rnd(i + 4) - 0.012 * i, mid = y + d * 0.62, a = i & 1 ? '#0a2f1f' : '#0e3d28', b = i & 1 ? '#0d3926' : '#124a31';
-      face(a, [0.3, mid], [0.3, y + d * 1.5], [1.75, y + d * 1.5], [end - 0.06, y + d * 1.15], [end, mid + d * 0.2]); face(b, [0.3, y - d * 0.2], [0.3, mid], [end, mid + d * 0.2], [1.78, y - d * 0.1]); });
-    rows(9, (i, y, d) => { const end = 0.92 + 0.05 * rnd(i + 9); face(i & 1 ? '#dfe7d2' : '#e6ecd9', [0.2, y + d * 0.5], [0.2, y + d * 1.35], [end - 0.12, y + d * 1.3], [end, y + d * 0.6]); face(i & 1 ? '#f3f3e2' : '#fbf8ea', [0.2, y - d * 0.15], [0.2, y + d * 0.52], [end, y + d * 0.6], [end - 0.1, y]); });
-    rows(7, (i, y, d) => { const end = 0.46 + 0.05 * rnd(i + 2); face(i & 1 ? '#10492f' : '#14613d', [0.12, y - d * 0.1], [0.12, y + d * 1.2], [end - 0.07, y + d * 1.2], [end, y + d * 0.5], [end - 0.06, y - d * 0.05]); });
-    rows(6, (i, y, d) => face(i & 1 ? '#0c3b26' : '#0f4d31', [0, y - d * 0.05], [0, y + d * 1.05], [0.2, y + d * 1.1], [0.26, y + d * 0.5], [0.2, y - d * 0.05]));
+  // The falcon comes back towards you, banks until its own wing fills the screen, and pulls away to its place in the
+  // night. In `cover` a part of the wing without a gap, a by b, lies over the whole screen; where it is was measured.
+  const COVER = { wide: { yaw: -1, bank: -0.6, pitch: 1.05, flap: 0.05, a: 0.9, b: 0.52, ox: 1.22, oy: 0.56 }, tall: { yaw: -1.3, bank: -1.2, pitch: 0, flap: 0.05, a: 0.42, b: 0.9, ox: 0.07, oy: 1.32 } };
+  const pxOf = (v) => Math.min(v.size * w, h * 0.36);
+  function flight(t) {
+    const c = w / h > 0.9 ? COVER.wide : COVER.tall, S = Math.max(w / c.a, h / c.b) * 1.07, q = stops.find((s) => s.name === 'quiet').v;
+    const keys = [
+      { t: 0.3, x: 1.3 * w, y: 0.2 * h, s: Math.log(0.16 * w), yaw: -1.25, bank: -0.1, pitch: 0.25, flap: 0.1, fold: 0.1, tint: 0 },
+      { t: 0.55, x: 0.68 * w, y: 0.4 * h, s: Math.log(Math.min(0.34 * w, 0.6 * h)), yaw: -0.75, bank: -0.4, pitch: 0.6, flap: 0.4, fold: 0, tint: 0 },
+      { t: SWAP, x: w / 2 - c.ox * S, y: h / 2 - c.oy * S, s: Math.log(S), yaw: c.yaw, bank: c.bank, pitch: c.pitch, flap: c.flap, fold: 0, tint: 0 },
+      { t: 0.94, x: q.x * w, y: q.y * h, s: Math.log(pxOf(q)), yaw: q.yaw, bank: q.bank, pitch: q.pitch, flap: q.flap, fold: q.fold, tint: q.tint },
+    ];
+    t = Math.min(keys.at(-1).t, Math.max(keys[0].t, t));
+    const n = Math.max(0, keys.findIndex((k) => t <= k.t) - 1), a = keys[n], b = keys[n + 1], d = b.t - a.t, u = (t - a.t) / d, o = {};
+    const tilt = (i, k) => (i === 0 || i === keys.length - 1 ? 0 : (keys[i + 1][k] - keys[i - 1][k]) / (keys[i + 1].t - keys[i - 1].t));
+    for (const k in a) o[k] = (2 * u ** 3 - 3 * u * u + 1) * a[k] + (u ** 3 - 2 * u * u + u) * d * tilt(n, k) + (3 * u * u - 2 * u ** 3) * b[k] + (u ** 3 - u * u) * d * tilt(n + 1, k);
+    o.tint = Math.min(q.tint, Math.max(0, o.tint)); return o;
+  }
+  function drawClose(t, time) {
+    wing.hidden = t <= 0.3 || t >= 1; if (wing.hidden) return;
+    f.clearRect(0, 0, w, h); wing.style.opacity = Math.min(1, (1 - t) / 0.05); // the one behind has the same place by then
+    const o = flight(t), calm = Math.max(0, (t - 0.8) / 0.14), rest = Math.min(1, calm);
+    const idle = Math.sin(time / 1500) * rest, beat = Math.sin(time / 1100) * rest, px = Math.exp(o.s);
+    const sky = stops.find((s) => s.name === 'quiet').v.sky.map?.((c) => c) ?? hex('#07110c');
+    drawFalcon(f, { x: o.x, y: o.y + idle * px * 0.05, size: px, tones: TONES, ground: '#' + sky.map((c, i) => Math.round(mix(c, hex('#2fd67c')[i], seen)).toString(16).padStart(2, '0')).join(''), tint: o.tint * (1 - seen),
+      pose: { fold: o.fold, flap: o.flap + beat * 0.07, bank: o.bank + idle * 0.035, pitch: o.pitch, yaw: o.yaw } });
   }
   let last = 0, going = 0;
   function frame(time) {
     going = 0; const dt = Math.min(50, time - last || 16); last = time;
     // The wing follows the page a little late, but it never lets the change be seen: that waits until everything is covered
-    const over = still.matches ? 0 : Math.min(1, Math.max(0, (scrollY - pin) / h));
+    const over = still.matches ? 0 : Math.min(1, Math.max(0, (scrollY - pin) / (h * RANGE)));
     const sweep0 = sweep;
     sweep = still.matches || !shown || Math.abs(over - sweep) < 0.0005 ? over : mix(sweep, over, 1 - Math.exp(-dt / 90));
-    const step = Math.min(0.12, dt / 220), before = sweep0; if (!still.matches && shown) sweep = Math.min(before + step, Math.max(before - step, sweep));
+    const step = dt / 1100, before = sweep0; if (!still.matches && shown) sweep = Math.min(before + step, Math.max(before - step, sweep));
     if (!still.matches && shown && before < SWAP !== sweep < SWAP) sweep = night ? SWAP - 0.001 : SWAP;
     const turned = night !== sweep >= SWAP; night = sweep >= SWAP; if (turned) root.classList.toggle('night', night);
-    drawWing(still.matches ? 0 : sweep);
-    const goal = wanted(scrollY), t = still.matches || !shown || turned ? 1 : 1 - Math.exp(-dt / 110);
+    const goal = wanted(scrollY); gone = goal.gone && sweep > 0 && sweep < 1; const t = still.matches || !shown || turned ? 1 : 1 - Math.exp(-dt / 110);
     shown = shown ? blend(shown, goal, t) : goal; seen = mix(seen, seenGoal, still.matches ? 1 : 1 - Math.exp(-dt / 160));
-    draw(shown, time); if (!still.matches && !document.hidden) go();
+    draw(shown, time); drawClose(still.matches ? 0 : sweep, time); if (!still.matches && !document.hidden) go();
   }
   const go = () => { if (!going) going = requestAnimationFrame(frame); };
   addEventListener('scroll', go, { passive: true }); document.addEventListener('visibilitychange', go);

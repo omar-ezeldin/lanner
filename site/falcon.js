@@ -17,7 +17,7 @@
   const RINGS = [[1.02, 0.035, 0.0, -0.06], [0.9, 0.12, 0.1, -0.09], [0.72, 0.155, 0.16, -0.12], [0.5, 0.2, 0.17, -0.2], [0.12, 0.25, 0.17, -0.25], [-0.35, 0.17, 0.12, -0.16], [-0.72, 0.085, 0.05, -0.06]];
   const body = [];
   const ring = ([z, w, t, b]) => [V(0, t, z), V(w * 0.8, mix(b, t, 0.72), z), V(w, mix(b, t, 0.42), z), V(w * 0.55, mix(b, t, 0.08), z), V(0, b, z), V(-w * 0.55, mix(b, t, 0.08), z), V(-w, mix(b, t, 0.42), z), V(-w * 0.8, mix(b, t, 0.72), z)];
-  const AWAKE = new Set(['eye', 'pupil', 'glint']);
+  const AWAKE = new Set(['eye', 'eye2', 'eye3', 'pupil', 'pupil2', 'glint']);
   const TONE = [['cap', 'cap', 'cheek', 'pale', 'pale', 'cheek', 'cap', 'cap']];
   for (let i = 0; i < RINGS.length - 1; i++) {
     const a = ring(RINGS[i]), b = ring(RINGS[i + 1]);
@@ -36,8 +36,11 @@
     // Like a lanner's: big, round and nearly black, in a bright yellow ring. It lies flat on the side of the head.
     const on = norm(V(-s * 0.19, 0, 1)), up = norm(V(-s * 0.38, 1, -0.07)), out = norm(cross(up, on)).map((v) => v * s);
     const spot = (u, v) => [0, 1, 2].map((k) => [s * 0.122, 0.046, 0.812][k] + on[k] * u + up[k] * v + out[k] * 0.006);
-    const disc = (tone, r, dx, dy, lift) => body.push({ tone, lift, side: s, p: Array.from({ length: 24 }, (_, i) => spot(Math.cos((i / 24) * Math.PI * 2) * r + dx, Math.sin((i / 24) * Math.PI * 2) * r + dy)) });
-    disc('eye', 0.057, 0, 0, 0.05); disc('pupil', 0.042, 0.002, 0, 0.06); disc('glint', 0.01, 0.015, 0.012, 0.07);
+    // Facets like everything else: a ring of six, and two for the dark inside
+    const hexa = (r, dx = 0) => Array.from({ length: 6 }, (_, i) => [Math.cos((i / 6) * Math.PI * 2 + 0.3) * r * 1.12 + dx, Math.sin((i / 6) * Math.PI * 2 + 0.3) * r]);
+    const put = (tone, lift, pts) => body.push({ tone, lift, side: s, p: pts.map(([u, v]) => spot(u, v)) }), rim = hexa(0.062), hole = hexa(0.04, 0.003);
+    rim.forEach((q, i) => { const n = (i + 1) % 6; put(['eye3', 'eye', 'eye2', 'eye2', 'eye', 'eye3'][i], 0.05, [q, rim[n], hole[n], hole[i]]); });
+    put('pupil', 0.06, hole); put('pupil2', 0.065, [hole[0], hole[1], hole[2], [0.003, 0.002]]); put('glint', 0.07, [[0.022, 0.012], [0.012, 0.024], [0.004, 0.012], [0.012, 0.004]]);
     // The brow comes down over it, lower in front: that is what makes a falcon look like one
     body.push({ tone: 'cap', lift: 0.08, side: s, p: [spot(-0.075, 0.046), spot(-0.02, 0.04), spot(0.075, 0.016), spot(0.07, 0.062), spot(-0.05, 0.078)] });
     body.push({ p: [V(s * 0.125, 0.01, 0.86), V(s * 0.155, 0.02, 0.79), V(s * 0.15, -0.085, 0.74)], tone: 'cap', lift: 0.03 });
