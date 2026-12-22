@@ -21,6 +21,7 @@ import { PdfViewer } from '@/components/modals/PdfViewer';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
 import { SendAgain } from '@/components/modals/SendAgain';
 import { Updates } from '@/components/modals/Updates';
+import { JoinGroup } from '@/components/groups/JoinGroup';
 import { NewStatus } from '@/components/status/NewStatus';
 import { StatusViewer } from '@/components/status/StatusViewer';
 import { STATUS_CHAT } from '@/transport';
@@ -362,6 +363,12 @@ export function AppShell() {
       <PdfViewer />
       <StatusViewer />
       <NewStatus />
+      <JoinGroup
+        onOpenChat={(chatId) => {
+          setPage('chats');
+          openChat(chatId);
+        }}
+      />
       <CallWindow />
       <SendAgain />
       <MessageInfo />

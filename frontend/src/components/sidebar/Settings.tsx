@@ -29,6 +29,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GifKey } from '@/components/composer/GifKey';
 import { EmojiFont } from '@/components/modals/EmojiFont';
+import { Profile } from '@/components/sidebar/Profile';
 import { Page } from '@/components/sidebar/Page';
 import { Avatar } from '@/components/ui/Avatar';
 import { Dialog } from '@/components/ui/Dialog';
@@ -55,7 +56,7 @@ const KEYS: Array<[string, string]> = [
   ['Close, one thing at a time', 'Esc'],
 ];
 
-type Part = 'Phones' | 'Look' | 'Notifications' | 'Privacy' | 'Chats' | 'This computer' | 'Keys';
+type Part = 'Profile' | 'Phones' | 'Look' | 'Notifications' | 'Privacy' | 'Chats' | 'This computer' | 'Keys';
 type ChangeDesktop = (change: Partial<DesktopSettings>) => Promise<boolean>;
 
 const icon = { size: 20, strokeWidth: 1.75 } as const;
@@ -96,6 +97,7 @@ export function Settings() {
   }, [part]);
 
   const parts: Record<Part, ReactNode> = {
+    Profile: <Profile />,
     Phones: <Phones />,
     Look: <Look />,
     Notifications: desktop && <Notifications now={desktop} onChange={setDesktop} />,
@@ -111,7 +113,8 @@ export function Settings() {
         {account && (
           <button
             type="button"
-            onClick={() => setPart('Phones')}
+            onClick={() => setPart('Profile')}
+            aria-label="Your profile"
             className="focus-ring-in mb-1 flex w-full items-center gap-3.5 rounded-xl px-2.5 py-3 text-start hover:bg-hover"
           >
             <Avatar name={account.label} seed={account.id} url={account.avatarUrl} size={56} />
@@ -136,6 +139,7 @@ export function Settings() {
         <Row icon={<Lock {...icon} />} title="Privacy" onClick={() => setPart('Privacy')} />
         <Row icon={<MessagesSquare {...icon} />} title="Chats" onClick={() => setPart('Chats')} />
         <Row icon={<Laptop {...icon} />} title="This computer" onClick={() => setPart('This computer')} />
+        <Row icon={<Smartphone {...icon} />} title="Phones" onClick={() => setPart('Phones')} />
         <Row icon={<Keyboard {...icon} />} title="Keys" onClick={() => setPart('Keys')} />
         <Row
           icon={<DownloadCloud {...icon} />}

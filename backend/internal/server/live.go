@@ -164,6 +164,54 @@ func (s *Server) registerLiveRoutes() {
 			answer(w)(s.mgr.SetMember(r.Context(), in.AccountID, in.ChatID, in.MemberID, in.Role))
 		}
 	})
+	s.mux.HandleFunc("POST /api/groups", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			AccountID string
+			Group     domain.GroupChange
+		}
+		if decodeJSON(w, r, &in) {
+			answer(w)(s.mgr.CreateGroup(r.Context(), in.AccountID, in.Group))
+		}
+	})
+	s.mux.HandleFunc("POST /api/groups/change", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			AccountID, ChatID string
+			Change            domain.GroupChange
+		}
+		if decodeJSON(w, r, &in) {
+			answer(w)(s.mgr.ChangeGroup(r.Context(), in.AccountID, in.ChatID, in.Change))
+		}
+	})
+	s.mux.HandleFunc("POST /api/groups/link", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			AccountID, ChatID string
+			Reset             bool
+		}
+		if decodeJSON(w, r, &in) {
+			answer(w)(s.mgr.GroupLink(r.Context(), in.AccountID, in.ChatID, in.Reset))
+		}
+	})
+	s.mux.HandleFunc("POST /api/groups/invite", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ AccountID, Link string }
+		if decodeJSON(w, r, &in) {
+			answer(w)(s.mgr.Invite(r.Context(), in.AccountID, in.Link))
+		}
+	})
+	s.mux.HandleFunc("POST /api/groups/join", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ AccountID, Link string }
+		if decodeJSON(w, r, &in) {
+			answer(w)(s.mgr.JoinGroup(r.Context(), in.AccountID, in.Link))
+		}
+	})
+	s.mux.HandleFunc("POST /api/profile", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			AccountID string
+			Change    domain.ProfileChange
+		}
+		if decodeJSON(w, r, &in) {
+			done(w, s.mgr.SetProfile(r.Context(), in.AccountID, in.Change))
+		}
+	})
 	s.mux.HandleFunc("/api/calls", noCalls)
 	s.mux.HandleFunc("/api/calls/", noCalls)
 

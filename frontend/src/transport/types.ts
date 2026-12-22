@@ -137,6 +137,7 @@ export interface ChatSummary {
   community?: ChatCommunity;
   /** Announcements: only admins write there, and you are not one. */
   adminsOnly?: boolean;
+  rules?: GroupRules;
   /** Kept on this computer only, never sent to WhatsApp. A label is there as long as a chat has it. */
   labels?: string[];
   /** Voice messages in this chat start at this speed; none: the usual one. */
@@ -179,6 +180,51 @@ export interface ChatDetails extends ChatSummary {
   starredCount: number;
   mediaCount: number;
   createdAt?: string;
+}
+
+/** What only admins may do in a group. */
+export interface GroupRules {
+  adminsWrite?: boolean;
+  adminsEdit?: boolean;
+  adminsAdd?: boolean;
+}
+
+/** What to change about a group, or how a new one is; what is left out stays. */
+export interface GroupChange extends GroupRules {
+  title?: string;
+  description?: string;
+  /** A JPEG as a data address; an empty text takes it away. */
+  picture?: string;
+  /** Ids of contacts. */
+  addMembers?: string[];
+}
+
+export interface GroupResult {
+  /** Missing after joining: an admin has to agree first. */
+  chat?: ChatDetails;
+  /** Names of those who only let some people add them. */
+  notAdded?: string[];
+  /** The group was made, but its picture or description wasn't taken. */
+  unfinished?: boolean;
+}
+
+/** The group behind an invite link. */
+export interface GroupInvite {
+  id: ChatId;
+  title: string;
+  description?: string;
+  memberCount: number;
+  avatarUrl?: string;
+  isCommunity?: boolean;
+  needsApproval?: boolean;
+  isIn?: boolean;
+}
+
+/** What to change about yourself; what is left out stays. */
+export interface ProfileChange {
+  name?: string;
+  about?: string;
+  picture?: string;
 }
 
 export interface Reaction {
@@ -757,6 +803,16 @@ export interface Transport {
   hasGifKey(): Promise<boolean>;
   /** Saves the person's own GIPHY key on this computer; `null` removes it. */
   setGifKey(input: { key: string | null }): Promise<void>;
+
+  // Groups and the own profile. An error's message is a sentence for the person.
+  createGroup(input: { accountId: AccountId; group: GroupChange }): Promise<GroupResult>;
+  changeGroup(input: { accountId: AccountId; chatId: ChatId; change: GroupChange }): Promise<GroupResult>;
+  /** The invite link; `reset` makes the old one worthless. Only for admins. */
+  groupLink(input: { accountId: AccountId; chatId: ChatId; reset?: boolean }): Promise<string>;
+  /** Looks where a link leads. Nobody there notices. */
+  lookAtInvite(input: { accountId: AccountId; link: string }): Promise<GroupInvite>;
+  joinGroup(input: { accountId: AccountId; link: string }): Promise<GroupResult>;
+  setProfile(input: { accountId: AccountId; change: ProfileChange }): Promise<void>;
 
   // Status
   /** Who posted something in the last 24 hours: the own posts first, then the newest. */

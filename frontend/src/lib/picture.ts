@@ -20,3 +20,19 @@ export async function smallJpeg(url: string | undefined, side: number): Promise<
     return undefined;
   }
 }
+
+/** The middle of a picture as a square JPEG, for a profile or a group. */
+export async function squareJpeg(file: Blob, side: number): Promise<string> {
+  const picture = await createImageBitmap(file);
+  const cut = Math.min(picture.width, picture.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = Math.min(side, cut);
+  const pen = canvas.getContext('2d');
+  if (!pen || cut === 0) throw new Error('This picture can’t be opened');
+  pen.fillStyle = '#fff';
+  pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.imageSmoothingQuality = 'high';
+  pen.drawImage(picture, (picture.width - cut) / 2, (picture.height - cut) / 2, cut, cut, 0, 0, canvas.width, canvas.height);
+  picture.close();
+  return canvas.toDataURL('image/jpeg', 0.88);
+}

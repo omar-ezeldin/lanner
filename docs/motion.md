@@ -113,3 +113,4 @@ One highlight (`useSlidingHover`) slides to the row under the pointer and snaps 
 
 Text is in the chat with the key press (8 to 21 ms in the built app), at 70 % opacity and with a clock. When WhatsApp has it, the opacity goes to 100 % in 260 ms and the clock becomes a tick. If it wasn't sent, it is not pale: a red mark and “Not sent. Try again” stand under it. Trying again keeps the message's id, so nobody can get it twice.
 - **Status** (`components/status/`): the viewer pops in and out (`Pop`), the next post comes 28 px from the side it lies on, and the bar on top is a paused or running `scaleX` animation, so holding, pausing and writing an answer simply pause it.
+- **Groups and profile** (`components/groups/`, `sidebar/Profile.tsx`): no motion of their own. Pages slide like every page over the list, windows are `Dialog`, chosen people come in with `content-in`.

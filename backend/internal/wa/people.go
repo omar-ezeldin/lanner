@@ -170,7 +170,15 @@ func (a *WhatsmeowAdapter) Person(ctx context.Context, id string) (domain.Person
 		phone, name := a.Me()
 		p := domain.Person{IsMe: true, Contact: domain.Contact{ID: id, DisplayName: name, PhoneNumber: phone}}
 		if a.cli.Store.ID != nil {
-			p.AvatarURL = a.avatar(a.cli.Store.ID.ToNonAD())
+			me := a.cli.Store.ID.ToNonAD()
+			p.AvatarURL = a.avatar(me)
+			if a.IsConnected() {
+				ctx, stop := context.WithTimeout(ctx, 3*time.Second)
+				defer stop()
+				if info, err := a.cli.GetUserInfo(ctx, []types.JID{me}); err == nil {
+					p.About = info[me].Status
+				}
+			}
 		}
 		return p, nil
 	}
@@ -229,7 +237,11 @@ func (a *WhatsmeowAdapter) Avatar(ctx context.Context, id string) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	ask, err := http.NewRequestWithContext(ctx, http.MethodGet, info.URL, nil)
+	return loadPicture(ctx, info.URL)
+}
+
+func loadPicture(ctx context.Context, address string) ([]byte, error) {
+	ask, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -360,6 +372,9 @@ func (a *WhatsmeowAdapter) group(ctx context.Context, g *types.GroupInfo) domain
 		d.Participants = append(d.Participants, one)
 	}
 	d.AdminsOnly = g.IsAnnounce && !admin
+	if r := (domain.GroupRules{AdminsWrite: g.IsAnnounce, AdminsEdit: g.IsLocked, AdminsAdd: g.MemberAddMode == types.GroupMemberAddModeAdmin}); r != (domain.GroupRules{}) {
+		d.Rules = &r
+	}
 	return d
 }
 

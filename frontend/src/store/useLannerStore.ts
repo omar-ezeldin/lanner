@@ -33,6 +33,10 @@ import {
   type Contact,
   type Person,
   type StatusPerson,
+  type GroupChange,
+  type GroupInvite,
+  type GroupResult,
+  type ProfileChange,
   type StatusPost,
   type MediaAttachment,
   STATUS_CHAT,
@@ -301,6 +305,15 @@ export interface LannerState {
   getStickerInfo: (id: string) => Promise<StickerInfo>;
   setStickerFavorite: (id: string, on: boolean) => Promise<void>;
   /** Whose profile is open. The name is what was pressed; the rest comes. */
+  createGroup: (group: GroupChange) => Promise<GroupResult | null>;
+  changeGroup: (chatId: ChatId, change: GroupChange) => Promise<GroupResult | null>;
+  groupLink: (chatId: ChatId, reset?: boolean) => Promise<string>;
+  /** The invite link that is looked at; empty while one is still to be pasted. */
+  joining: string | null;
+  setJoining: (link: string | null) => void;
+  lookAtInvite: (link: string) => Promise<GroupInvite>;
+  joinGroup: (link: string) => Promise<GroupResult | null>;
+  setProfile: (change: ProfileChange) => Promise<void>;
   /** Who posted a status in the last 24 hours, for the account in front. */
   statuses: StatusPerson[];
   refreshStatuses: () => Promise<void>;
@@ -482,6 +495,7 @@ function createInitialDataState() {
     infoFor: null as MessageRecord | null,
     stickerCard: null as StickerShown | null,
     personCard: null as { id: string; name: string } | null,
+    joining: null as string | null,
     statuses: [] as StatusPerson[],
     watching: null as { personId: string; postId?: string } | null,
     postingStatus: false,
@@ -829,6 +843,14 @@ function ensureTransport(): Transport {
 }
 
 export const useLannerStore = create<LannerState>((set, get) => {
+  /** A group that came back from a change; nothing when another account is in front by now. */
+  const keepGroup = (accountId: AccountId, result: GroupResult): GroupResult | null => {
+    if (get().activeAccountId !== accountId) return null;
+    const { chat } = result;
+    if (chat) set((prev) => ({ chatDetailsById: { ...prev.chatDetailsById, [chat.id]: chat } }));
+    return result;
+  };
+
   const handleTransportEvent = (event: TransportEvent): void => {
     const state = get();
 
@@ -1484,6 +1506,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         stickerCard: null,
         personCard: null,
         statuses: [],
+        joining: null,
         watching: null,
         postingStatus: false,
         reactedTo: null,
@@ -2089,6 +2112,29 @@ export const useLannerStore = create<LannerState>((set, get) => {
       set((s) =>
         personCard ? { personCard, rightDrawer: s.rightDrawer ?? 'person' } : s.rightDrawer === 'person' ? { rightDrawer: null } : { personCard },
       ),
+
+    createGroup: async (group) => {
+      const accountId = get().activeAccountId;
+      if (!accountId) return null;
+      return keepGroup(accountId, await ensureTransport().createGroup({ accountId, group }));
+    },
+    changeGroup: async (chatId, change) => {
+      const accountId = get().activeAccountId;
+      if (!accountId) return null;
+      return keepGroup(accountId, await ensureTransport().changeGroup({ accountId, chatId, change }));
+    },
+    groupLink: (chatId, reset) => ensureTransport().groupLink({ accountId: get().activeAccountId ?? '', chatId, reset }),
+    setJoining: (joining) => set({ joining }),
+    lookAtInvite: (code) => ensureTransport().lookAtInvite({ accountId: get().activeAccountId ?? '', link: `https://chat.whatsapp.com/${code}` }),
+    joinGroup: async (code) => {
+      const accountId = get().activeAccountId;
+      if (!accountId) return null;
+      return keepGroup(accountId, await ensureTransport().joinGroup({ accountId, link: `https://chat.whatsapp.com/${code}` }));
+    },
+    setProfile: async (change) => {
+      const accountId = get().activeAccountId;
+      if (accountId) await ensureTransport().setProfile({ accountId, change });
+    },
 
     refreshStatuses: async () => {
       const accountId = get().activeAccountId;

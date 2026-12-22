@@ -12,6 +12,9 @@ import {
   Gauge,
   Link2,
   LogOut,
+  Pencil,
+  RotateCcw,
+  UserPlus,
   Mic,
   Tag,
   Trash2,
@@ -30,6 +33,9 @@ import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu
 import { cn } from '@/lib/cn';
 import { focusMessageBox } from '@/lib/focus';
 import { formatBytes, formatCount, formatDuration, formatSidebarTime, isNumber } from '@/lib/format';
+import { copyText } from '@/lib/copy';
+import { rightsIn } from '@/lib/groups';
+import { AddMembers, EditGroup } from '@/components/groups/EditGroup';
 import { saveChat } from '@/lib/saveChat';
 import { Member } from '@/components/drawer/Member';
 import { PersonPage } from '@/components/drawer/PersonPage';
@@ -64,6 +70,18 @@ export function Details({
   const [exportAt, setExportAt] = useState<MenuPoint | null>(null);
   const [labelsAt, setLabelsAt] = useState<MenuPoint | null>(null);
   const [speedAt, setSpeedAt] = useState<MenuPoint | null>(null);
+  const rights = rightsIn(details);
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [linkAt, setLinkAt] = useState<MenuPoint | null>(null);
+  const copyLink = async (reset: boolean) => {
+    const { groupLink, showNotice } = useLannerStore.getState();
+    try {
+      copyText(await groupLink(chat.id, reset), reset ? 'The old link is off. The new one is copied' : 'Invite link copied');
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : 'Couldn’t get the link. Try again.');
+    }
+  };
   const setSpeed = (voiceSpeed: number | null) => {
     setSpeedAt(null);
     void updateChat(chat.id, { voiceSpeed }).then(() => useLannerStore.getState().refreshVoiceSpeed());
@@ -92,8 +110,19 @@ export function Details({
         <IconButton label="Close the details (Esc)" onClick={close}>
           <X size={20} strokeWidth={1.75} aria-hidden="true" />
         </IconButton>
-        <h2 className="text-[15px] font-semibold">Details</h2>
+        <h2 className="flex-1 text-[15px] font-semibold">Details</h2>
+        {rights.edit && (
+          <IconButton label="Edit the group" onClick={() => setEditing(true)}>
+            <Pencil size={18} strokeWidth={1.75} aria-hidden="true" />
+          </IconButton>
+        )}
       </header>
+      {chat.isGroup && details && (
+        <>
+          <EditGroup chat={details} open={editing} onClose={() => setEditing(false)} />
+          <AddMembers chat={details} open={adding} onClose={() => setAdding(false)} />
+        </>
+      )}
 
       <div inert={covered} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
         <div className="flex flex-col items-center px-4 pt-2 pb-5 text-center">
@@ -121,7 +150,7 @@ export function Details({
             </button>
           )}
           {details?.description && (
-            <p dir="auto" className="mt-2 text-[14px] text-ink2">
+            <p dir="auto" className="mt-2 max-w-full text-[14px] break-words whitespace-pre-wrap text-ink2">
               {details.description}
             </p>
           )}
@@ -211,6 +240,43 @@ export function Details({
             <h3 className="px-3 pt-5 pb-1 text-[12px] font-semibold text-green-text">
               {formatCount(details.participants.length)} members
             </h3>
+            {rights.add && (
+              <Action icon={UserPlus} onClick={() => setAdding(true)}>
+                Add people
+              </Action>
+            )}
+            {rights.admin && (
+              <Action icon={Link2} menu onClick={(e) => setLinkAt(pointBelow(e.currentTarget, e.detail === 0))}>
+                Invite link
+              </Action>
+            )}
+            <Menu at={linkAt} label="Invite link" onClose={() => setLinkAt(null)}>
+              <MenuItem
+                icon={Copy}
+                onSelect={() => {
+                  setLinkAt(null);
+                  void copyLink(false);
+                }}
+              >
+                Copy the link
+              </MenuItem>
+              <MenuItem
+                icon={RotateCcw}
+                danger
+                onSelect={() => {
+                  setLinkAt(null);
+                  useLannerStore.getState().ask({
+                    title: 'Make a new link?',
+                    text: 'The old one stops working for everybody who has it. Whoever joined stays in the group.',
+                    action: 'Make a new link',
+                    danger: true,
+                    run: () => copyLink(true),
+                  });
+                }}
+              >
+                Make a new link…
+              </MenuItem>
+            </Menu>
             <ul>
               {details.participants.map((person) => (
                 <Member key={person.id} person={person} chat={details} onOpenChat={onOpenChat} />

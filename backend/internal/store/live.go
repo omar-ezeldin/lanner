@@ -545,7 +545,7 @@ ON CONFLICT(id) DO UPDATE SET title = excluded.title, description = excluded.des
 			}
 			var extra domain.ChatExtra
 			readExtra(raw, &extra)
-			extra.Community, extra.AdminsOnly, extra.HasLeft = g.Community, g.AdminsOnly, false
+			extra.Community, extra.AdminsOnly, extra.Rules, extra.HasLeft = g.Community, g.AdminsOnly, g.Rules, false
 			if _, err := tx.Exec("UPDATE chats SET extra = ? WHERE id = ?;", writeExtra(extra), g.ID); err != nil {
 				return err
 			}

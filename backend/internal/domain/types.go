@@ -205,6 +205,7 @@ type ChatExtra struct {
 	HasLeft      bool           `json:"hasLeft,omitempty"`
 	Community    *ChatCommunity `json:"community,omitempty"`
 	AdminsOnly   bool           `json:"adminsOnly,omitempty"`
+	Rules        *GroupRules    `json:"rules,omitempty"`
 	Labels       []string       `json:"labels,omitempty"`
 	VoiceSpeed   float64        `json:"voiceSpeed,omitempty"`
 	// DisappearAfter: messages here vanish after so many seconds. What is sent has to say so too.
@@ -224,6 +225,53 @@ type ChatCommunity struct {
 	ID        string `json:"id"`
 	Title     string `json:"title"`
 	AvatarURL string `json:"avatarUrl,omitempty"`
+}
+
+// GroupRules says what only admins may do in a group.
+type GroupRules struct {
+	AdminsWrite bool `json:"adminsWrite,omitempty"`
+	AdminsEdit  bool `json:"adminsEdit,omitempty"`
+	AdminsAdd   bool `json:"adminsAdd,omitempty"`
+}
+
+// GroupChange is what can be changed about a group; nil leaves it as it is.
+type GroupChange struct {
+	Title       *string `json:"title"`
+	Description *string `json:"description"`
+	// Picture is a JPEG as a data address; an empty text takes it away.
+	Picture     *string  `json:"picture"`
+	AdminsWrite *bool    `json:"adminsWrite"`
+	AdminsEdit  *bool    `json:"adminsEdit"`
+	AdminsAdd   *bool    `json:"adminsAdd"`
+	AddMembers  []string `json:"addMembers"`
+}
+
+// GroupResult is a group after it was made, changed or joined.
+type GroupResult struct {
+	Chat *ChatDetails `json:"chat,omitempty"`
+	// NotAdded are the names of those who only let some people add them.
+	NotAdded []string `json:"notAdded,omitempty"`
+	// Unfinished: the group is there, its picture or description isn't.
+	Unfinished bool `json:"unfinished,omitempty"`
+}
+
+// GroupInvite is the group behind a link.
+type GroupInvite struct {
+	ID            string `json:"id"`
+	Title         string `json:"title"`
+	Description   string `json:"description,omitempty"`
+	MemberCount   int    `json:"memberCount"`
+	AvatarURL     string `json:"avatarUrl,omitempty"`
+	IsCommunity   bool   `json:"isCommunity,omitempty"`
+	NeedsApproval bool   `json:"needsApproval,omitempty"`
+	IsIn          bool   `json:"isIn,omitempty"`
+}
+
+// ProfileChange is what can be changed about yourself; nil leaves it as it is.
+type ProfileChange struct {
+	Name    *string `json:"name"`
+	About   *string `json:"about"`
+	Picture *string `json:"picture"`
 }
 
 // ChatChange is what can be set on a chat by hand; nil leaves it as it is.

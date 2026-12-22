@@ -50,6 +50,12 @@ type Phone interface {
 	Block(ctx context.Context, id string, blocked bool) error
 	Leave(ctx context.Context, id string) error
 	SetMember(ctx context.Context, group, person string, role *string) error
+	NewGroup(ctx context.Context, title string, members []string) (d domain.ChatDetails, notAdded []string, err error)
+	ChangeGroup(ctx context.Context, id string, c domain.GroupChange) (notAdded []string, err error)
+	GroupLink(ctx context.Context, id string, reset bool) (string, error)
+	Invite(ctx context.Context, link string) (domain.GroupInvite, error)
+	Join(ctx context.Context, link string) (chat domain.ChatDetails, in bool, err error)
+	SetProfile(ctx context.Context, c domain.ProfileChange) error
 	Sticker(ctx context.Context, raw []byte) ([]byte, error)
 	AskStickers(ctx context.Context) error
 	AskPeople(ctx context.Context) error

@@ -34,6 +34,10 @@ import {
   type UpdateInfo,
   type UpdateState,
   type StatusPerson,
+  type GroupChange,
+  type GroupInvite,
+  type GroupResult,
+  type ProfileChange,
   type MediaAttachment,
 } from './types';
 import { saveGifKey, savedGifKey, searchGiphy } from './giphy';
@@ -753,6 +757,30 @@ export class WsTransport implements Transport {
 
   async setGifKey(input: { key: string | null }): Promise<void> {
     saveGifKey(input.key);
+  }
+
+  createGroup(input: { accountId: AccountId; group: GroupChange }): Promise<GroupResult> {
+    return this.request<GroupResult>('POST', '/api/groups', { body: input });
+  }
+
+  changeGroup(input: { accountId: AccountId; chatId: ChatId; change: GroupChange }): Promise<GroupResult> {
+    return this.request<GroupResult>('POST', '/api/groups/change', { body: input });
+  }
+
+  groupLink(input: { accountId: AccountId; chatId: ChatId; reset?: boolean }): Promise<string> {
+    return this.request<string>('POST', '/api/groups/link', { body: input });
+  }
+
+  lookAtInvite(input: { accountId: AccountId; link: string }): Promise<GroupInvite> {
+    return this.request<GroupInvite>('POST', '/api/groups/invite', { body: input });
+  }
+
+  joinGroup(input: { accountId: AccountId; link: string }): Promise<GroupResult> {
+    return this.request<GroupResult>('POST', '/api/groups/join', { body: input });
+  }
+
+  async setProfile(input: { accountId: AccountId; change: ProfileChange }): Promise<void> {
+    await this.request('POST', '/api/profile', { body: input });
   }
 
   listStatuses(input: { accountId: AccountId }): Promise<StatusPerson[]> {

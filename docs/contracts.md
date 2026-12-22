@@ -559,6 +559,16 @@ export interface Transport {
   /** Saves the person's own GIPHY key on this computer; `null` removes it. */
   setGifKey(input: { key: string | null }): Promise<void>;
 
+  // Groups and the own profile. An error's message is a sentence for the person.
+  createGroup(input: { accountId: AccountId; group: GroupChange }): Promise<GroupResult>;
+  changeGroup(input: { accountId: AccountId; chatId: ChatId; change: GroupChange }): Promise<GroupResult>;
+  /** The invite link; `reset` makes the old one worthless. Only for admins. */
+  groupLink(input: { accountId: AccountId; chatId: ChatId; reset?: boolean }): Promise<string>;
+  /** Looks where a link leads. Nobody there notices. */
+  lookAtInvite(input: { accountId: AccountId; link: string }): Promise<GroupInvite>;
+  joinGroup(input: { accountId: AccountId; link: string }): Promise<GroupResult>;
+  setProfile(input: { accountId: AccountId; change: ProfileChange }): Promise<void>;
+
   // Status
   /** Who posted something in the last 24 hours: the own posts first, then the newest. */
   listStatuses(input: { accountId: AccountId }): Promise<StatusPerson[]>;

@@ -43,6 +43,11 @@ import {
   type UpdateState,
   type MediaAttachment,
   type StatusPerson,
+  type ChatParticipant,
+  type GroupChange,
+  type GroupInvite,
+  type GroupResult,
+  type ProfileChange,
   STATUS_CHAT,
 } from './types';
 
@@ -624,6 +629,98 @@ export class MockEngine implements Transport {
     saveGifKey(input.key);
   }
 
+  private refuse(message: string): never {
+    throw new LannerTransportError({ code: 'VALIDATION', message, retryable: false });
+  }
+
+  private newMembers(accountId: AccountId, ids: string[]): ChatParticipant[] {
+    const { contacts } = this.getAccountStore(accountId);
+    return ids.flatMap((id) => {
+      const c = contacts.find((x) => x.id === id);
+      return c ? [{ id, displayName: c.displayName, phoneNumber: c.phoneNumber, avatarColor: c.avatarColor, avatarUrl: c.avatarUrl, role: 'member' as const }] : [];
+    });
+  }
+
+  private addGroup(accountId: AccountId, id: string, about: Pick<ChatDetails, 'title' | 'description' | 'avatarUrl' | 'participants'>): ChatDetails {
+    const store = this.getAccountStore(accountId);
+    const now = new Date().toISOString();
+    const chat: ChatDetails = {
+      id, accountId, ...about, isGroup: true, avatarColor: '#3f5f80', unreadCount: 0, isPinned: false, isArchived: false, isMuted: false,
+      lastActivityAt: now, createdAt: now, starredCount: 0, mediaCount: 0,
+    };
+    store.chats[id] = chat;
+    store.messagesByChat[id] = [];
+    this.emitChat(accountId, chat);
+    return chat;
+  }
+
+  async createGroup(input: { accountId: AccountId; group: GroupChange }): Promise<GroupResult> {
+    const { title = '', description, picture, addMembers = [] } = input.group;
+    if (!title.trim()) this.refuse('A group needs a name.');
+    if (addMembers.length === 0) this.refuse('Choose somebody for the group.');
+    const me: ChatParticipant = { id: 'me', displayName: 'You', avatarColor: '#3f5f80', role: 'admin' };
+    const chat = this.addGroup(input.accountId, this.nextId('group'), {
+      title, description, avatarUrl: picture || undefined, participants: [me, ...this.newMembers(input.accountId, addMembers)],
+    });
+    return { chat: clone(chat) };
+  }
+
+  async changeGroup(input: { accountId: AccountId; chatId: ChatId; change: GroupChange }): Promise<GroupResult> {
+    const { chat } = this.getChatStore(input.accountId, input.chatId);
+    const { title, description, picture, addMembers, ...rules } = input.change;
+    if (title !== undefined) chat.title = title;
+    if (description !== undefined) chat.description = description || undefined;
+    if (picture !== undefined) chat.avatarUrl = picture || undefined;
+    if (Object.keys(rules).length > 0) chat.rules = { ...chat.rules, ...rules };
+    // The last one in the list only lets contacts of theirs add them
+    const shy: string[] = addMembers?.filter((id) => id === 'user-youssef') ?? [];
+    chat.participants.push(...this.newMembers(input.accountId, addMembers?.filter((id) => !shy.includes(id)) ?? []));
+    this.emitChat(input.accountId, chat);
+    return { chat: clone(chat), notAdded: this.newMembers(input.accountId, shy).map((p) => p.displayName) };
+  }
+
+  private readonly links = new Map<ChatId, string>();
+  async groupLink(input: { accountId: AccountId; chatId: ChatId; reset?: boolean }): Promise<string> {
+    const { chat } = this.getChatStore(input.accountId, input.chatId);
+    if (chat.participants.find((p) => p.id === 'me')?.role !== 'admin') this.refuse('Only an admin can do this.');
+    let link = this.links.get(chat.id);
+    if (!link || input.reset) this.links.set(chat.id, (link = `https://chat.whatsapp.com/Made0Up${this.nextId('x').replace(/\W/g, '').padEnd(15, 'x').slice(-15)}`));
+    return link;
+  }
+
+  /** Every link leads to the same made-up group, except one that ends with "old". */
+  async lookAtInvite(input: { accountId: AccountId; link: string }): Promise<GroupInvite> {
+    if (input.link.endsWith('old')) this.refuse('This link was reset. Ask for a new one.');
+    const known = this.getAccountStore(input.accountId).chats['group-chess'];
+    return {
+      id: 'group-chess', title: 'Chess on Thursdays', description: 'Two boards, tea, and nobody keeps score. الكل مرحب بيه', memberCount: 23,
+      avatarUrl: '/avatars/peak.svg', needsApproval: input.link.endsWith('ask'), isIn: Boolean(known && !known.hasLeft),
+    };
+  }
+
+  async joinGroup(input: { accountId: AccountId; link: string }): Promise<GroupResult> {
+    const group = await this.lookAtInvite(input);
+    if (group.needsApproval) return {};
+    const chat = this.addGroup(input.accountId, group.id, {
+      title: group.title, description: group.description, avatarUrl: group.avatarUrl,
+      participants: [
+        { id: 'chess-1', displayName: 'Laila Samir', phoneNumber: '+20 100 000 0061', avatarColor: '#8c4a38', role: 'admin' },
+        { id: 'me', displayName: 'You', avatarColor: '#3f5f80', role: 'member' },
+      ],
+    });
+    return { chat: clone(chat) };
+  }
+
+  private readonly abouts = new Map<AccountId, string>();
+  async setProfile(input: { accountId: AccountId; change: ProfileChange }): Promise<void> {
+    const { account } = this.getAccountStore(input.accountId);
+    const { name, about, picture } = input.change;
+    if (name !== undefined) account.displayName = name;
+    if (about !== undefined) this.abouts.set(account.id, about);
+    if (picture !== undefined) account.avatarUrl = picture || undefined;
+    this.emit({ type: 'account.updated', account: clone(account) });
+  }
+
   async listStatuses(input: { accountId: AccountId }): Promise<StatusPerson[]> {
     const { statuses } = this.getAccountStore(input.accountId);
     const newest = (p: StatusPerson) => p.posts.at(-1)!.createdAt;
@@ -670,7 +767,7 @@ export class MockEngine implements Transport {
       ...(contact ?? { id: input.id, displayName: member!.displayName, avatarColor: member!.avatarColor }),
       phoneNumber: (isMe ? me.phoneNumber : (contact ?? member)?.phoneNumber) ?? '',
       avatarUrl: (contact ?? member)?.avatarUrl,
-      ...(isMe && { isMe, displayName: me.displayName }),
+      ...(isMe && { isMe, displayName: me.displayName, avatarUrl: me.avatarUrl, about: this.abouts.get(me.id) ?? 'Building things, slowly' }),
       groups: isMe ? [] : groups.map(({ id, title, avatarUrl }) => ({ id, title, avatarUrl })),
     });
   }

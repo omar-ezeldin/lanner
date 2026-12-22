@@ -10,7 +10,7 @@ import { Swap } from '@/components/ui/Swap';
 import { cn } from '@/lib/cn';
 import { useLannerStore } from '@/store/useLannerStore';
 
-export type ListPage = 'chats' | 'status' | 'archive' | 'settings' | 'new';
+export type ListPage = 'chats' | 'status' | 'archive' | 'settings' | 'new' | 'group';
 
 interface RailProps {
   page: ListPage;
@@ -42,7 +42,7 @@ export function Rail({ page, onPage }: RailProps) {
     if (listHidden) setListHidden(false);
     onPage(next);
   };
-  const at = PAGES.findIndex((p) => p.id === (page === 'new' ? 'chats' : page));
+  const at = PAGES.findIndex((p) => p.id === ((page === 'new' || page === 'group') ? 'chats' : page));
 
   return (
     <nav

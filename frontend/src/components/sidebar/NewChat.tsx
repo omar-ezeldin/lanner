@@ -1,10 +1,11 @@
-import { Phone, Search } from 'lucide-react';
+import { Link2, Phone, Search, Users } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Marked } from '@/components/sidebar/SearchResults';
 import { Caret } from '@/components/ui/Caret';
 import { Avatar, toneFor } from '@/components/ui/Avatar';
 import { getBidiProps } from '@/lib/bidi';
 import { normalizeSearchText } from '@/lib/format';
+import { inviteCode } from '@/lib/groups';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { Contact } from '@/transport';
 
@@ -12,7 +13,7 @@ import type { Contact } from '@/transport';
 const NUMBER = /^\+?[\d\s()-]{7,}$/;
 
 /** Who to write to: a name from the contacts, or any number. */
-export function NewChat({ onOpenChat }: { onOpenChat: (chatId: string) => void }) {
+export function NewChat({ onOpenChat, onNewGroup }: { onOpenChat: (chatId: string) => void; onNewGroup: () => void }) {
   const listContacts = useLannerStore((s) => s.listContacts);
   const startChat = useLannerStore((s) => s.startChat);
   const [contacts, setContacts] = useState<Contact[] | null>(null);
@@ -111,6 +112,16 @@ export function NewChat({ onOpenChat }: { onOpenChat: (chatId: string) => void }
           (next ?? (e.key === 'ArrowUp' ? inputRef.current : null))?.focus();
         }}
       >
+        {!typed && (
+          <>
+            <Person picture={<Round icon={Users} />} name="New group" onClick={onNewGroup} />
+            <Person picture={<Round icon={Link2} />} name="Join a group with a link" onClick={() => useLannerStore.getState().setJoining('')} />
+            {found.length > 0 && <h3 className="px-2.5 pt-4 pb-1 text-[12px] font-semibold text-green-text">Your contacts</h3>}
+          </>
+        )}
+        {inviteCode(typed) && (
+          <Person picture={<Round icon={Link2} />} name="Look at this group" detail="From its invite link" onClick={() => useLannerStore.getState().setJoining(typed)} />
+        )}
         {found.map((c) => (
           <Person
             key={c.id}
@@ -135,7 +146,7 @@ export function NewChat({ onOpenChat }: { onOpenChat: (chatId: string) => void }
             onClick={() => void start({ phoneNumber: typed })}
           />
         )}
-        {contacts && found.length === 0 && !isNumber && (
+        {contacts && found.length === 0 && !isNumber && !inviteCode(typed) && (
           <p className="px-4 pt-12 text-center text-[14px] text-ink2">
             {typed ? (
               <>
@@ -159,7 +170,7 @@ function Person({
 }: {
   picture: ReactNode;
   name: ReactNode;
-  detail: string;
+  detail?: string;
   onClick: () => void;
 }) {
   return (
@@ -173,12 +184,20 @@ function Person({
         <span className="flex">
           <bdi className="truncate text-[15px] font-semibold text-ink">{name}</bdi>
         </span>
-        <span className="flex">
-          <span {...getBidiProps(detail)} className="min-w-0 truncate text-[14px] text-ink2 tabular-nums">
-            {detail}
+        {detail && (
+          <span className="flex">
+            <span {...getBidiProps(detail)} className="min-w-0 truncate text-[14px] text-ink2 tabular-nums">
+              {detail}
+            </span>
           </span>
-        </span>
+        )}
       </span>
     </button>
   );
 }
+
+const Round = ({ icon: Icon }: { icon: typeof Users }) => (
+  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-raised text-green-text">
+    <Icon size={20} strokeWidth={1.75} />
+  </span>
+);

@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { cn } from '@/lib/cn';
 import { mentionPlace, parseBlocks, type Inline } from '@/lib/markup';
+import { inviteCode } from '@/lib/groups';
 import { splitMentions } from '@/lib/suggest';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { Mention } from '@/transport';
@@ -76,6 +77,13 @@ export function renderText(text: string, mentions?: Mention[]): React.ReactNode 
               href={part.text}
               target="_blank"
               rel="noreferrer noopener"
+              onClick={(e) => {
+                // A link to a group shows the group here, not a web page about it
+                const code = inviteCode(part.text);
+                if (!code) return;
+                e.preventDefault();
+                useLannerStore.getState().setJoining(part.text);
+              }}
               dir="ltr"
               style={{ unicodeBidi: 'isolate' }}
               className="focus-ring rounded-sm text-(--c-link) underline decoration-current/40 underline-offset-2 hover:decoration-current"
