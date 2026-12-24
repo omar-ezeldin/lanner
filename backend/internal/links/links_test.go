@@ -105,7 +105,7 @@ func TestStaysOutOfTheHouse(t *testing.T) {
 	}
 	for at, want := range map[string]bool{
 		"127.0.0.1:80": false, "10.0.0.1:443": false, "192.168.1.1:80": false, "172.16.0.1:80": false, "169.254.169.254:80": false,
-		"100.76.30.120:80": false, "0.0.0.0:80": false, "[::1]:80": false, "[::ffff:192.168.1.1]:80": false, "[fd00::1]:443": false, "[fe80::1]:80": false,
+		"100.64.0.1:80": false, "0.0.0.0:80": false, "[::1]:80": false, "[::ffff:192.168.1.1]:80": false, "[fd00::1]:443": false, "[fe80::1]:80": false,
 		"[64:ff9b::c0a8:101]:80": false, "[2002:c0a8:101::1]:80": false, "224.0.0.1:80": false, "255.255.255.255:80": false,
 		"140.82.121.3:443": true, "140.82.121.3:22": false, "140.82.121.3:8080": false, "[2a00:1450:4006:80b::200e]:443": true,
 	} {
