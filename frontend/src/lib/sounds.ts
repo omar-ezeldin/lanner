@@ -13,20 +13,34 @@ let context: AudioContext | undefined;
 let files: Record<Sound, Promise<AudioBuffer | null>> | undefined;
 let rest: ReturnType<typeof setTimeout> | undefined;
 
-export function savedSounds(): boolean {
+/** Which of them are heard. */
+export type SoundChoice = Record<Sound, boolean>;
+const all = (on: boolean): SoundChoice => ({ sent: on, here: on, failed: on });
+
+export function savedSounds(): SoundChoice {
   try {
-    return localStorage.getItem(KEY) !== '0';
+    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? '1');
+    // Until Canary 34 it was one switch: 0 or 1
+    return typeof saved === 'object' ? { ...all(true), ...saved } : all(saved !== 0);
   } catch {
-    return true;
+    return all(true);
   }
 }
 
-export function keepSounds(on: boolean): void {
+export function keepSounds(choice: SoundChoice): void {
   try {
-    localStorage.setItem(KEY, on ? '1' : '0');
+    localStorage.setItem(KEY, JSON.stringify(choice));
   } catch {
     // Then only until it is closed
   }
+}
+
+/** After this long, one more from the same side is news again. */
+const TURN_MS = 5 * 60_000;
+
+/** Several in a row from one side are one turn, and only its first is heard. In a group the others are one side. */
+export function beginsTurn(before: { fromMe: boolean; kind: string; createdAt: string } | undefined, fromMe: boolean, now = Date.now()): boolean {
+  return !before || before.kind === 'system' || before.fromMe !== fromMe || now - Date.parse(before.createdAt) > TURN_MS;
 }
 
 /**

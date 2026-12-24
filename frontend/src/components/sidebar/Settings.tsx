@@ -28,6 +28,9 @@ import {
   Timer,
   Unlink,
   Volume2,
+  Send,
+  MessageCircle,
+  CircleAlert,
 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -63,7 +66,7 @@ const KEYS: Array<[string, string]> = [
   ['Close, one thing at a time', 'Esc'],
 ];
 
-type Part = 'Profile' | 'Phones' | 'Look' | 'Notifications' | 'Privacy' | 'Chats' | 'This computer' | 'Keys';
+type Part = 'Profile' | 'Phones' | 'Look' | 'Notifications' | 'Sounds' | 'Privacy' | 'Chats' | 'This computer' | 'Keys';
 type ChangeDesktop = (change: Partial<DesktopSettings>) => Promise<boolean>;
 
 const icon = { size: 20, strokeWidth: 1.75 } as const;
@@ -91,6 +94,9 @@ export function Settings() {
     }
   };
 
+  const sounds = useLannerStore((s) => s.sounds);
+  const heard = [...Object.values(sounds), ...(chimes(desktop) ? [desktop.notifySound] : [])];
+
   // Esc takes one page at a time
   useEffect(() => {
     if (!part) return;
@@ -108,6 +114,7 @@ export function Settings() {
     Phones: <Phones />,
     Look: <Look />,
     Notifications: desktop && <Notifications now={desktop} onChange={setDesktop} />,
+    Sounds: <Sounds now={desktop} onChange={setDesktop} />,
     Privacy: <Privacy />,
     Chats: <Chats />,
     'This computer': <ThisComputer now={desktop} onChange={setDesktop} />,
@@ -143,6 +150,7 @@ export function Settings() {
             onClick={() => setPart('Notifications')}
           />
         )}
+        <Row icon={<Volume2 {...icon} />} title="Sounds" value={heard.every(Boolean) ? 'On' : heard.some(Boolean) ? `${heard.filter(Boolean).length} of ${heard.length}` : 'Off'} onClick={() => setPart('Sounds')} />
         <Row icon={<Lock {...icon} />} title="Privacy" onClick={() => setPart('Privacy')} />
         <Row icon={<MessagesSquare {...icon} />} title="Chats" onClick={() => setPart('Chats')} />
         <Row icon={<Laptop {...icon} />} title="This computer" onClick={() => setPart('This computer')} />
@@ -248,9 +256,6 @@ function Notifications({ now, onChange }: { now: DesktopSettings; onChange: Chan
             on={now.notifyText}
             onClick={() => void onChange({ notifyText: !now.notifyText })}
           />
-          {now.notifyStyle !== 'windows' && (
-            <Row icon={<Volume2 {...icon} />} title="Sound" on={now.notifySound} onClick={() => void onChange({ notifySound: !now.notifySound })} />
-          )}
           {now.alongside !== undefined && (
             <Row
               icon={<CopyCheck {...icon} />}
@@ -263,6 +268,27 @@ function Notifications({ now, onChange }: { now: DesktopSettings; onChange: Chan
           <NotifyLook now={now} onChange={onChange} />
         </>
       )}
+    </>
+  );
+}
+
+/** Lanner's own cards have its sound. Windows' notifications have theirs, and are set in Windows. */
+const chimes = (now: DesktopSettings | null): now is DesktopSettings => Boolean(now?.notify && now.notifyStyle !== 'windows');
+
+function Sounds({ now, onChange }: { now: DesktopSettings | null; onChange: ChangeDesktop }) {
+  const sounds = useLannerStore((s) => s.sounds);
+  const soundDelay = useLannerStore(soundDelayOf);
+  const { setSound } = useLannerStore.getState();
+  const [delayOpen, setDelayOpen] = useState(false);
+  return (
+    <>
+      <Row icon={<Send {...icon} />} title="You send a message" on={sounds.sent} onClick={() => setSound('sent', !sounds.sent)} />
+      <Row icon={<MessageCircle {...icon} />} title="You get one in the open chat" on={sounds.here} onClick={() => setSound('here', !sounds.here)} />
+      <Row icon={<CircleAlert {...icon} />} title="One isn’t sent" on={sounds.failed} onClick={() => setSound('failed', !sounds.failed)} />
+      {chimes(now) && <Row icon={<Bell {...icon} />} title="Notification" on={now.notifySound} onClick={() => void onChange({ notifySound: !now.notifySound })} />}
+      <p className="px-3 pt-1 pb-3 text-[12px] leading-[18px] text-ink2">Several in a row are heard once, until somebody answers or five minutes pass. Muted chats make no sound.</p>
+      <Row icon={<Headphones {...icon} />} title="Sound delay" value={`${soundDelay} ms`} onClick={() => setDelayOpen(true)} />
+      <SoundDelay open={delayOpen} onClose={() => setDelayOpen(false)} />
     </>
   );
 }
@@ -300,9 +326,6 @@ function Chats() {
   const demo = useLannerStore((s) => s.demo);
   const micReady = useLannerStore((s) => s.micReady);
   const { hasGifKey, setGifKey, showNotice, rehearseCall, setMicReady } = useLannerStore.getState();
-  const soundDelay = useLannerStore(soundDelayOf);
-  const sounds = useLannerStore((s) => s.sounds);
-  const [delayOpen, setDelayOpen] = useState(false);
   useEffect(() => useLannerStore.getState().findSpeaker(), []);
   const [speedAt, setSpeedAt] = useState<MenuPoint | null>(null);
   const [gifKey, setHasKey] = useState(false);
@@ -333,8 +356,6 @@ function Chats() {
           </MenuChoice>
         ))}
       </Menu>
-      <Row icon={<Volume2 {...icon} />} title="Sounds" detail="When you send, get a message in the open chat, or one isn’t sent" on={sounds} onClick={() => useLannerStore.getState().setSounds(!sounds)} />
-      <Row icon={<Headphones {...icon} />} title="Sound delay" value={`${soundDelay} ms`} onClick={() => setDelayOpen(true)} />
       <Row
         icon={<Mic {...icon} />}
         title="Keep the microphone ready"
@@ -352,7 +373,6 @@ function Chats() {
           );
         }}
       />
-      <SoundDelay open={delayOpen} onClose={() => setDelayOpen(false)} />
       <Row icon={<ImagePlay {...icon} />} title="GIF search" value={gifKey ? 'On' : 'Needs a key'} onClick={() => setGifOpen(true)} />
       {createPortal(
         <Dialog open={gifOpen} onClose={() => setGifOpen(false)} title="GIF search" width={420}>

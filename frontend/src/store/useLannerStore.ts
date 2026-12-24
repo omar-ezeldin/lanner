@@ -6,7 +6,7 @@ import {
   type VoiceSpeed,
   type VoiceSpeeds,
 } from '@/lib/voiceSpeed';
-import { keepSounds, playSound, readySounds, savedSounds, type Sound } from '@/lib/sounds';
+import { beginsTurn, keepSounds, playSound, readySounds, savedSounds, type Sound, type SoundChoice } from '@/lib/sounds';
 import { BLUETOOTH_MS, saveSoundDelays, savedSoundDelays, type SoundDelays } from '@/lib/soundDelay';
 import type { StartStep } from '@/lib/starting';
 import type { Drawing } from '@/lib/marks';
@@ -274,11 +274,11 @@ export interface LannerState {
   soundDelays: SoundDelays;
   /** Keeps the microphone open while Lanner is in front, so that a voice message starts at once. */
   micReady: boolean;
-  /** Short sounds in the chat. */
-  sounds: boolean;
+  /** Which short sounds are heard in the chat. */
+  sounds: SoundChoice;
   /** How much of a message's file has gone out or come in, in percent. */
   uploads: Record<MessageId, number>;
-  setSounds: (on: boolean) => void;
+  setSound: (name: Sound, on: boolean) => void;
   voiceInView: string | null;
   /** Played since the app was opened. */
   heardVoice: Record<string, true>;
@@ -799,7 +799,7 @@ const loadingOlder = new Set<string>();
 /** Not into a recording, a call or a voice message. */
 function sound(name: Sound): void {
   const s = useLannerStore.getState();
-  if (s.sounds && (name === 'sent' || s.composer.mode !== 'voice') && !s.call && !s.voicePlayback.isPlaying) playSound(name);
+  if (s.sounds[name] && (name === 'sent' || s.composer.mode !== 'voice') && !s.call && !s.voicePlayback.isPlaying) playSound(name);
 }
 
 /** Sounds that wait for their message's bubble: both start together. */
@@ -1127,7 +1127,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         clearTimeout(typingEnds.get(key));
         typingEnds.delete(key);
         const writes = now === 'typing' || now === 'recording';
-        if (writes && event.chatId === state.activeChatId && state.sounds && isLooking()) readySounds();
+        if (writes && event.chatId === state.activeChatId && state.sounds.here && isLooking()) readySounds();
         if (writes) {
           const end = () =>
             set((prev) => ({ typingByChat: { ...prev.typingByChat, [chatId]: withoutTypist(prev.typingByChat[chatId], id) } }));
@@ -1158,6 +1158,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           isLooking() &&
           Date.now() - Date.parse(event.message.createdAt) < 60_000 &&
           state.messagesByChat[event.chatId]?.every((m) => m.id !== event.message.id) &&
+          beginsTurn(state.messagesByChat[event.chatId]?.at(-1), false) &&
           !state.chats.find((c) => c.id === event.chatId)?.isMuted;
         if (heard) withBubble.set(event.message.id, 'here');
         set((prev) => {
@@ -1973,8 +1974,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
       // It is there with the key press, pale until WhatsApp has it. A recording stays in the box until it is handed over.
       const account = get().accounts.find((a) => a.id === activeAccountId);
       const id = newMessageId();
-      if (activeChatId === get().activeChatId && get().messagesByChat[activeChatId]) withBubble.set(id, 'sent');
-      else sound('sent');
+      const inChat = get().messagesByChat[activeChatId];
+      if (beginsTurn(inChat?.at(-1), true)) {
+        if (activeChatId === get().activeChatId && inChat) withBubble.set(id, 'sent');
+        else sound('sent');
+      }
       const early =
         (!options?.kind || options.media) && !options?.voiceNote && !options?.poll &&
         account?.connectionState === 'connected' && Boolean(get().messagesByChat[activeChatId]);
@@ -2755,7 +2759,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
     },
 
     setDraft: (chatId, text) => {
-      if (text && get().sounds) readySounds();
+      if (text && get().sounds.sent) readySounds();
       const { activeAccountId, composer } = get();
       const isEditingThisChat =
         composer.mode === 'edit' && composer.targetMessage?.chatId === chatId;
@@ -3011,10 +3015,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
       set({ soundDelays });
     },
 
-    setSounds: (sounds) => {
+    setSound: (name, on) => {
+      const sounds = { ...get().sounds, [name]: on };
       keepSounds(sounds);
       set({ sounds });
-      if (sounds) playSound('sent');
+      if (on) playSound(name);
     },
 
     setMicReady: (micReady) => {

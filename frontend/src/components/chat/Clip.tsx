@@ -1,8 +1,9 @@
 import { ImageOff, Play, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Swap } from '@/components/ui/Swap';
-import { useLannerStore } from '@/store/useLannerStore';
+import { soundDelayOf, useLannerStore } from '@/store/useLannerStore';
 import { formatDuration } from '@/lib/format';
+import { pictureFromStart } from '@/lib/fromStart';
 import { useVideoRetry } from '@/lib/useVideoRetry';
 import { prefersReducedMotion } from '@/motion/springs';
 import type { MediaAttachment, MessageRecord, StickerShown } from '@/transport';
@@ -83,12 +84,16 @@ export const stickerShown = (message: MessageRecord): StickerShown => ({
   sentBy: message.fromMe ? undefined : message.senderName,
 });
 
-/** A press shows it by itself. Its sound has a button of its own: muted in the chat, once when pressed. */
+/** A press shows it by itself. Its sound has a button of its own: muted in the chat, once when pressed, and the picture begins again with it. */
 export function Sticker({ message, media }: { message: MessageRecord; media: MediaAttachment }) {
   const [playing, setPlaying] = useState(false);
   const [missing, setMissing] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const [again, setAgain] = useState<string | null>(null);
+  useEffect(() => () => void (again && URL.revokeObjectURL(again)), [again]);
+  const late = useRef(0);
   const stop = useCallback(() => {
+    window.clearTimeout(late.current);
     audio.current?.pause();
     audio.current = null;
     if (quiet === stop) quiet = null;
@@ -111,7 +116,7 @@ export function Sticker({ message, media }: { message: MessageRecord; media: Med
         </span>
       ) : (
         <img
-          src={media.fullUrl ?? media.thumbUrl}
+          src={again ?? media.fullUrl ?? media.thumbUrl}
           alt=""
           width={160}
           height={160}
@@ -136,11 +141,25 @@ export function Sticker({ message, media }: { message: MessageRecord; media: Med
     useLannerStore.getState().pauseVoiceNote();
     sound.onended = stop;
     setPlaying(true);
-    sound.play().catch(() => {
+    const failed = () => {
       if (audio.current !== sound) return;
       stop();
       useLannerStore.getState().showNotice('This sound can’t be played');
+    };
+    sound.preload = 'auto';
+    const heard = new Promise<void>((ready, no) => {
+      sound.oncanplaythrough = () => ready();
+      sound.onerror = no;
     });
+    const url = media.fullUrl ?? media.thumbUrl;
+    // Both are ready first, then they begin together; the picture waits for a speaker that is late
+    void Promise.all([url ? pictureFromStart(url) : null, heard]).then(async ([picture]) => {
+      if (audio.current !== sound) return void (picture && URL.revokeObjectURL(picture));
+      await sound.play();
+      if (!picture) return;
+      if (audio.current !== sound) return URL.revokeObjectURL(picture);
+      late.current = window.setTimeout(() => setAgain(picture), soundDelayOf(useLannerStore.getState()));
+    }).catch(failed);
   };
   return (
     <span className="relative block">

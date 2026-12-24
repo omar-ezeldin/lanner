@@ -25,6 +25,8 @@ type cards struct {
 	made  int
 	// One for each screen that shows them, by the screen's id
 	faces map[string]*face
+	// Several in a row are heard once
+	turns notify.Turns
 }
 
 // face is the window on one screen.
@@ -92,7 +94,8 @@ func (c *cards) show(n notify.Note, avatar string, group, noReply bool, s settin
 	}
 	c.mu.Unlock()
 	c.tell(order{Do: "add", Card: &one}, "")
-	if s.NotifySound {
+	// The one that shows how they look has no chat
+	if first := n.Chat == "" || c.turns.Begins(n.Account, n.Chat, time.Now()); first && s.NotifySound {
 		chime()
 	}
 	for _, f := range missing {
@@ -142,6 +145,7 @@ func (c *cards) tell(o order, except string) {
 }
 
 func (c *cards) clear() {
+	c.turns.EndAll()
 	c.mu.Lock()
 	shown := false
 	for _, f := range c.faces {
@@ -243,12 +247,14 @@ func (c *cards) serve(w http.ResponseWriter, r *http.Request) {
 			front(window)
 		}
 	case "open":
+		c.turns.End(ask.AccountID, ask.ChatID)
 		c.b.show()
 		if ask.ChatID != "" {
 			c.b.openChat(ask.AccountID, ask.ChatID)
 		}
 	case "gone":
 		// Closed or answered on one screen, it goes from the others too
+		c.turns.End(ask.AccountID, ask.ChatID)
 		c.tell(order{Do: "drop", Card: &card{Account: ask.AccountID, Chat: ask.ChatID}}, f.name)
 	default:
 		http.Error(w, "not understood", http.StatusBadRequest)
