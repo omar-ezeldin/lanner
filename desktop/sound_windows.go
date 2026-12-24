@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"runtime"
 	"strings"
 	"syscall"
@@ -14,6 +15,17 @@ var (
 	deviceEnumerator  = ole.NewGUID("{BCDE0395-E52F-467C-8E3D-C4579291692E}")
 	iDeviceEnumerator = ole.NewGUID("{A95664D2-9614-4F35-A746-DE8DB63617E6}")
 )
+
+//go:embed alert.wav
+var alert []byte
+
+var playSound = windows.NewLazySystemDLL("winmm.dll").NewProc("PlaySoundW")
+
+// chime is heard with a notification. The windows of the notifications can't play it: nobody pressed anything in them yet.
+func chime() {
+	const async, noDefault, memory, system = 0x1, 0x2, 0x4, 0x200000
+	_, _, _ = playSound.Call(uintptr(unsafe.Pointer(&alert[0])), 0, async|noDefault|memory|system)
+}
 
 type propertyKey struct {
 	group windows.GUID

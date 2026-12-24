@@ -355,6 +355,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 					return
 				}
 				m.meet(acc)
+				m.oldSounds(acc)
 				m.askOnce(acc)
 			}()
 		})
@@ -758,6 +759,19 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 			shown.ThumbURL = ""
 		}
 		input.Thumb = media.FromDataURL(shown.ThumbURL)
+		if shown.SoundURL != "" {
+			shown.SoundURL = ""
+			// Its own time is short: without its sound a sticker is still a sticker
+			if at, err := url.Parse(f.SoundURL); err == nil && at.Path == "/api/sticker/sound" && at.Query().Get("accountId") == input.AccountID {
+				short, stop := context.WithTimeout(ctx, 10*time.Second)
+				if path, mime, err := m.StickerSound(short, input.AccountID, at.Query().Get("id")); err == nil {
+					if input.Sound, err = os.ReadFile(path); err == nil {
+						input.SoundMime, shown.SoundURL = mime, soundURL(input.AccountID, at.Query().Get("id"))
+					}
+				}
+				stop()
+			}
+		}
 		msg.Media = &shown
 	}
 	hasFile := input.VoiceNote != nil || input.Media != nil

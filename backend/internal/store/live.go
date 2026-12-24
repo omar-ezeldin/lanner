@@ -778,6 +778,18 @@ func (s *AccountStore) Stickers() ([]Sticker, error) {
 	return out, rows.Err()
 }
 
+// SetStickerSounds writes down where the sounds of stickers are, by message.
+func (s *AccountStore) SetStickerSounds(sounds map[string]string) error {
+	return s.write(func(tx *sql.Tx) error {
+		for id, address := range sounds {
+			if _, err := tx.Exec("UPDATE messages SET media_json = json_set(media_json, '$.soundUrl', ?) WHERE id = ? AND media_json IS NOT NULL;", address, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // GroupsWith lists the groups that somebody and this account are both in.
 func (s *AccountStore) GroupsWith(personID string) ([]domain.PersonGroup, error) {
 	rows, err := s.db.Query(`SELECT c.id, c.title, c.avatar_url FROM chat_participants p JOIN chats c ON c.id = p.chat_id

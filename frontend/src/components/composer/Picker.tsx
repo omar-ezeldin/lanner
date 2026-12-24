@@ -1,4 +1,4 @@
-import { Heart, HeartOff, History, Info, VolumeX } from 'lucide-react';
+import { Heart, HeartOff, History, Info, Volume2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
 import { GifSearch } from '@/components/composer/GifSearch';
@@ -17,6 +17,19 @@ const TABS: Array<[Tab, string]> = [
 ];
 // It opens where it was left
 let lastTab: Tab = 'emoji';
+
+type Shelf = 'recent' | 'favorites' | 'chats';
+const SHELVES: Array<[Shelf, string]> = [
+  ['recent', 'Recent'],
+  ['favorites', 'Favorites'],
+  ['chats', 'From chats'],
+];
+const EMPTY: Record<Shelf, string> = {
+  recent: 'Stickers you send show up here.',
+  favorites: 'No favorites yet. Right-click a sticker, or press one in a chat, to save it.',
+  chats: 'Stickers people send you show up here.',
+};
+let lastShelf: Shelf | null = null;
 
 /** Taken out of "Recently used": they come back when they are sent again. */
 const hiddenKey = (accountId: string | null) => `lanner.not-recent.${accountId ?? ''}`;
@@ -44,6 +57,7 @@ export function Picker({
   const [stickers, setStickers] = useState<ClipChoice[] | null>(null);
   const [hidden, setHidden] = useState(() => notRecent(accountId));
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
+  const [chosen, setChosen] = useState<Shelf | null>(lastShelf);
   const [menu, setMenu] = useState<{ at: MenuPoint; clip: ClipChoice } | null>(null);
   const at = TABS.findIndex(([id]) => id === tab);
 
@@ -58,19 +72,15 @@ export function Picker({
   }, [listStickers]);
 
   const isRecent = (c: ClipChoice) => c.usedAt !== undefined && c.usedAt > (hidden[c.id] ?? '');
-  const here = stickers?.filter((c) => !broken.has(c.id));
-  const sections = here && [
-    { name: 'Favorites', list: here.filter((c) => c.favorite) },
-    {
-      name: 'Recently used',
-      list: here
-        .filter((c) => !c.favorite && isRecent(c))
-        .sort((a, b) => b.usedAt!.localeCompare(a.usedAt!))
-        .slice(0, 24),
-    },
-  ];
-  const above = new Set(sections?.flatMap((s) => s.list));
-  sections?.push({ name: 'From your chats', list: here!.filter((c) => !above.has(c)) });
+  const lists: Record<Shelf, ClipChoice[]> | null = stickers && {
+    recent: stickers.filter(isRecent).sort((a, b) => b.usedAt!.localeCompare(a.usedAt!)).slice(0, 32),
+    favorites: stickers.filter((c) => c.favorite),
+    chats: stickers.filter((c) => !c.favorite && !isRecent(c)),
+  };
+  // The first one with something in it, until one is chosen
+  const shelf = chosen ?? SHELVES.find(([id]) => lists?.[id].length)?.[0] ?? 'recent';
+  const here = lists?.[shelf].filter((c) => !broken.has(c.id));
+  const missing = lists ? lists[shelf].length - here!.length : 0;
 
   const favorite = async (clip: ClipChoice) => {
     const on = !clip.favorite;
@@ -85,7 +95,7 @@ export function Picker({
   };
 
   return (
-    <div className="w-[304px]">
+    <div className="w-[344px]">
       <div className="relative mb-1 grid grid-cols-3 rounded-[10px] bg-inset p-0.5">
         <span
           aria-hidden="true"
@@ -117,53 +127,73 @@ export function Picker({
             <EmojiGrid onPick={onEmoji} />
           </Panel>
           <Panel here={tab === 'sticker'}>
-            {sections && sections.every((s) => !s.list.length) ? (
-              <p className="px-6 pt-20 text-center text-[14px] text-ink2">
-                Stickers you send and get show up here. Press one in a chat to save it.
-              </p>
-            ) : (
-              <div className="h-full overflow-y-auto overscroll-contain">
-                {sections?.map(
-                  ({ name, list }) =>
-                    list.length > 0 && (
-                      <section key={name} aria-label={name} className="pb-2">
-                        <h3 className="px-2 pt-2 pb-1 text-[12px] font-semibold text-ink2">{name}</h3>
-                        <div className="grid grid-cols-4 gap-1 px-1">
-                          {list.map((clip) => (
-                            <button
-                              key={clip.id}
-                              type="button"
-                              role="menuitem"
-                              aria-label={`Send sticker: ${clip.label}${clip.soundUrl ? ', with sound' : ''}`}
-                              title={clip.label === 'Sticker' ? undefined : clip.label}
-                              onClick={() => onClip('sticker', clip)}
-                              onContextMenu={(e) => {
-                                e.preventDefault();
-                                setMenu({ at: { x: e.clientX, y: e.clientY }, clip });
-                              }}
-                              className="press relative aspect-square rounded-xl p-1.5 outline-none hover:bg-hover focus-visible:bg-hover"
-                            >
-                              <img
-                                src={clip.url}
-                                alt=""
-                                loading="lazy"
-                                decoding="async"
-                                draggable={false}
-                                // An old one may be gone from WhatsApp
-                                onError={() => setBroken((all) => new Set(all).add(clip.id))}
-                                className="h-full w-full object-contain"
-                              />
-                              {clip.soundUrl && (
-                                <VolumeX size={14} strokeWidth={2} aria-hidden="true" className="absolute right-1 bottom-1 text-ink2" />
-                              )}
-                            </button>
-                          ))}
-                        </div>
-                      </section>
-                    ),
+            <div className="flex h-full flex-col">
+              <div role="group" aria-label="Which stickers" className="mb-1.5 flex shrink-0 gap-1">
+                {SHELVES.map(([id, name]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={id === shelf}
+                    onClick={() => {
+                      lastShelf = id;
+                      setChosen(id);
+                    }}
+                    className={cn(
+                      'press focus-ring-in h-9 rounded-full px-3.5 text-[13px] font-semibold',
+                      id === shelf ? 'bg-green-soft text-green-text' : 'text-ink2 hover:bg-hover hover:text-ink',
+                    )}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <div key={shelf} className="content-in min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                {here && here.length > 0 && (
+                  <section aria-label={SHELVES.find(([id]) => id === shelf)![1]} className="grid grid-cols-4 gap-1">
+                    {here.map((clip) => (
+                      <button
+                        key={clip.id}
+                        type="button"
+                        role="menuitem"
+                        aria-label={`Send sticker: ${clip.label}${clip.soundUrl ? ', with sound' : ''}`}
+                        title={clip.label === 'Sticker' ? undefined : clip.label}
+                        onClick={() => onClip('sticker', clip)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setMenu({ at: { x: e.clientX, y: e.clientY }, clip });
+                        }}
+                        className="press relative aspect-square rounded-xl p-1.5 outline-none hover:bg-hover focus-visible:bg-hover"
+                      >
+                        <img
+                          src={clip.url}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          draggable={false}
+                          // An old one may be gone from WhatsApp
+                          onError={() => setBroken((all) => new Set(all).add(clip.id))}
+                          className="h-full w-full object-contain"
+                        />
+                        {clip.soundUrl && (
+                          <span aria-hidden="true" className="absolute right-0.5 bottom-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white">
+                            <Volume2 size={12} strokeWidth={2} />
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </section>
+                )}
+                {lists && !lists[shelf].length && <p className="px-8 pt-20 text-center text-[14px] text-ink2">{EMPTY[shelf]}</p>}
+                {missing > 0 && (
+                  <div className={cn('px-6 text-center text-[13px] text-ink2', here!.length ? 'py-3' : 'pt-20')}>
+                    <p>{missing === 1 ? '1 sticker couldn’t be loaded.' : `${missing} stickers couldn’t be loaded.`}</p>
+                    <button type="button" onClick={() => setBroken(new Set())} className="press focus-ring mt-1 h-8 rounded-lg px-3 font-semibold text-green-text hover:bg-hover">
+                      Try again
+                    </button>
+                  </div>
                 )}
               </div>
-            )}
+            </div>
           </Panel>
           <Panel here={tab === 'gif'}>
             <GifSearch on={tab === 'gif'} onPick={(clip) => onClip('gif', clip)} />
@@ -182,7 +212,7 @@ export function Picker({
             >
               {menu.clip.favorite ? 'Remove from favorites' : 'Save to favorites'}
             </MenuItem>
-            {isRecent(menu.clip) && !menu.clip.favorite && (
+            {isRecent(menu.clip) && (
               <MenuItem
                 icon={History}
                 onSelect={() => {
@@ -217,7 +247,7 @@ export function Picker({
 
 function Panel({ here, children }: { here: boolean; children: ReactNode }) {
   return (
-    <div inert={!here} className="h-[272px] w-full shrink-0">
+    <div inert={!here} className="h-[376px] w-full shrink-0">
       {children}
     </div>
   );

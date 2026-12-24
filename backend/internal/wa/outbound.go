@@ -342,10 +342,19 @@ func (a *WhatsmeowAdapter) buildFile(ctx context.Context, input domain.SendMessa
 		if err != nil {
 			return nil, err
 		}
-		return &waE2E.Message{StickerMessage: &waE2E.StickerMessage{
+		sticker := &waE2E.StickerMessage{
 			URL: &r.URL, DirectPath: &r.DirectPath, MediaKey: r.MediaKey, FileEncSHA256: r.FileEncSHA256, FileSHA256: r.FileSHA256, FileLength: &r.FileLength,
 			Mimetype: &mime, Width: proto.Uint32(uint32(m.Width)), Height: proto.Uint32(uint32(m.Height)), ContextInfo: ci,
-		}}, nil
+		}
+		if len(input.Sound) > 0 {
+			if s, err := a.cli.Upload(ctx, input.Sound, whatsmeow.MediaAudio); err == nil {
+				sticker.Audio = &waE2E.StickerMessage_AudioMessage{AudioMessage: &waE2E.AudioMessage{
+					URL: &s.URL, DirectPath: &s.DirectPath, MediaKey: s.MediaKey, FileEncSHA256: s.FileEncSHA256, FileSHA256: s.FileSHA256, FileLength: &s.FileLength,
+					Mimetype: &input.SoundMime,
+				}}
+			}
+		}
+		return &waE2E.Message{StickerMessage: sticker}, nil
 	case "audio":
 		r, err := up(whatsmeow.MediaAudio)
 		if err != nil {

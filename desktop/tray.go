@@ -252,16 +252,16 @@ func (b *background) opened() map[string]string {
 func (b *background) serveSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var ask struct {
-			KeepRunning, Notify, NotifyText, Alongside *bool
-			NotifyStyle, NotifyPlace, NotifyScreens    *string
-			NotifySeconds                              *int
+			KeepRunning, Notify, NotifyText, NotifySound, Alongside *bool
+			NotifyStyle, NotifyPlace, NotifyScreens                 *string
+			NotifySeconds                                           *int
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&ask); err != nil {
 			http.Error(w, "not settings", http.StatusBadRequest)
 			return
 		}
 		err := b.settings.change(func(s *settings) {
-			for _, c := range []struct{ to, from *bool }{{&s.KeepRunning, ask.KeepRunning}, {&s.Notify, ask.Notify}, {&s.NotifyText, ask.NotifyText}, {&s.Alongside, ask.Alongside}} {
+			for _, c := range []struct{ to, from *bool }{{&s.KeepRunning, ask.KeepRunning}, {&s.Notify, ask.Notify}, {&s.NotifyText, ask.NotifyText}, {&s.NotifySound, ask.NotifySound}, {&s.Alongside, ask.Alongside}} {
 				if c.from != nil {
 					*c.to = *c.from
 				}

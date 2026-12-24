@@ -111,6 +111,7 @@ func (s *Server) registerLiveRoutes() {
 		}
 	})
 	s.mux.HandleFunc("GET /api/sticker", s.handleSticker)
+	s.mux.HandleFunc("GET /api/sticker/sound", s.handleStickerSound)
 	s.mux.HandleFunc("GET /api/messages/info", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		answer(w)(s.mgr.MessageInfo(q.Get("accountId"), q.Get("chatId"), q.Get("messageId")))
@@ -345,6 +346,19 @@ func (s *Server) handleSticker(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("Content-Security-Policy", "sandbox")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	serve(w, r, path)
+}
+
+func (s *Server) handleStickerSound(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	path, mime, err := s.mgr.StickerSound(r.Context(), q.Get("accountId"), q.Get("id"))
+	if err != nil {
+		writeTransportError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Content-Security-Policy", "sandbox")
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	serve(w, r, path)

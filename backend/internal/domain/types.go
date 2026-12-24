@@ -348,6 +348,8 @@ type ClipChoice struct {
 	Height    int    `json:"height"`
 	Favorite  bool   `json:"favorite,omitempty"`
 	UsedAt    string `json:"usedAt,omitempty"`
+	// SoundURL is there when the sticker has a sound.
+	SoundURL string `json:"soundUrl,omitempty"`
 }
 
 // StickerInfo is what a sticker's file says about it.
@@ -469,6 +471,7 @@ type MediaAttachment struct {
 	PreviewURL string `json:"previewUrl,omitempty"`
 	PageCount  int    `json:"pageCount,omitempty"`
 	Gif        bool   `json:"gif,omitempty"`
+	SoundURL   string `json:"soundUrl,omitempty"` // a sticker's
 }
 
 // MessageRecord represents a single persisted chat message.
@@ -595,6 +598,8 @@ type SendMessageInput struct {
 	Quoted         *MessageRecord `json:"-"`
 	File           []byte         `json:"-"`
 	Thumb          []byte         `json:"-"`
+	Sound          []byte         `json:"-"` // a sticker's
+	SoundMime      string         `json:"-"`
 	Raw            []byte         `json:"-"` // forwarded: the file is on WhatsApp's servers already
 	DisappearAfter uint32         `json:"-"`
 }

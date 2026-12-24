@@ -14,6 +14,8 @@ type settings struct {
 	Notify      bool `json:"notify"`
 	// NotifyText shows what was written; without it only who wrote.
 	NotifyText bool `json:"notifyText"`
+	// NotifySound is for Lanner's own cards; Windows has its own.
+	NotifySound bool `json:"notifySound"`
 	// NotifyStyle is "card", "pill" or "windows"; NotifyPlace "" is where that style usually is.
 	NotifyStyle string `json:"notifyStyle"`
 	NotifyPlace string `json:"notifyPlace"`
@@ -36,7 +38,7 @@ type settingsFile struct {
 }
 
 func openSettings(path string) *settingsFile {
-	f := &settingsFile{path: path, now: settings{KeepRunning: true, Notify: true, NotifyText: true, NotifyStyle: "card", NotifyScreens: "all", NotifySeconds: 6}}
+	f := &settingsFile{path: path, now: settings{KeepRunning: true, Notify: true, NotifyText: true, NotifySound: true, NotifyStyle: "card", NotifyScreens: "all", NotifySeconds: 6}}
 	if raw, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(raw, &f.now)
 	}

@@ -6,6 +6,7 @@ import {
   type VoiceSpeed,
   type VoiceSpeeds,
 } from '@/lib/voiceSpeed';
+import { keepSounds, playSound, savedSounds, type Sound } from '@/lib/sounds';
 import { BLUETOOTH_MS, saveSoundDelays, savedSoundDelays, type SoundDelays } from '@/lib/soundDelay';
 import type { StartStep } from '@/lib/starting';
 import type { Drawing } from '@/lib/marks';
@@ -273,6 +274,9 @@ export interface LannerState {
   soundDelays: SoundDelays;
   /** Keeps the microphone open while Lanner is in front, so that a voice message starts at once. */
   micReady: boolean;
+  /** Short sounds in the chat. */
+  sounds: boolean;
+  setSounds: (on: boolean) => void;
   voiceInView: string | null;
   /** Played since the app was opened. */
   heardVoice: Record<string, true>;
@@ -587,6 +591,7 @@ function createInitialDataState() {
     speaker: { name: '', bluetooth: false } as Speaker,
     soundDelays: savedSoundDelays(),
     micReady: savedMicReady(),
+    sounds: savedSounds(),
     voiceInView: null as string | null,
     heardVoice: {} as Record<string, true>,
   };
@@ -787,6 +792,12 @@ function newFromOf(chatId: ChatId, unread: number, messages: MessageRecord[] | u
 }
 const OLDER_PAGE = 120;
 const loadingOlder = new Set<string>();
+
+/** Not into a recording, a call or a voice message. */
+function sound(name: Sound): void {
+  const s = useLannerStore.getState();
+  if (s.sounds && (name === 'sent' || s.composer.mode !== 'voice') && !s.call && !s.voicePlayback.isPlaying) playSound(name);
+}
 
 /** Is somebody in front of this window? */
 export const isLooking = () => typeof document === 'undefined' || (!document.hidden && document.hasFocus());
@@ -1121,6 +1132,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (event.accountId !== state.activeAccountId) {
           return;
         }
+        const known = state.messagesByChat[event.chatId]?.some((m) => m.id === event.message.id);
         set((prev) => {
           const current = prev.messagesByChat[event.chatId];
           // What they were writing is here, even if nobody says that they stopped
@@ -1154,6 +1166,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
         // Not while the window is somewhere behind: nobody has seen it then
         if (!event.message.fromMe && event.chatId === state.activeChatId && isLooking()) {
+          const fresh = !known && event.message.kind !== 'system' && Date.now() - Date.parse(event.message.createdAt) < 60_000;
+          if (fresh && !state.chats.find((c) => c.id === event.chatId)?.isMuted) sound('here');
           const transport = activeTransport;
           if (transport) {
             void transport
@@ -1191,6 +1205,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
             },
           };
         });
+        if (event.message.status === 'failed' && before && before.status !== 'failed') sound('failed');
         // Another file, or the same with another caption
         const { media } = event.message;
         if (activeTransport && media && (before?.media?.mediaId !== media.mediaId || before?.media?.caption !== media.caption)) {
@@ -1895,6 +1910,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         return edited;
       }
 
+      sound('sent');
       set((s) => ({ sentFrom: { chatId: activeChatId }, newFrom: s.newFrom?.chatId === activeChatId ? null : s.newFrom }));
 
       const replyToMessageId =
@@ -1974,6 +1990,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
               : undefined,
         });
       } catch (error) {
+        sound('failed');
         // It never left: back into the box with it
         if (early && get().activeAccountId === activeAccountId) {
           set((prev) => ({
@@ -2023,6 +2040,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         await ensureTransport().resendMessage({ accountId, chatId, messageId });
       } catch {
         if (get().activeAccountId === accountId) mark('failed');
+        sound('failed');
         get().showNotice('Still not sent. Check your connection and try again.');
       }
     },
@@ -2952,6 +2970,12 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const soundDelays = { ...get().soundDelays, [get().speaker.name]: ms };
       saveSoundDelays(soundDelays);
       set({ soundDelays });
+    },
+
+    setSounds: (sounds) => {
+      keepSounds(sounds);
+      set({ sounds });
+      if (sounds) playSound('sent');
     },
 
     setMicReady: (micReady) => {

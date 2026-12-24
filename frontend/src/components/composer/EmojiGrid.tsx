@@ -107,7 +107,7 @@ export function EmojiGrid({ onPick }: { onPick: (emoji: string) => void }) {
   };
 
   return (
-    <div className="flex h-[336px] w-[304px] flex-col">
+    <div className="flex h-full flex-col">
       <div className="mb-1 flex shrink-0 items-center gap-1">
         {skins ? (
           <div role="group" aria-label="Skin colour" className="content-in flex h-9 flex-1 items-center justify-between">

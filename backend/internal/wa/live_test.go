@@ -693,3 +693,35 @@ func TestReactionInTheList(t *testing.T) {
 		t.Error("taken back, still there")
 	}
 }
+
+// A favorite has no sum of its picture, and the library calls every such picture wrong.
+func TestFavoriteWithoutItsSum(t *testing.T) {
+	bad := whatsmeow.ErrInvalidMediaSHA256
+	if data, err := stickerData([]byte("webp"), bad, nil); err != nil || string(data) != "webp" {
+		t.Fatal(string(data), err)
+	}
+	if data, err := stickerData([]byte("webp"), bad, []byte{1}); err == nil || data != nil {
+		t.Fatal("a wrong picture was taken")
+	}
+	if _, err := stickerData(nil, whatsmeow.ErrInvalidMediaHMAC, nil); err == nil {
+		t.Fatal("a broken file was taken")
+	}
+}
+
+func TestStickerSound(t *testing.T) {
+	m, acc, a := linkedPhone(t)
+	a.handleEvent(&events.AppState{Index: []string{"favoriteSticker", "x"}, SyncActionValue: &waSyncAction.SyncActionValue{Timestamp: proto.Int64(time.Now().UnixMilli()),
+		StickerAction: &waSyncAction.StickerAction{FileEncSHA256: bytes.Repeat([]byte{7}, 32), IsFavorite: proto.Bool(true),
+			Audio: &waSyncAction.StickerAudio{DirectPath: proto.String("/s"), FileEncSHA256: bytes.Repeat([]byte{8}, 32), Mimetype: proto.String("audio/ogg; codecs=opus")}}}})
+	list, err := m.Stickers("acc")
+	if err != nil || len(list) != 1 || list[0].SoundURL == "" {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if err := putFile(filepath.Join(acc.dir, "stickers", strings.Repeat("08", 32)+".sound"), []byte("ogg")); err != nil {
+		t.Fatal(err)
+	}
+	path, mime, err := m.StickerSound(context.Background(), "acc", list[0].ID)
+	if err != nil || mime != "audio/ogg" || filepath.Base(path) != strings.Repeat("08", 32)+".sound" {
+		t.Fatal(path, mime, err)
+	}
+}

@@ -27,6 +27,7 @@ import {
   Smile,
   Timer,
   Unlink,
+  Volume2,
 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -247,6 +248,9 @@ function Notifications({ now, onChange }: { now: DesktopSettings; onChange: Chan
             on={now.notifyText}
             onClick={() => void onChange({ notifyText: !now.notifyText })}
           />
+          {now.notifyStyle !== 'windows' && (
+            <Row icon={<Volume2 {...icon} />} title="Sound" on={now.notifySound} onClick={() => void onChange({ notifySound: !now.notifySound })} />
+          )}
           {now.alongside !== undefined && (
             <Row
               icon={<CopyCheck {...icon} />}
@@ -297,6 +301,7 @@ function Chats() {
   const micReady = useLannerStore((s) => s.micReady);
   const { hasGifKey, setGifKey, showNotice, rehearseCall, setMicReady } = useLannerStore.getState();
   const soundDelay = useLannerStore(soundDelayOf);
+  const sounds = useLannerStore((s) => s.sounds);
   const [delayOpen, setDelayOpen] = useState(false);
   useEffect(() => useLannerStore.getState().findSpeaker(), []);
   const [speedAt, setSpeedAt] = useState<MenuPoint | null>(null);
@@ -328,6 +333,7 @@ function Chats() {
           </MenuChoice>
         ))}
       </Menu>
+      <Row icon={<Volume2 {...icon} />} title="Sounds" detail="When you send, get a message in the open chat, or one isn’t sent" on={sounds} onClick={() => useLannerStore.getState().setSounds(!sounds)} />
       <Row icon={<Headphones {...icon} />} title="Sound delay" value={`${soundDelay} ms`} onClick={() => setDelayOpen(true)} />
       <Row
         icon={<Mic {...icon} />}

@@ -626,6 +626,8 @@ export interface DesktopSettings {
   notify: boolean;
   /** Notifications show what was written; without it only who wrote. */
   notifyText: boolean;
+  /** A short sound with Lanner's own card or pill. Windows' notifications have theirs. */
+  notifySound: boolean;
   /** Lanner's own card or pill, or what Windows shows. */
   notifyStyle: 'card' | 'pill' | 'windows';
   /** Empty: where the style usually is. */

@@ -92,6 +92,9 @@ func (c *cards) show(n notify.Note, avatar string, group, noReply bool, s settin
 	}
 	c.mu.Unlock()
 	c.tell(order{Do: "add", Card: &one}, "")
+	if s.NotifySound {
+		chime()
+	}
 	for _, f := range missing {
 		c.make(f)
 	}

@@ -623,6 +623,9 @@ func (a *WhatsmeowAdapter) fill(rec *domain.MessageRecord, msg *waE2E.Message) (
 		m := msg.GetStickerMessage()
 		f := attach(domain.MessageKindSticker, m.GetMimetype(), m.GetFileLength())
 		f.Width, f.Height, f.Caption = int(m.GetWidth()), int(m.GetHeight()), m.GetAccessibilityLabel()
+		if audible(m.GetAudioMessage()) {
+			f.SoundURL = soundURL(a.accountID, rec.ID)
+		}
 		return m.GetContextInfo(), true
 	}
 	for _, poll := range []*waE2E.PollCreationMessage{msg.GetPollCreationMessage(), msg.GetPollCreationMessageV2(),

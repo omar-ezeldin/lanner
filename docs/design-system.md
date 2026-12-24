@@ -187,3 +187,7 @@ Lanner shows the computer's own emoji, unless the person chooses a font file in 
 ### Behind a photo or a PDF
 
 `.behind` lays `--c-behind` over Lanner, so the chat stays there, only darker, in both themes. The top and bottom edges are darker still, where the viewer's own words and buttons are. A click beside the picture or the page closes it (`lib/clickBeside.ts`); a drag that ends there doesn't.
+
+### Sounds
+
+Four, all short and quiet: a message goes out, one comes into the open chat, one isn’t sent, and a notification. None when recording starts: the microphone would hear it. None into a recording, a call or a voice message, and none for muted chats. Both switches are in Settings (Chats, Notifications). Cut from the “minimal” set of [UI SFX](https://github.com/romainsimon/uisfx) (sounds: CC0).

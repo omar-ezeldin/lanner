@@ -1025,7 +1025,9 @@ export class WsTransport implements Transport {
       kind === 'image' || kind === 'sticker' ? undefined : await smallJpeg(input.media.thumbUrl, 480);
     if (!fullUrl || fullUrl.startsWith('/api/file')) return { ...input, media: { ...input.media, thumbUrl } };
     const mediaId = await this.upload(input.accountId, fullUrl, mimeType, fileName);
-    return { ...input, media: { ...input.media, mediaId, thumbUrl, fullUrl: undefined, soundUrl: undefined } };
+    // A sticker's sound is with the engine already
+    const soundUrl = input.media.soundUrl?.startsWith('/api/sticker/sound') ? input.media.soundUrl : undefined;
+    return { ...input, media: { ...input.media, mediaId, thumbUrl, fullUrl: undefined, soundUrl } };
   }
 
   private async upload(accountId: AccountId, url: string, mimeType: string, name = ''): Promise<string> {

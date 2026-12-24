@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -27,7 +28,7 @@ import (
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
 )
 
-// How many stickers the picker shows. They are loaded one by one, as they come into view.
+// How many stickers from chats the picker shows, beside the kept ones. They are loaded one by one, as they come into view.
 const stickersShown = 200
 
 // keptSticker is one of the favorites, or one the phone used lately. Its picture is in
@@ -44,7 +45,8 @@ type keptSticker struct {
 type shelf struct {
 	mu     sync.Mutex
 	dir    string
-	Asked  bool                   `json:"asked"`  // the phone's favorites were asked for
+	Asked  bool                   `json:"asked2"` // the phone's favorites were asked for, with their sounds
+	Sounds bool                   `json:"sounds"` // stickers from before have their sounds
 	People bool                   `json:"people"` // and its contacts
 	Mutes  bool                   `json:"mutes"`  // and its mutes
 	Kept   map[string]keptSticker `json:"kept"`
@@ -133,6 +135,7 @@ func (m *Manager) Stickers(accountID string) ([]domain.ClipChoice, error) {
 		c.Width, c.Height = cmp.Or(c.Width, 512), cmp.Or(c.Height, 512)
 		out = append(out, c)
 	}
+	kept := 0
 	acc.shelf.with(acc.dir, func() bool {
 		ids := make([]string, 0, len(acc.shelf.Kept))
 		for id := range acc.shelf.Kept {
@@ -148,13 +151,17 @@ func (m *Manager) Stickers(accountID string) ([]domain.ClipChoice, error) {
 			if !k.Used.IsZero() {
 				c.UsedAt = domain.FormatTimestamp(k.Used)
 			}
+			if stickerAudio(k.Raw) != nil {
+				c.SoundURL = soundURL(accountID, id)
+			}
 			add(c, id, k.SHA)
 		}
+		kept = len(out)
 		return false
 	})
 	for _, s := range sent {
 		var msg waE2E.Message
-		if proto.Unmarshal(s.Raw, &msg) != nil || !shown(s.Media.MimeType) || len(out) >= stickersShown {
+		if proto.Unmarshal(s.Raw, &msg) != nil || !shown(s.Media.MimeType) || len(out) >= kept+stickersShown {
 			continue
 		}
 		c := domain.ClipChoice{ID: s.ID, Label: s.Media.Caption, MimeType: s.Media.MimeType, SizeBytes: s.Media.SizeBytes, Width: s.Media.Width, Height: s.Media.Height}
@@ -162,6 +169,9 @@ func (m *Manager) Stickers(accountID string) ([]domain.ClipChoice, error) {
 			c.UsedAt = s.CreatedAt
 		}
 		sticker := msg.GetStickerMessage()
+		if audible(sticker.GetAudioMessage()) {
+			c.SoundURL = soundURL(accountID, s.ID)
+		}
 		add(c, hex.EncodeToString(sticker.GetFileEncSHA256()), cmp.Or(hex.EncodeToString(sticker.GetFileSHA256()), s.SHA256))
 	}
 	return out, nil
@@ -239,7 +249,10 @@ func (m *Manager) StickerFile(ctx context.Context, accountID, id string) (string
 }
 
 func (a *managedAccount) putSticker(id string, data []byte) error {
-	path := a.stickerPath(id)
+	return putFile(a.stickerPath(id), data)
+}
+
+func putFile(path string, data []byte) error {
 	err := os.MkdirAll(filepath.Dir(path), 0o700)
 	if err == nil {
 		err = os.WriteFile(path+".new", data, 0o600)
@@ -280,6 +293,108 @@ func (a *managedAccount) stickerKey(id string) (key string, raw []byte, sha stri
 		return false
 	})
 	return key, f.Raw, sha, nil
+}
+
+// --- Sounds ---
+
+func soundURL(accountID, id string) string {
+	return "/api/sticker/sound?" + url.Values{"accountId": {accountID}, "id": {id}}.Encode()
+}
+
+func audible(a *waE2E.AudioMessage) bool {
+	return a.GetDirectPath() != "" && len(a.GetFileEncSHA256()) > 0
+}
+
+func stickerAudio(raw []byte) *waE2E.AudioMessage {
+	var msg waE2E.Message
+	if len(raw) == 0 || proto.Unmarshal(raw, &msg) != nil {
+		return nil
+	}
+	if a := msg.GetStickerMessage().GetAudioMessage(); audible(a) {
+		return a
+	}
+	return nil
+}
+
+// StickerSound gives a sticker's sound, from this computer or, the first time, from WhatsApp.
+func (m *Manager) StickerSound(ctx context.Context, accountID, id string) (path, mime string, err error) {
+	acc, err := m.getAccount(accountID)
+	if err != nil {
+		return "", "", err
+	}
+	kept, isKept := acc.keptSticker(id)
+	raw := kept.Raw
+	if !isKept {
+		f, err := acc.store.MessageFile(id)
+		if err != nil {
+			return "", "", mapStoreErr(err)
+		}
+		raw = f.Raw
+	}
+	none := domain.NewTransportError(domain.ErrCodeNotFound, "this sticker has no sound here", false)
+	sound := stickerAudio(raw)
+	if sound == nil {
+		return "", "", none
+	}
+	mime, _, _ = strings.Cut(sound.GetMimetype(), ";")
+	if !strings.HasPrefix(mime, "audio/") {
+		mime = "audio/ogg"
+	}
+	path = filepath.Join(acc.dir, "stickers", hex.EncodeToString(sound.GetFileEncSHA256())+".sound")
+	have := func() bool { st, err := os.Stat(path); return err == nil && st.Size() > 0 }
+	if have() {
+		return path, mime, nil
+	}
+	first, done := m.once(ctx, "sound "+path)
+	if !first {
+		if have() {
+			return path, mime, nil
+		}
+		return "", "", none
+	}
+	defer done()
+	phone := acc.phone()
+	if phone == nil {
+		return "", "", none
+	}
+	ask, err := proto.Marshal(&waE2E.Message{AudioMessage: sound})
+	if err != nil {
+		return "", "", err
+	}
+	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer stop()
+	data, err := phone.Sticker(ctx, ask)
+	if err != nil {
+		return "", "", err
+	}
+	return path, mime, putFile(path, data)
+}
+
+// oldSounds gives the stickers from before the sounds they came with. Once per account.
+func (m *Manager) oldSounds(acc *managedAccount) {
+	if !acc.begin() {
+		return
+	}
+	defer acc.work.Done()
+	done := false
+	acc.shelf.with(acc.dir, func() bool { done = acc.shelf.Sounds; return false })
+	if done {
+		return
+	}
+	all, err := acc.store.Stickers()
+	if err != nil {
+		return
+	}
+	found := map[string]string{}
+	for _, s := range all {
+		if s.Media.SoundURL == "" && stickerAudio(s.Raw) != nil {
+			found[s.ID] = soundURL(acc.summary.ID, s.ID)
+		}
+	}
+	if len(found) > 0 && acc.store.SetStickerSounds(found) != nil {
+		return
+	}
+	acc.shelf.with(acc.dir, func() bool { acc.shelf.Sounds = true; return true })
 }
 
 // SetStickerFavorite keeps a sticker, or lets go of it. Only on this computer: the phone isn't told.
@@ -404,12 +519,27 @@ func (a *WhatsmeowAdapter) Sticker(ctx context.Context, raw []byte) ([]byte, err
 	if err := proto.Unmarshal(raw, &msg); err != nil {
 		return nil, err
 	}
+	if msg.AudioMessage != nil { // only its sound
+		return a.fetch(ctx, &msg)
+	}
 	s := msg.GetStickerMessage()
 	if s == nil || s.GetDirectPath() == "" {
 		return nil, domain.NewTransportError(domain.ErrCodeNotFound, "the sticker is not here", false)
 	}
 	data, err := a.cli.DownloadMediaWithPath(ctx, s.GetDirectPath(), s.GetFileEncSHA256(), s.GetFileSHA256(), s.GetMediaKey(), whatsmeow.MediaImage, "", len(s.GetFileSHA256()) == 0)
-	return data, fileError(err)
+	return stickerData(data, err, s.GetFileSHA256())
+}
+
+// stickerData: a favorite comes without the sum of its picture, and the library then calls every picture wrong. By
+// that point it was already checked twice: the sum of the locked file, and the signature inside it.
+func stickerData(data []byte, err error, sum []byte) ([]byte, error) {
+	if len(sum) == 0 && len(data) > 0 && errors.Is(err, whatsmeow.ErrInvalidMediaSHA256) {
+		return data, nil
+	}
+	if err != nil {
+		return nil, fileError(err)
+	}
+	return data, nil
 }
 
 // AskStickers has WhatsApp send that part of the phone's settings again, with the favorites in it.
@@ -434,7 +564,7 @@ func (a *WhatsmeowAdapter) favoriteSticker(index []string, action *waSyncAction.
 			k.Favorite = at
 		}
 		// Not asked for when loading: whether that is the picture's own sum isn't documented
-		k.fill(action.DirectPath, action.URL, action.MediaKey, action.FileEncSHA256, nil, action.GetWidth(), action.GetHeight())
+		k.fill(action.DirectPath, action.URL, action.MediaKey, action.FileEncSHA256, nil, action.GetWidth(), action.GetHeight(), action.GetAudio())
 		k.SHA = cmp.Or(k.SHA, hex.EncodeToString(sha))
 	}})
 }
@@ -454,7 +584,7 @@ func (a *WhatsmeowAdapter) recentStickers(list []*waHistorySync.StickerMetadata)
 			if at.After(k.Used) {
 				k.Used = at
 			}
-			k.fill(s.DirectPath, s.URL, s.MediaKey, s.FileEncSHA256, s.FileSHA256, s.GetWidth(), s.GetHeight())
+			k.fill(s.DirectPath, s.URL, s.MediaKey, s.FileEncSHA256, s.FileSHA256, s.GetWidth(), s.GetHeight(), s.GetAudio())
 			k.SHA = cmp.Or(k.SHA, hex.EncodeToString(s.GetFileSHA256()))
 		}
 	}
@@ -463,9 +593,15 @@ func (a *WhatsmeowAdapter) recentStickers(list []*waHistorySync.StickerMetadata)
 	}
 }
 
-func (k *keptSticker) fill(path, url *string, key, enc, sha []byte, width, height uint32) {
+func (k *keptSticker) fill(path, url *string, key, enc, sha []byte, width, height uint32, sound *waSyncAction.StickerAudio) {
 	k.Width, k.Height = int(width), int(height)
-	if raw, err := proto.Marshal(&waE2E.Message{StickerMessage: &waE2E.StickerMessage{DirectPath: path, URL: url, MediaKey: key, FileEncSHA256: enc, FileSHA256: sha}}); err == nil {
+	sticker := &waE2E.StickerMessage{DirectPath: path, URL: url, MediaKey: key, FileEncSHA256: enc, FileSHA256: sha}
+	if sound != nil {
+		sticker.Audio = &waE2E.StickerMessage_AudioMessage{AudioMessage: &waE2E.AudioMessage{URL: sound.URL, Mimetype: sound.Mimetype, FileSHA256: sound.FileSHA256,
+			FileLength: sound.FileLength, Seconds: sound.Seconds, MediaKey: sound.MediaKey, FileEncSHA256: sound.FileEncSHA256, DirectPath: sound.DirectPath,
+			MediaKeyTimestamp: sound.MediaKeyTimestamp, Waveform: sound.Waveform}}
+	}
+	if raw, err := proto.Marshal(&waE2E.Message{StickerMessage: sticker}); err == nil {
 		k.Raw = raw
 	}
 }

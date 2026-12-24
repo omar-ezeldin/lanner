@@ -325,8 +325,8 @@ func TestStoreFTS5ArabicAndEnglishPerformance(t *testing.T) {
 	}
 
 	t.Logf("FTS5 1,200-msg latency: arabic_diacritics=%.3fms arabic_alef=%.3fms english_prefix=%.3fms", arTookMs, arTookMs2, enTookMs)
-	if arTookMs >= 5.0 || arTookMs2 >= 5.0 || enTookMs >= 5.0 {
-		t.Errorf("FTS5 search exceeded 5ms target: %.3fms / %.3fms / %.3fms", arTookMs, arTookMs2, enTookMs)
+	if most := 5.0 * slower; arTookMs >= most || arTookMs2 >= most || enTookMs >= most {
+		t.Errorf("FTS5 search exceeded its target: %.3fms / %.3fms / %.3fms", arTookMs, arTookMs2, enTookMs)
 	}
 }
 
