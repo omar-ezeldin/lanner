@@ -166,7 +166,7 @@ func (b *background) show() {
 	if b.window.IsMinimised() {
 		b.window.UnMinimise()
 	}
-	b.window.Focus()
+	front(b.window)
 }
 
 func (b *background) inFront() bool { return b.window.IsVisible() && b.window.IsFocused() }

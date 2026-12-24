@@ -237,7 +237,7 @@ func (c *cards) serve(w http.ResponseWriter, r *http.Request) {
 	case "type":
 		// Pressed into the answer: only now it gets the keyboard
 		if window != nil {
-			window.Focus()
+			front(window)
 		}
 	case "open":
 		c.b.show()

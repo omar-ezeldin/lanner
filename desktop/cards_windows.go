@@ -14,6 +14,7 @@ var (
 	userState    = windows.NewLazySystemDLL("shell32.dll").NewProc("SHQueryUserNotificationState")
 	wnfState     = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtQueryWnfStateData")
 	setWindowPos = windows.NewLazySystemDLL("user32.dll").NewProc("SetWindowPos")
+	sendInput    = windows.NewLazySystemDLL("user32.dll").NewProc("SendInput")
 )
 
 // welcome says whether a notification may come up now: no full screen game or film, no presentation, no Do not disturb.
@@ -43,4 +44,15 @@ func reveal(window *application.WebviewWindow) {
 		_, _, _ = setWindowPos.Call(uintptr(window.NativeWindow()), topmost, 0, 0, 0, 0, noSize|noMove|noActivate|showWindow)
 	})
 	window.Show()
+}
+
+// front brings the window before all others, with the keyboard. Windows allows that only to the program that got the
+// last input, and a press on a notification goes to the browser part, a program of its own: Lanner would stay behind.
+// So Lanner first makes an input itself, a mouse that doesn't move.
+func front(window *application.WebviewWindow) {
+	application.InvokeSync(func() {
+		var still [40]byte // INPUT of the kind mouse, all of it nothing
+		_, _, _ = sendInput.Call(1, uintptr(unsafe.Pointer(&still)), unsafe.Sizeof(still))
+	})
+	window.Focus()
 }

@@ -19,6 +19,10 @@ interface Shown extends NoticeCard {
   count: number;
   /** Changes with every message, so the time starts again. */
   at: number;
+  /** Came while another one was held, and there is no room beside it: shown when that is let go. */
+  later?: boolean;
+  /** Read elsewhere while it was held: goes when it is let go. */
+  seen?: boolean;
 }
 
 /** More than this fill the screen; the others are in the chat list. */
@@ -28,15 +32,31 @@ const ANSWER_ROOM = 84;
 const REST_MS = 180;
 const OUT = { duration: 0.16, ease: 'easeIn' } as const;
 
+/** A pill is alone; of the cards the newest stay. */
+const trim = (cards: Shown[]) => cards.slice(cards[cards.length - 1]?.style === 'pill' ? -1 : -MOST);
+
 const quietly = (doing: Promise<void>) => void doing.catch(() => {});
 
 /** Lanner's own notifications, alone in a small window of their own. */
 export function Notices() {
-  const [cards, setCards] = useState<Shown[]>([]);
+  const [all, setCards] = useState<Shown[]>([]);
+  const cards = all.filter((c) => !c.later);
   // Whoever points at one, or answers, still reads: the time of all of them waits
   const [held, setHeld] = useState(false);
   const [typing, setTyping] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const busy = held || typing !== null;
+  const holding = useRef(false);
+  useEffect(() => {
+    holding.current = busy;
+    // Let go of: what was read elsewhere goes, what waited comes
+    if (!busy)
+      setCards((now) =>
+        now.some((c) => c.seen || c.later)
+          ? trim(now.filter((c) => !c.seen).map((c) => (c.later ? { ...c, later: false, at: Date.now() } : c)))
+          : now,
+      );
+  }, [busy]);
   const drop = (key: string) => {
     setTyping((now) => (now === key ? null : now));
     setCards((now) => now.filter((c) => c.key !== key));
@@ -52,8 +72,9 @@ export function Notices() {
     () =>
       listenForNotices((order) => {
         if (order.do === 'clear') {
-          setCards([]);
-          setTyping(null);
+          // Nothing is taken away from under the mouse, or from somebody who answers
+          if (holding.current) setCards((now) => now.filter((c) => !c.later).map((c) => ({ ...c, seen: true })));
+          else setCards([]);
         }
         const card = order.card;
         if (order.do === 'drop' && card) drop(`${card.accountId}\n${card.chatId}`);
@@ -61,12 +82,15 @@ export function Notices() {
         document.documentElement.dataset.theme = card.dark ? 'obsidian' : 'alabaster';
         document.documentElement.classList.toggle('dark', card.dark);
         const key = `${card.accountId}\n${card.chatId}`;
+        const hold = holding.current;
         setCards((now) => {
           const old = now.find((c) => c.key === key);
-          const next: Shown = { ...card, key, count: (old?.count ?? 0) + 1, at: Date.now() };
+          const next: Shown = { ...card, key, count: (old?.count ?? 0) + 1, at: Date.now(), later: old?.later };
           // One of the same chat stays where it is and says the newest
           if (old) return now.map((c) => (c.key === key ? next : c));
-          return card.style === 'pill' ? [next] : [...now, next].slice(-MOST);
+          if (!hold) return trim([...now, next]);
+          const room = now.filter((c) => !c.later).length < (card.style === 'pill' ? 1 : MOST);
+          return [...now, { ...next, later: !room }];
         });
       }),
     [],
@@ -120,7 +144,9 @@ export function Notices() {
         role="log"
         aria-label="New messages"
         className="flex w-max flex-col gap-2 p-3"
+        // Moving too: a window that hid under the mouse may think it never left, and then nothing enters
         onMouseEnter={() => setHeld(true)}
+        onMouseMove={() => setHeld(true)}
         onMouseLeave={() => setHeld(false)}
       >
         <AnimatePresence onExitComplete={() => cards.length === 0 && quietly(askNotice({ do: 'hide' }))}>
@@ -136,7 +162,7 @@ export function Notices() {
                 exit={{ opacity: 0, ...from, transition: OUT }}
                 transition={SPRING_FLUID}
               >
-                <Clock run={!held && !typing} card={card} onEnd={() => drop(card.key)} />
+                <Clock run={!busy} card={card} onEnd={() => drop(card.key)} />
                 <Look card={card} typing={typing === card.key} onTyping={(on) => setTyping(on ? card.key : null)} onGone={() => done(card)} />
               </motion.div>
             );
