@@ -608,12 +608,13 @@ export class MockEngine implements Transport {
     return { name: 'Around Cairo', owner: 'Lanner demo', favorite: this.stickersKept.get(input.accountId)?.has(url) ?? false };
   }
 
-  async setStickerFavorite(input: { accountId: AccountId; id: string; on: boolean }): Promise<void> {
+  async setStickerFavorite(input: { accountId: AccountId; id: string; on: boolean }): Promise<{ onPhone: boolean }> {
     const url = this.stickerUrl(input);
     const kept = this.stickersKept.get(input.accountId) ?? new Set<string>();
     if (input.on) kept.add(url);
     else kept.delete(url);
     this.stickersKept.set(input.accountId, kept);
+    return { onPhone: true };
   }
 
   async searchGifs(input: { accountId: AccountId; query?: string; cursor?: string }): Promise<GifPage> {

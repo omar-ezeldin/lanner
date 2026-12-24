@@ -83,8 +83,18 @@ func (a *managedAccount) keptSticker(id string) (k keptSticker, ok bool) {
 func (a *managedAccount) keep(news map[string]func(*keptSticker)) {
 	a.shelf.with(a.dir, func() bool {
 		for id, change := range news {
-			k := a.shelf.Kept[id]
+			k, known := a.shelf.Kept[id]
 			change(&k)
+			if !known && k.SHA != "" {
+				// The same picture under another file: it was sent up again
+				for other, before := range a.shelf.Kept {
+					if before.SHA == k.SHA {
+						change(&before)
+						id, k = other, before
+						break
+					}
+				}
+			}
 			if k.Favorite.IsZero() && k.Used.IsZero() {
 				delete(a.shelf.Kept, id)
 			} else {
@@ -409,29 +419,31 @@ func (m *Manager) oldSounds(acc *managedAccount) {
 	acc.shelf.with(acc.dir, func() bool { acc.shelf.Sounds = true; return true })
 }
 
-// SetStickerFavorite keeps a sticker, or lets go of it. Only on this computer: the phone isn't told.
-func (m *Manager) SetStickerFavorite(ctx context.Context, accountID, id string, on bool) error {
+// SetStickerFavorite keeps a sticker, or lets go of it, here and on the phone. It counts here also when the phone
+// can't be told; onPhone says whether it was.
+func (m *Manager) SetStickerFavorite(ctx context.Context, accountID, id string, on bool) (onPhone bool, err error) {
 	acc, err := m.getAccount(accountID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	key, raw, sha, err := acc.stickerKey(id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if _, kept := acc.keptSticker(key); on && !kept {
 		path, err := m.StickerFile(ctx, accountID, id)
 		if err != nil {
-			return err
+			return false, err
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
+			return false, domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
 		}
 		if err := acc.putSticker(key, data); err != nil {
-			return err
+			return false, err
 		}
 	}
+	before, _ := acc.keptSticker(key)
 	acc.keep(map[string]func(*keptSticker){key: func(k *keptSticker) {
 		k.Favorite = time.Time{}
 		if on {
@@ -441,7 +453,30 @@ func (m *Manager) SetStickerFavorite(ctx context.Context, accountID, id string, 
 			k.Raw, k.SHA = raw, cmp.Or(sha, k.SHA)
 		}
 	}})
-	return nil
+	phone := acc.phone()
+	k, was := acc.keptSticker(key)
+	if !was {
+		k = before
+	}
+	if phone == nil {
+		return false, nil
+	}
+	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	defer stop()
+	var picture []byte
+	if on {
+		path, err := m.StickerFile(ctx, accountID, key)
+		if err != nil {
+			return false, nil
+		}
+		if picture, err = os.ReadFile(path); err != nil || len(picture) == 0 {
+			return false, nil
+		}
+		sum := sha256.Sum256(picture)
+		k.SHA = hex.EncodeToString(sum[:])
+		acc.keep(map[string]func(*keptSticker){key: func(k *keptSticker) { k.SHA = hex.EncodeToString(sum[:]) }})
+	}
+	return phone.FavoriteSticker(ctx, k, picture) == nil, nil
 }
 
 // StickerInfo says what a sticker is called and who made it, as its file has it.
@@ -561,6 +596,9 @@ func (a *WhatsmeowAdapter) AskStickers(ctx context.Context) error {
 
 func (a *WhatsmeowAdapter) favoriteSticker(index []string, action *waSyncAction.StickerAction, at time.Time) {
 	key := hex.EncodeToString(action.GetFileEncSHA256())
+	if key == "" && len(index) > 1 && !action.GetIsFavorite() {
+		key = "without " + index[1] // taken out: only the sum of the picture is told
+	}
 	if a.callbacks.OnStickers == nil || key == "" || action.GetIsLottie() || !shown(action.GetMimetype()) {
 		return
 	}
@@ -576,7 +614,9 @@ func (a *WhatsmeowAdapter) favoriteSticker(index []string, action *waSyncAction.
 			k.Favorite = at
 		}
 		// Not asked for when loading: whether that is the picture's own sum isn't documented
-		k.fill(action.DirectPath, action.URL, action.MediaKey, action.FileEncSHA256, nil, action.GetWidth(), action.GetHeight(), action.GetAudio())
+		if action.GetDirectPath() != "" || len(k.Raw) == 0 {
+			k.fill(action.DirectPath, action.URL, action.MediaKey, action.FileEncSHA256, nil, action.GetWidth(), action.GetHeight(), action.GetAudio())
+		}
 		k.SHA = cmp.Or(k.SHA, hex.EncodeToString(sha))
 	}})
 }

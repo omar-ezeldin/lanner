@@ -745,8 +745,8 @@ export class WsTransport implements Transport {
     return this.request<StickerInfo>('GET', '/api/stickers/info', { query: input });
   }
 
-  async setStickerFavorite(input: { accountId: AccountId; id: string; on: boolean }): Promise<void> {
-    await this.request('POST', '/api/stickers/favorite', { body: input });
+  setStickerFavorite(input: { accountId: AccountId; id: string; on: boolean }): Promise<{ onPhone: boolean }> {
+    return this.request('POST', '/api/stickers/favorite', { body: input });
   }
 
   searchGifs(input: { accountId: AccountId; query?: string; cursor?: string }): Promise<GifPage> {

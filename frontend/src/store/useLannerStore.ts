@@ -2305,7 +2305,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
     setStickerFavorite: async (id, on) => {
       const accountId = get().activeAccountId;
-      if (accountId) await ensureTransport().setStickerFavorite({ accountId, id, on });
+      if (!accountId) return;
+      const { onPhone } = await ensureTransport().setStickerFavorite({ accountId, id, on });
+      if (!onPhone) get().showNotice(on ? 'Saved here, but your phone couldn’t be told' : 'Removed here, but your phone couldn’t be told');
     },
 
     setFace: (face) => set({ face }),

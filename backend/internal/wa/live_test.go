@@ -515,7 +515,7 @@ func TestStickers(t *testing.T) {
 	if err != nil || acc.store.SetFile("S1", blob.SHA256) != nil {
 		t.Fatal(err)
 	}
-	if err := m.SetStickerFavorite(ctx, "acc", "S1", true); err != nil {
+	if _, err := m.SetStickerFavorite(ctx, "acc", "S1", true); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := m.StickerInfo(ctx, "acc", "S1"); err != nil || info != (domain.StickerInfo{Name: "Cats", Owner: "Ben", Favorite: true}) {
@@ -535,7 +535,7 @@ func TestStickers(t *testing.T) {
 	if _, err := m.StickerFile(ctx, "acc", "../../settings"); err == nil {
 		t.Fatal("a path was taken")
 	}
-	if err := m.SetStickerFavorite(ctx, "acc", key, false); err != nil {
+	if _, err := m.SetStickerFavorite(ctx, "acc", key, false); err != nil {
 		t.Fatal(err)
 	}
 	if info, _ := m.StickerInfo(ctx, "acc", "S1"); info.Favorite {

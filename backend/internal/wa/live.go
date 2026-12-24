@@ -60,6 +60,7 @@ type Phone interface {
 	Join(ctx context.Context, link string) (chat domain.ChatDetails, in bool, err error)
 	SetProfile(ctx context.Context, c domain.ProfileChange) error
 	Sticker(ctx context.Context, raw []byte) ([]byte, error)
+	FavoriteSticker(ctx context.Context, k keptSticker, picture []byte) error
 	StickerAgain(ctx context.Context, raw, sum []byte) ([]byte, error)
 	AskStickers(ctx context.Context) error
 	AskPeople(ctx context.Context) error

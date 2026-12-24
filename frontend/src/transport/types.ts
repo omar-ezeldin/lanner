@@ -870,8 +870,8 @@ export interface Transport {
   listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]>;
   /** `id`: a sticker's, or that of a message with one. */
   getStickerInfo(input: { accountId: AccountId; id: string }): Promise<StickerInfo>;
-  /** Kept on this computer; the phone isn't told. */
-  setStickerFavorite(input: { accountId: AccountId; id: string; on: boolean }): Promise<void>;
+  /** Here and on the phone. It counts here also when the phone can't be told: then `onPhone` is false. */
+  setStickerFavorite(input: { accountId: AccountId; id: string; on: boolean }): Promise<{ onPhone: boolean }>;
 
   /** GIFs to send; no `query` gives the popular ones. `UNAUTHORIZED`: the key was not accepted. */
   searchGifs(input: { accountId: AccountId; query?: string; cursor?: string }): Promise<GifPage>;

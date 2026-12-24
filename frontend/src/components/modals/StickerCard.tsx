@@ -81,7 +81,7 @@ function Body({ sticker }: { sticker: StickerShown }) {
           </span>
         </Swap>
       </Button>
-      <p className="pt-3 text-[12px] leading-4 text-ink2">Saved on this computer. Your phone’s favorites don’t change.</p>
+      <p className="pt-3 text-[12px] leading-4 text-ink2">Your phone’s favorites change too.</p>
     </div>
   );
 }

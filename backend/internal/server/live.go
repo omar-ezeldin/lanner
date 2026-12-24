@@ -107,7 +107,8 @@ func (s *Server) registerLiveRoutes() {
 			On            bool
 		}
 		if decodeJSON(w, r, &in) {
-			done(w, s.mgr.SetStickerFavorite(r.Context(), in.AccountID, in.ID, in.On))
+			onPhone, err := s.mgr.SetStickerFavorite(r.Context(), in.AccountID, in.ID, in.On)
+			answer(w)(map[string]bool{"onPhone": onPhone}, err)
 		}
 	})
 	s.mux.HandleFunc("GET /api/sticker", s.handleSticker)
