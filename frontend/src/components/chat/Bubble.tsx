@@ -55,6 +55,24 @@ export interface GrownFrom {
   height: number;
 }
 
+/** Pale at first, solid from left to right as the file goes out. What is still pale lies under this veil. */
+function Filling({ id, status }: { id: string; status: MessageRecord['status'] }) {
+  const sending = status === 'sending';
+  const failed = status === 'failed';
+  const done = useLannerStore((s) => (sending || failed ? (s.uploads[id] ?? 0) : 100));
+  return (
+    <span
+      role={sending ? 'progressbar' : undefined}
+      aria-label={sending ? 'Sending the file' : undefined}
+      aria-valuenow={sending ? done : undefined}
+      aria-hidden={!sending}
+      className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[inherit]"
+    >
+      <span className="filling absolute inset-0 origin-right bg-bg" style={{ transform: `scaleX(${1 - done / 100})`, opacity: failed ? 0 : undefined }} />
+    </span>
+  );
+}
+
 /** On a voice message: heard or not. Filled and blue when it was, so it doesn't rest on the colour. */
 function Heard({ fromMe, on }: { fromMe: boolean; on: boolean }) {
   const words = fromMe ? (on ? 'Played' : 'Not played yet') : on ? 'You listened to it' : 'You have not listened to it yet';
@@ -162,6 +180,10 @@ export const Bubble = memo(function Bubble({
   const wide = photo || Boolean(page);
   const voice = !deleted ? message.voiceNote : undefined;
   const poll = !deleted && message.poll;
+  // Seen on its way: its file fills it while it goes out. A sticker has no box to fill
+  const wasSending = useRef(false);
+  if (fromMe && message.status === 'sending') wasSending.current = true;
+  const fills = wasSending.current && !deleted && !sticker && Boolean(media || voice);
   const whole = deleted || poll ? '' : message.body.trim();
   const [more, setMore] = useState(() => readOn.get(message.id) ?? 0);
   const cut = useMemo(() => shorten(whole, more), [whole, more]);
@@ -335,7 +357,7 @@ export const Bubble = memo(function Bubble({
           className={cn(
             'bubble relative max-w-full min-w-0 rounded-[10px] text-ink',
             highlighted && 'bubble-lit',
-            fromMe && message.status === 'sending' && 'bubble-sending',
+            fromMe && message.status === 'sending' && (fills ? 'bubble-filling' : 'bubble-sending'),
             tail && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
             wide
               ? 'p-0'
@@ -361,6 +383,7 @@ export const Bubble = memo(function Bubble({
             </span>
           )}
           {tail && !(sticker && !quote) && <Tail fromMe={fromMe} />}
+          {fills && <Filling id={message.id} status={message.status} />}
           <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', (wide || link) && 'w-[340px] max-w-full')}>
             <div
               className={cn(

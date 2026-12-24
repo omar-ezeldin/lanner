@@ -683,7 +683,8 @@ export const Timeline = memo(function Timeline({
       stickToBottomRef.current = true;
     }
     setFreshIds((prev) => new Set([...prev, ...newlyAdded]));
-    newlyAdded.forEach(bubbleComes);
+    // With the frame that first shows them: a photo takes a few to draw
+    window.requestAnimationFrame(() => newlyAdded.forEach(bubbleComes));
     for (const id of newlyAdded) {
       const timer = window.setTimeout(() => {
         handleEntranceComplete(id);

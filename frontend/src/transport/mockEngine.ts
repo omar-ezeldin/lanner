@@ -79,6 +79,7 @@ type EventPayloadWithoutMeta =
   | Omit<Extract<TransportEvent, { type: 'message.updated' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'message.deleted' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'message.status' }>, 'seq' | 'emittedAt'>
+  | Omit<Extract<TransportEvent, { type: 'message.progress' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'message.info' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'backup.progress' }>, 'seq' | 'emittedAt'>
   | Omit<Extract<TransportEvent, { type: 'backup.completed' }>, 'seq' | 'emittedAt'>
@@ -1467,9 +1468,18 @@ export class MockEngine implements Transport {
     }
 
     // Delivery receipt progression: sending -> sent -> delivered -> read
-    const stepSent = this.fastTimers ? 15 : 280;
-    const stepDelivered = this.fastTimers ? 30 : 720;
-    const stepRead = this.fastTimers ? 45 : 1350;
+    // A file takes its time, about 4 MB a second
+    const size = message.media?.fullUrl?.startsWith('blob:') ? (message.media.sizeBytes ?? 0) : 0;
+    const upload = this.fastTimers ? 0 : Math.min(20_000, size / 4_000);
+    for (let at = 120; at < upload; at += 120) {
+      this.scheduleTimer(() => {
+        if (message.deleted) return;
+        this.emit({ type: 'message.progress', accountId: input.accountId, chatId: input.chatId, messageId, progress: Math.min(99, Math.round((at / upload) * 100)) });
+      }, at);
+    }
+    const stepSent = (this.fastTimers ? 15 : 280) + upload;
+    const stepDelivered = (this.fastTimers ? 30 : 720) + upload;
+    const stepRead = (this.fastTimers ? 45 : 1350) + upload;
 
     const updateStatus = (status: MessageStatus) => {
       if (message.deleted) {
@@ -1517,7 +1527,7 @@ export class MockEngine implements Transport {
     }, stepDelivered);
     // Slow enough to be watched in "Message info", unless an answer comes at once
     const answers = !this.disableAutoReply && Boolean(AUTO_REPLIES[input.chatId]);
-    const firstRead = this.fastTimers || (answers && !chat.isGroup) ? stepRead : 6_000;
+    const firstRead = this.fastTimers || (answers && !chat.isGroup) ? stepRead : 6_000 + upload;
     if (!info.people) {
       this.scheduleTimer(() => {
         tell(() => (info.readAt = now()))();

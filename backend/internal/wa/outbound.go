@@ -258,7 +258,7 @@ func optional(s string) *string {
 func (a *WhatsmeowAdapter) buildFile(ctx context.Context, input domain.SendMessageInput, body string, ci *waE2E.ContextInfo) (*waE2E.Message, error) {
 	data := input.File
 	up := func(kind whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
-		resp, err := a.cli.Upload(ctx, data, kind)
+		resp, err := a.cli.Upload(withProgress(ctx, input.Progress), data, kind)
 		if err != nil {
 			return resp, domain.NewTransportError(domain.ErrCodeInternal, fmt.Sprintf("the file wasn't uploaded: %v", err), true)
 		}

@@ -108,6 +108,7 @@ func NewWhatsmeowAdapter(ctx context.Context, accountID, accountDir string, call
 	a := &WhatsmeowAdapter{accountID: accountID, db: db, container: container, callbacks: callbacks, options: options}
 	a.usernames.load(filepath.Join(accountDir, "usernames.json"))
 	a.cli = whatsmeow.NewClient(device, waLog.Noop)
+	a.cli.SetMediaHTTPClient(&http.Client{Transport: counting{http.DefaultTransport.(*http.Transport).Clone()}})
 	a.cli.InitialAutoReconnect = true
 	a.cli.AddEventHandler(a.handleEvent)
 	return a, nil

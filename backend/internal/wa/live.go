@@ -860,8 +860,13 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	}
 	// Its own time: a closed window doesn't stop a message on its way
 	go func() {
-		ctx, stop := context.WithTimeout(context.Background(), 10*time.Minute)
+		ctx, stop := context.WithTimeout(context.Background(), uploadTime(len(input.File)))
 		defer stop()
+		if len(input.File) > 0 {
+			input.Progress = percent(func(p int) {
+				m.Emit(domain.TransportEvent{Type: "message.progress", AccountID: input.AccountID, ChatID: input.ChatID, MessageID: id, Progress: &p})
+			})
+		}
 		// Sent before its preview was there: the message waits a moment for it, and goes without if it takes long
 		if input.LinkURL != "" && input.Link == nil {
 			short, stop := context.WithTimeout(ctx, linkWait)

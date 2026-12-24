@@ -276,6 +276,8 @@ export interface LannerState {
   micReady: boolean;
   /** Short sounds in the chat. */
   sounds: boolean;
+  /** How much of a message's file has gone out, in percent. */
+  uploads: Record<MessageId, number>;
   setSounds: (on: boolean) => void;
   voiceInView: string | null;
   /** Played since the app was opened. */
@@ -592,6 +594,7 @@ function createInitialDataState() {
     soundDelays: savedSoundDelays(),
     micReady: savedMicReady(),
     sounds: savedSounds(),
+    uploads: {} as Record<string, number>,
     voiceInView: null as string | null,
     heardVoice: {} as Record<string, true>,
   };
@@ -1163,7 +1166,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
               : prev.typingByChat;
           const shown = current?.find((m) => m.id === event.message.id);
           if (current && shown?.fromMe && shown.status === 'sending') {
-            return { messagesByChat: { ...prev.messagesByChat, [event.chatId]: current.map((m) => (m === shown ? event.message : m)) } };
+            // Its picture is on screen from this window: not a second time from the engine while it is on its way
+            const { media } = event.message;
+            const { fullUrl, thumbUrl } = shown.media ?? {};
+            const now = media && fullUrl?.startsWith('blob:') ? { ...event.message, media: { ...media, fullUrl, thumbUrl: thumbUrl ?? media.thumbUrl } } : event.message;
+            return { messagesByChat: { ...prev.messagesByChat, [event.chatId]: current.map((m) => (m === shown ? now : m)) } };
           }
           if (!current || shown) {
             return typingByChat === prev.typingByChat ? prev : { typingByChat };
@@ -1255,6 +1262,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (event.accountId === state.activeAccountId && state.infoFor?.id === event.messageId) {
           set({ infoNow: event.info });
         }
+        return;
+      }
+
+      case 'message.progress': {
+        if (event.accountId === state.activeAccountId) set((prev) => ({ uploads: { ...prev.uploads, [event.messageId]: event.progress } }));
         return;
       }
 
@@ -1952,13 +1964,13 @@ export const useLannerStore = create<LannerState>((set, get) => {
         }
       };
 
-      // Text is there with the key press, pale until WhatsApp has it. Files are handed over first.
+      // It is there with the key press, pale until WhatsApp has it. A recording stays in the box until it is handed over.
       const account = get().accounts.find((a) => a.id === activeAccountId);
       const id = newMessageId();
       if (activeChatId === get().activeChatId && get().messagesByChat[activeChatId]) withBubble.set(id, 'sent');
       else sound('sent');
       const early =
-        !options?.kind && !options?.media && !options?.voiceNote && !options?.poll &&
+        (!options?.kind || options.media) && !options?.voiceNote && !options?.poll &&
         account?.connectionState === 'connected' && Boolean(get().messagesByChat[activeChatId]);
       if (early) {
         const quoted = composer.targetMessage?.quoted;
@@ -1968,8 +1980,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
           accountId: activeAccountId,
           senderId: 'me',
           fromMe: true,
-          kind: 'text',
+          kind: options?.kind ?? 'text',
           body: body.trim(),
+          media: options?.media && { ...options.media, mediaId: id },
           dir: detectTextDirection(body),
           status: 'sending',
           reactions: [],
@@ -2053,6 +2066,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
             [chatId]: (prev.messagesByChat[chatId] ?? []).map((m) => (m.id === messageId ? { ...m, status } : m)),
           },
         }));
+      set((prev) => ({ uploads: { ...prev.uploads, [messageId]: 0 } }));
       mark('sending');
       try {
         await ensureTransport().resendMessage({ accountId, chatId, messageId });

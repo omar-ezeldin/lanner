@@ -188,6 +188,10 @@ Lanner shows the computer's own emoji, unless the person chooses a font file in 
 
 `.behind` lays `--c-behind` over Lanner, so the chat stays there, only darker, in both themes. The top and bottom edges are darker still, where the viewer's own words and buttons are. A click beside the picture or the page closes it (`lib/clickBeside.ts`); a drag that ends there doesn't.
 
+### A file on its way
+
+The bubble is there at once, pale. It turns solid from left to right as the file goes out: a veil in the chat's colour over it gives way (`.filling`, only `transform`). What it shows is measured (`message.progress`), and the last bit waits for WhatsApp's answer. When it fails the veil fades: a full sweep would say that it was sent. A sticker has no box to fill and is only pale.
+
 ### Sounds
 
 Four, all short and quiet: a message goes out, one comes into the open chat, one isn’t sent, and a notification. None when recording starts: the microphone would hear it. None into a recording, a call or a voice message, and none for muted chats. Both switches are in Settings (Chats, Notifications). The first two start together with their bubble (`bubbleComes`), so the loudest part is heard as it lands. They are pops made with the mouth, recorded for Lanner and only cleaned: one, another, both after each other, and one backwards when it failed.

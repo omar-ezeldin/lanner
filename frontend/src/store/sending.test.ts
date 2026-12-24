@@ -32,6 +32,20 @@ describe('sending', () => {
     expect(useLannerStore.getState().composer.draftByChat[CHAT]).toBe('next');
   });
 
+  it('shows a file at once, from this window, and how much of it has gone out', async () => {
+    const before = list().length;
+    const emit = (e: object) => (engine as unknown as { emit: (e: object) => void }).emit(e);
+    const media = { kind: 'document' as const, mimeType: 'application/zip', fileName: 'a.zip', sizeBytes: 9, fullUrl: 'blob:here' };
+    const sending = useLannerStore.getState().sendMessage('', { kind: 'document', media });
+    expect(list()).toHaveLength(before + 1);
+    const { id, accountId } = list().at(-1)!;
+    expect(list().at(-1)).toMatchObject({ kind: 'document', status: 'sending', media: { fullUrl: 'blob:here' } });
+    await sending;
+    expect(list()).toHaveLength(before + 1);
+    emit({ type: 'message.progress', accountId, chatId: CHAT, messageId: id, progress: 40 });
+    expect(useLannerStore.getState().uploads[id]).toBe(40);
+  });
+
   it('takes it back when it never left', async () => {
     const before = list().length;
     engine.sendMessage = () => Promise.reject(new LannerTransportError({ code: 'STORAGE', message: 'no', retryable: true }));

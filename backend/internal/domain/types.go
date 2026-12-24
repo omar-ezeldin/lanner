@@ -602,6 +602,8 @@ type SendMessageInput struct {
 	SoundMime      string         `json:"-"`
 	Raw            []byte         `json:"-"` // forwarded: the file is on WhatsApp's servers already
 	DisappearAfter uint32         `json:"-"`
+	// Progress hears how much of the file has gone out.
+	Progress func(sent, total int64) `json:"-"`
 }
 
 // SearchHit represents an FTS5 search result item.

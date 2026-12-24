@@ -438,6 +438,22 @@
   opacity: 0.7;
 }
 
+/* A file on its way: a veil over the bubble gives way to the right. */
+.filling {
+  opacity: 0.55;
+  transition:
+    transform calc(240ms * var(--slow, 1)) linear,
+    opacity 200ms var(--ease);
+}
+
+.bubble-tail {
+  transition: opacity 200ms var(--ease);
+}
+
+.bubble-filling > .bubble-tail {
+  opacity: 0.45;
+}
+
 /* A pale photo would run into the pale chat. */
 [data-theme='alabaster'] .photo-edge {
   filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.45));
