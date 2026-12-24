@@ -725,7 +725,7 @@ func (a *WhatsmeowAdapter) Download(ctx context.Context, m domain.MessageRecord,
 		return nil, err
 	}
 	data, err := a.fetch(ctx, &msg)
-	if !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith403) && !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) && !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
+	if !noLonger(err) {
 		return data, err
 	}
 	gone := domain.NewTransportError(domain.ErrCodeNotFound, "this file is no longer on your phone", false)

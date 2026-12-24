@@ -389,7 +389,7 @@ func serve(w http.ResponseWriter, r *http.Request, path string) {
 		writeTransportError(w, err)
 		return
 	}
-	http.ServeContent(w, r, "", st.ModTime(), f)
+	http.ServeContent(w, r, "", st.ModTime(), seeThrough(f))
 }
 
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {

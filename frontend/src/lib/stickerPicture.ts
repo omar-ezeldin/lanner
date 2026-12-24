@@ -17,3 +17,9 @@ export async function pictureFromStart(url: string): Promise<string | null> {
     return null;
   }
 }
+
+/**
+ * Until Canary 35 some moving stickers came with a wrong head and were smeared (seeThrough, in the engine). The browser
+ * keeps files for a year; asked in this way it fetches them once more.
+ */
+export const stickerPicture = (url: string | undefined): string | undefined => (url?.startsWith('/api/') ? `${url}&mended=1` : url);

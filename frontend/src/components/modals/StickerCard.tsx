@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Swap } from '@/components/ui/Swap';
+import { stickerPicture } from '@/lib/stickerPicture';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { StickerInfo, StickerShown } from '@/transport';
 
@@ -51,7 +52,7 @@ function Body({ sticker }: { sticker: StickerShown }) {
 
   return (
     <div className="flex flex-col items-center px-6 pt-1 pb-6 text-center">
-      <img src={sticker.url} alt={sticker.label} width={200} height={200} draggable={false} className="h-[200px] w-[200px] object-contain" />
+      <img src={stickerPicture(sticker.url)} alt={sticker.label} width={200} height={200} draggable={false} className="h-[200px] w-[200px] object-contain" />
       {/* Its height is there from the start, so nothing moves when the name comes */}
       <div className="flex min-h-[76px] w-full flex-col items-center justify-center py-3">
         {(info || failed) && (

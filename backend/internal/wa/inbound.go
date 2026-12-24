@@ -144,7 +144,7 @@ func ignored(chat types.JID) bool {
 }
 
 func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Message) {
-	if evt == nil || evt.Message == nil {
+	if evt == nil || evt.Message == nil || a.stickersAgain(evt) {
 		return
 	}
 	if evt.Info.Chat == types.StatusBroadcastJID {

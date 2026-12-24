@@ -178,7 +178,8 @@ func (m *Manager) Stickers(accountID string) ([]domain.ClipChoice, error) {
 }
 
 // StickerFile gives a sticker's picture: a kept one by its key, any other by its message. The phone
-// is never asked to send an old one again: a list of stickers must not be a burst of questions.
+// is asked to send a favorite up again when WhatsApp has deleted it, all that are missed in one request; never for
+// those of messages.
 func (m *Manager) StickerFile(ctx context.Context, accountID, id string) (string, error) {
 	acc, err := m.getAccount(accountID)
 	if err != nil {
@@ -230,6 +231,17 @@ func (m *Manager) StickerFile(ctx context.Context, accountID, id string) (string
 	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer stop()
 	data, err := phone.Sticker(ctx, raw)
+	if isKept && noLonger(err) {
+		sum, _ := hex.DecodeString(kept.SHA)
+		again, failed := phone.StickerAgain(ctx, raw, sum)
+		if failed != nil {
+			return "", failed
+		}
+		data, err = phone.Sticker(ctx, again)
+		if err == nil {
+			acc.keep(map[string]func(*keptSticker){id: func(k *keptSticker) { k.Raw = again }})
+		}
+	}
 	if err != nil {
 		return "", err
 	}

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Swap } from '@/components/ui/Swap';
 import { soundDelayOf, useLannerStore } from '@/store/useLannerStore';
 import { formatDuration } from '@/lib/format';
-import { pictureFromStart } from '@/lib/fromStart';
+import { pictureFromStart, stickerPicture } from '@/lib/stickerPicture';
 import { useVideoRetry } from '@/lib/useVideoRetry';
 import { prefersReducedMotion } from '@/motion/springs';
 import type { MediaAttachment, MessageRecord, StickerShown } from '@/transport';
@@ -116,7 +116,7 @@ export function Sticker({ message, media }: { message: MessageRecord; media: Med
         </span>
       ) : (
         <img
-          src={again ?? media.fullUrl ?? media.thumbUrl}
+          src={again ?? stickerPicture(media.fullUrl ?? media.thumbUrl)}
           alt=""
           width={160}
           height={160}
@@ -151,7 +151,7 @@ export function Sticker({ message, media }: { message: MessageRecord; media: Med
       sound.oncanplaythrough = () => ready();
       sound.onerror = no;
     });
-    const url = media.fullUrl ?? media.thumbUrl;
+    const url = stickerPicture(media.fullUrl ?? media.thumbUrl);
     // Both are ready first, then they begin together; the picture waits for a speaker that is late
     void Promise.all([url ? pictureFromStart(url) : null, heard]).then(async ([picture]) => {
       if (audio.current !== sound) return void (picture && URL.revokeObjectURL(picture));

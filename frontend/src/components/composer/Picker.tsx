@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
 import { GifSearch } from '@/components/composer/GifSearch';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
+import { stickerPicture } from '@/lib/stickerPicture';
 import { cn } from '@/lib/cn';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ClipChoice } from '@/transport';
@@ -165,7 +166,7 @@ export function Picker({
                         className="press relative aspect-square rounded-xl p-1.5 outline-none hover:bg-hover focus-visible:bg-hover"
                       >
                         <img
-                          src={clip.url}
+                          src={stickerPicture(clip.url)}
                           alt=""
                           loading="lazy"
                           decoding="async"
