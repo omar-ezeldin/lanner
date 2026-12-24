@@ -190,4 +190,4 @@ Lanner shows the computer's own emoji, unless the person chooses a font file in 
 
 ### Sounds
 
-Four, all short and quiet: a message goes out, one comes into the open chat, one isn’t sent, and a notification. None when recording starts: the microphone would hear it. None into a recording, a call or a voice message, and none for muted chats. Both switches are in Settings (Chats, Notifications). Cut from the “minimal” set of [UI SFX](https://github.com/romainsimon/uisfx) (sounds: CC0).
+Four, all short and quiet: a message goes out, one comes into the open chat, one isn’t sent, and a notification. None when recording starts: the microphone would hear it. None into a recording, a call or a voice message, and none for muted chats. Both switches are in Settings (Chats, Notifications). They are pops made with the mouth, recorded for Lanner and only cleaned: one, another, both after each other, and one backwards when it failed.
