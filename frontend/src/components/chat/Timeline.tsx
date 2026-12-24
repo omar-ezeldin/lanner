@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { hasWidePicture } from './LinkCard';
 import { Bubble, type ClusterPosition, type GrownFrom } from '@/components/chat/Bubble';
+import { useDragSelect } from '@/components/chat/useDragSelect';
 import { TYPING_BOX, TypingBubble, useTypingNow } from '@/components/chat/TypingBubble';
 import { formatDateSeparator, getDayKey } from '@/lib/format';
 import {
@@ -785,6 +786,28 @@ export const Timeline = memo(function Timeline({
 
   const virtualItems = virtualizer.getVirtualItems();
 
+  const between = (a: number, b: number): string[] => {
+    const can = (i: number) => {
+      const row = rows[i];
+      return row?.type === 'message' && !row.message.deleted && row.message.kind !== 'system' ? row.message.id : null;
+    };
+    const at = (y: number) => virtualizer.getVirtualItemForOffset(y)?.index ?? 0;
+    const [from, to] = [at(Math.min(a, b)), at(Math.max(a, b))];
+    const over: string[] = [];
+    for (let i = from; i <= to; i += 1) {
+      const id = can(i);
+      if (id) over.push(id);
+    }
+    if (over.length > 0) return a <= b ? over : over.reverse();
+    // Between two messages, on a day or below the last one: the nearest
+    for (let by = 1; by < rows.length; by += 1) {
+      const id = can(from - by) ?? can(to + by);
+      if (id) return [id];
+    }
+    return [];
+  };
+  const dragSelect = useDragSelect(scrollRef, between, { top: insetNow, bottom: insetBelow });
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/* The day, while scrolling */}
@@ -814,7 +837,14 @@ export const Timeline = memo(function Timeline({
         onScroll={handleScroll}
         onWheel={noteUserInput}
         onTouchMove={noteUserInput}
-        onPointerDown={noteUserInput}
+        onPointerDown={(e) => {
+          noteUserInput();
+          dragSelect(e);
+        }}
+        // From the empty space a drag chooses messages, not letters
+        onMouseDown={(e) => {
+          if (e.button === 0 && !(e.target as HTMLElement).closest('.bubble, button, a, input') && e.nativeEvent.offsetX < e.currentTarget.clientWidth) e.preventDefault();
+        }}
         onKeyDown={noteUserInput}
         role="log"
         aria-label="Message history"

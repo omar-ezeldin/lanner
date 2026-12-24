@@ -39,9 +39,10 @@ import { noteEmoji, recentEmoji } from '@/lib/recentEmoji';
 import { findEmoji, findPeople, mentionsIn, typedAt, type EmojiList, pairOf } from '@/lib/suggest';
 import { LIST_ID, Suggestions, optionId, type Suggestion } from '@/components/composer/Suggestions';
 import { useListenBack } from '@/lib/useListenBack';
-import { startRecording, whyNoMicrophone, type Recorder } from '@/lib/recorder';
+import { microphoneKnown, startRecording, whyNoMicrophone, type Recorder } from '@/lib/recorder';
 import { RecordingLine } from '@/components/composer/RecordingLine';
 import { useHoldSpace } from '@/lib/useHoldSpace';
+import { useReadyMicrophone } from '@/lib/useReadyMicrophone';
 import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
@@ -318,9 +319,26 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     () => () => {
       asked.current += 1;
       recorderRef.current?.cancel();
+      early.current?.drop();
     },
     [],
   );
+
+  useReadyMicrophone(useLannerStore((s) => s.micReady) && canWriteIn(chatId));
+  // Begun with the press of Space, before it is known whether it is held: the microphone takes its time
+  const early = useRef<{ starting: Promise<Recorder>; drop: () => void } | null>(null);
+  const beginEarly = () => {
+    if (!microphoneKnown()) return;
+    const off = new AbortController();
+    const starting = startRecording(off.signal);
+    const drop = () => {
+      off.abort();
+      starting.then((r) => r.cancel(), () => {});
+      early.current = null;
+    };
+    starting.catch(() => {}); // told by `record`, if it comes to that
+    early.current = { starting, drop };
+  };
 
   const record = (how: 'held' | 'running') => {
     const answering = isReplying ? target : null;
@@ -329,7 +347,9 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     setTake(how);
     setComposerMode('voice', answering);
     useLannerStore.getState().pauseVoiceNote();
-    startRecording().then(
+    const starting = early.current?.starting ?? startRecording();
+    early.current = null;
+    starting.then(
       (started) => {
         if (asked.current !== turn) return started.cancel();
         if (!letGoEarly.current) return setRecorder(started);
@@ -354,6 +374,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         setTake('paused');
       }
     },
+    { onDown: beginEarly, onDrop: () => early.current?.drop() },
   );
   const pause = () => {
     recorder?.pause();
@@ -389,9 +410,9 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   };
   // While it is paused: held it records again, tapped it goes on by itself
   const holdAgain = useHoldSpace(
-    () => goOn('held'),
+    () => {},
     () => pause(),
-    () => goOn('running'),
+    { onDown: () => goOn('held'), onTap: () => setTake((now) => (now === 'held' ? 'running' : now)), onDrop: () => pause() },
   );
 
   // Up in an empty box edits your last message; Up again goes further back, Down

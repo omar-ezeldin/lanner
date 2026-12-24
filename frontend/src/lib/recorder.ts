@@ -56,13 +56,71 @@ export function summarize(levels: number[], count = BUCKETS): number[] {
   });
 }
 
-/** Asks for the microphone the first time. The sound stays on this computer until it is sent. */
-export async function startRecording(): Promise<Recorder> {
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-    throw new DOMException('No microphone here', 'NotSupportedError');
+const GRANTED = 'lanner.mic-granted';
+/** True once it worked here: only then asking for it can't bring up a question. */
+export function microphoneKnown(): boolean {
+  try {
+    return localStorage.getItem(GRANTED) === '1';
+  } catch {
+    return false;
   }
-  const listen = () =>
-    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+}
+
+async function openMicrophone(): Promise<MediaStream> {
+  if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('No microphone here', 'NotSupportedError');
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  try {
+    localStorage.setItem(GRANTED, '1');
+  } catch {
+    // Then the first moment of a recording is asked for later, nothing more
+  }
+  return stream;
+}
+
+let ready: MediaStream | null = null;
+let readyTurn = 0;
+/**
+ * Holds the microphone open, so that a recording starts with the first word: opening it takes Windows about 300 ms.
+ * Nothing is recorded or kept by this. Rejects when there is none.
+ */
+export async function keepMicrophone(on: boolean): Promise<void> {
+  const mine = (readyTurn += 1);
+  if (!on) {
+    ready?.getTracks().forEach((t) => t.stop());
+    ready = null;
+    return;
+  }
+  const stream = await openMicrophone();
+  if (mine !== readyTurn) return stream.getTracks().forEach((t) => t.stop());
+  ready?.getTracks().forEach((t) => t.stop());
+  ready = stream;
+}
+
+/** An opened microphone gives plain silence at first, usually a moment only. */
+const MOST_SILENCE_MS = 1200;
+async function firstSound(ear: AnalyserNode, stop: () => boolean): Promise<void> {
+  const heard = new Float32Array(ear.fftSize);
+  const until = performance.now() + MOST_SILENCE_MS;
+  while (!stop() && performance.now() < until) {
+    ear.getFloatTimeDomainData(heard);
+    if (heard.some((v) => v !== 0)) return;
+    await new Promise((go) => setTimeout(go, 10));
+  }
+}
+
+/**
+ * Asks for the microphone the first time. The sound stays on this computer until it is sent.
+ * Ready once something is heard: what is said before that would be missing without a word.
+ */
+export async function startRecording(dropped?: AbortSignal): Promise<Recorder> {
+  if (typeof MediaRecorder === 'undefined') throw new DOMException('No microphone here', 'NotSupportedError');
+  /** Whether it was open already, and hears at once. */
+  let warm = false;
+  const listen = async () => {
+    const track = ready?.getAudioTracks()[0];
+    warm = track?.readyState === 'live';
+    return warm ? new MediaStream([track!.clone()]) : openMicrophone();
+  };
   let stream: MediaStream | null = await listen();
   let voice: MediaStreamAudioSourceNode | null = null;
   let context: AudioContext | undefined;
@@ -88,6 +146,8 @@ export async function startRecording(): Promise<Recorder> {
       voice.connect(mix);
     };
     plug();
+    if (!warm) await firstSound(ear, () => dropped?.aborted ?? false);
+    dropped?.throwIfAborted();
     const media = new MediaRecorder(mix.stream, { mimeType });
     const parts: Blob[] = [];
     media.ondataavailable = (e) => {
@@ -147,6 +207,8 @@ export async function startRecording(): Promise<Recorder> {
       if (mine !== turn) return back.getTracks().forEach((t) => t.stop());
       stream = back;
       plug();
+      if (!warm) await firstSound(ear, () => mine !== turn);
+      if (mine !== turn) return;
       media.resume();
       startStretch();
       since = performance.now();

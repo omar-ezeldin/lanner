@@ -18,6 +18,7 @@ import {
   MessageSquareText,
   MessagesSquare,
   Moon,
+  Mic,
   Move,
   Palette,
   PanelBottomClose,
@@ -30,6 +31,7 @@ import {
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { keepMicrophone, whyNoMicrophone } from '@/lib/recorder';
 import { SoundDelay } from '@/components/sidebar/SoundDelay';
 import { GifKey } from '@/components/composer/GifKey';
 import { EmojiFont } from '@/components/modals/EmojiFont';
@@ -292,7 +294,8 @@ function useKept(get: () => Promise<boolean>, set: (on: boolean) => Promise<void
 function Chats() {
   const voiceSpeed = useLannerStore((s) => s.voiceSpeeds.all);
   const demo = useLannerStore((s) => s.demo);
-  const { hasGifKey, setGifKey, showNotice, rehearseCall } = useLannerStore.getState();
+  const micReady = useLannerStore((s) => s.micReady);
+  const { hasGifKey, setGifKey, showNotice, rehearseCall, setMicReady } = useLannerStore.getState();
   const soundDelay = useLannerStore(soundDelayOf);
   const [delayOpen, setDelayOpen] = useState(false);
   useEffect(() => useLannerStore.getState().findSpeaker(), []);
@@ -326,6 +329,23 @@ function Chats() {
         ))}
       </Menu>
       <Row icon={<Headphones {...icon} />} title="Sound delay" value={`${soundDelay} ms`} onClick={() => setDelayOpen(true)} />
+      <Row
+        icon={<Mic {...icon} />}
+        title="Keep the microphone ready"
+        detail="Voice messages start at once. Windows shows it as in use while Lanner is in front."
+        on={micReady}
+        onClick={() => {
+          if (micReady) return setMicReady(false);
+          keepMicrophone(true).then(
+            () => {
+              // It works. The message box holds it from here (useReadyMicrophone)
+              void keepMicrophone(false);
+              setMicReady(true);
+            },
+            (error: unknown) => showNotice(whyNoMicrophone(error)),
+          );
+        }}
+      />
       <SoundDelay open={delayOpen} onClose={() => setDelayOpen(false)} />
       <Row icon={<ImagePlay {...icon} />} title="GIF search" value={gifKey ? 'On' : 'Needs a key'} onClick={() => setGifOpen(true)} />
       {createPortal(

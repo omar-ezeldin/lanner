@@ -1,4 +1,4 @@
-import { Copy, Forward, Info, Pin, PinOff, Star, StarOff, Trash2, X } from 'lucide-react';
+import { Copy, Download, Forward, Info, Pin, PinOff, Star, StarOff, Trash2, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { IconButton } from '@/components/ui/IconButton';
@@ -102,12 +102,13 @@ function Bar({ children }: { children: ReactNode }) {
 }
 
 function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageRecord[] }) {
-  const { setSelected, starMessage, pinMessage, setInfoFor, setForwarding, deleteMessages } = useLannerStore.getState();
+  const { setSelected, starMessage, pinMessage, setInfoFor, setForwarding, deleteMessages, saveFile } = useLannerStore.getState();
   const [deleteAt, setDeleteAt] = useState<MenuPoint | null>(null);
   const none = messages.length === 0;
   const only = messages.length === 1 ? messages[0] : undefined;
   const starred = !none && messages.every((m) => m.isStarred);
   const texts = messages.map((m) => m.body || m.media?.caption).filter(Boolean);
+  const files = messages.filter((m) => m.media?.fullUrl && m.kind !== 'sticker');
   const forEveryone = !none && !chat.isSelfChat && messages.every(canDeleteForEveryone);
   const remove = (scope: 'me' | 'everyone') => {
     setDeleteAt(null);
@@ -175,6 +176,19 @@ function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageReco
       >
         <Copy size={19} strokeWidth={1.75} aria-hidden="true" />
       </IconButton>
+      {files.length > 0 && (
+        <IconButton
+          label={files.length === 1 ? 'Save the file' : `Save ${files.length} files`}
+          className="content-in"
+          onClick={async () => {
+            setSelected(null);
+            // One after the other: each may ask where it should go
+            for (const m of files) await saveFile(m.media!.fullUrl!, m.media!.fileName ?? 'photo');
+          }}
+        >
+          <Download size={20} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
+      )}
       <IconButton label="Forward" disabled={none} onClick={() => setForwarding(messages)}>
         <Forward size={21} strokeWidth={1.75} aria-hidden="true" />
       </IconButton>

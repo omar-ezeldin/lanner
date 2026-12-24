@@ -160,6 +160,15 @@ export const voicePlace = (v: VoicePlaybackState): number =>
 const NO_VOICE = { activeMessageId: null, note: null, isPlaying: false, progress: 0, since: null };
 
 /** How late sound is heard where it is played now, in ms. */
+const MIC_READY_KEY = 'lanner.mic-ready';
+function savedMicReady(): boolean {
+  try {
+    return localStorage.getItem(MIC_READY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export const soundDelayOf = (s: Pick<LannerState, 'speaker' | 'soundDelays'>): number =>
   s.soundDelays[s.speaker.name] ?? (s.speaker.bluetooth ? BLUETOOTH_MS : 0);
 
@@ -256,6 +265,8 @@ export interface LannerState {
   voiceSpeeds: VoiceSpeeds;
   speaker: Speaker;
   soundDelays: SoundDelays;
+  /** Keeps the microphone open while Lanner is in front, so that a voice message starts at once. */
+  micReady: boolean;
   voiceInView: string | null;
   /** Played since the app was opened. */
   heardVoice: Record<string, true>;
@@ -461,6 +472,7 @@ export interface LannerState {
   /** Looks where sound is played now; headphones come and go. */
   findSpeaker: () => void;
   setSoundDelay: (ms: number) => void;
+  setMicReady: (on: boolean) => void;
   setVoiceSpeedForAll: (speed: VoiceSpeed) => void;
   /** The next speed, for this message alone. */
   cycleVoiceSpeed: (message: MessageRecord) => void;
@@ -565,6 +577,7 @@ function createInitialDataState() {
     voiceSpeeds: savedVoiceSpeeds(),
     speaker: { name: '', bluetooth: false } as Speaker,
     soundDelays: savedSoundDelays(),
+    micReady: savedMicReady(),
     voiceInView: null as string | null,
     heardVoice: {} as Record<string, true>,
   };
@@ -2875,6 +2888,15 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const soundDelays = { ...get().soundDelays, [get().speaker.name]: ms };
       saveSoundDelays(soundDelays);
       set({ soundDelays });
+    },
+
+    setMicReady: (micReady) => {
+      try {
+        localStorage.setItem(MIC_READY_KEY, micReady ? '1' : '0');
+      } catch {
+        // Then only until it is closed
+      }
+      set({ micReady });
     },
 
     setVoiceSpeedForAll: (all) => {

@@ -10,6 +10,8 @@ Written before the code; every screen is held to it. Colours and sizes live in `
 - **The one own thing**: the wallpaper, drawn from Lanner's name: the falcon and its desert, with palms, tents, lanterns, clay pots and moons.
 
 ## Behaviour
+- Dragging over the empty space beside the messages chooses them (`useDragSelect.ts`); the bar for them takes the place of the message box. From inside a bubble a drag marks letters, a double click beside it answers.
+- The microphone starts with the press of Space, before it is known whether it is held (`useHoldSpace.ts`). Settings can keep it open while Lanner is in front; off unless chosen.
 - Opening the app or a chat puts the cursor in the message box; a letter typed anywhere lands there.
 - No question where an undo can do it: archive, delete, mute.
 - Search in the list finds messages too.
