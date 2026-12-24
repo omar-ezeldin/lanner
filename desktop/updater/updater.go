@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -183,15 +184,26 @@ func (u *Updater) Check(ctx context.Context) (*Info, error) {
 func (u *Updater) find(ctx context.Context) (*Info, *Asset, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	base := u.cfg.WebURL + "/" + u.cfg.Repo + "/releases/latest/download"
+	releases := u.cfg.WebURL + "/" + u.cfg.Repo + "/releases"
+	places := []string{releases + "/latest/download"}
 	if u.cfg.Channel != "stable" {
-		tag, err := u.newestTag(ctx)
-		if err != nil || tag == "" {
+		tags, err := u.newestTags(ctx)
+		if err != nil {
 			return nil, nil, "", err
 		}
-		base = u.cfg.WebURL + "/" + u.cfg.Repo + "/releases/download/" + tag
+		places = nil
+		for _, tag := range tags[:min(len(tags), 4)] {
+			places = append(places, releases+"/download/"+tag)
+		}
 	}
-	raw, err := u.get(ctx, base+"/manifest.json", 1<<20)
+	// GitHub names a version some minutes before its files are built; until then the one before it is the newest
+	var raw []byte
+	base, err := "", errMissing
+	for _, base = range places {
+		if raw, err = u.get(ctx, base+"/manifest.json", 1<<20); !errors.Is(err, errMissing) {
+			break
+		}
+	}
 	if errors.Is(err, errMissing) {
 		return nil, nil, "", nil // nothing released yet
 	}
@@ -227,8 +239,8 @@ func (u *Updater) find(ctx context.Context) (*Info, *Asset, string, error) {
 	return info, asset, base, nil
 }
 
-// newestTag: test versions are marked as such on GitHub, so "latest" never shows them.
-func (u *Updater) newestTag(ctx context.Context) (string, error) {
+// newestTags, the newest first: test versions are marked as such on GitHub, so "latest" never shows them.
+func (u *Updater) newestTags(ctx context.Context) ([]string, error) {
 	// The page's own feed first: the API answers only 60 times an hour for everybody
 	// behind the same address, which one provider can share among many homes.
 	feed, err := u.get(ctx, u.cfg.WebURL+"/"+u.cfg.Repo+"/releases.atom", 4<<20)
@@ -237,8 +249,8 @@ func (u *Updater) newestTag(ctx context.Context) (string, error) {
 		for _, m := range feedTag.FindAllSubmatch(feed, -1) {
 			tags = append(tags, string(m[1]))
 		}
-		if best := u.newest(tags); best != "" {
-			return best, nil
+		if found := u.newest(tags); len(found) > 0 {
+			return found, nil
 		}
 	}
 	return u.newestFromAPI(ctx)
@@ -246,34 +258,40 @@ func (u *Updater) newestTag(ctx context.Context) (string, error) {
 
 var feedTag = regexp.MustCompile(`/releases/tag/([^"/<>?#]+)"`)
 
-func (u *Updater) newest(tags []string) string {
-	best := ""
+func (u *Updater) newest(tags []string) []string {
+	var found []string
 	for _, tag := range tags {
-		version := strings.TrimPrefix(tag, "v")
-		if !strings.Contains(version, "-"+u.cfg.Channel+".") || !safeName.MatchString(tag) {
-			continue
-		}
-		if best == "" || Newer(version, strings.TrimPrefix(best, "v")) {
-			best = tag
+		if strings.Contains(tag, "-"+u.cfg.Channel+".") && safeName.MatchString(tag) && !slices.Contains(found, tag) {
+			found = append(found, tag)
 		}
 	}
-	return best
+	slices.SortStableFunc(found, func(a, b string) int {
+		a, b = strings.TrimPrefix(a, "v"), strings.TrimPrefix(b, "v")
+		switch {
+		case Newer(a, b):
+			return -1
+		case Newer(b, a):
+			return 1
+		}
+		return 0
+	})
+	return found
 }
 
-func (u *Updater) newestFromAPI(ctx context.Context) (string, error) {
+func (u *Updater) newestFromAPI(ctx context.Context) ([]string, error) {
 	raw, err := u.get(ctx, u.cfg.APIURL+"/repos/"+u.cfg.Repo+"/releases?per_page=30", 4<<20)
 	if errors.Is(err, errMissing) {
-		return "", nil
+		return nil, nil
 	}
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var list []struct {
 		Tag   string `json:"tag_name"`
 		Draft bool   `json:"draft"`
 	}
 	if err := json.Unmarshal(raw, &list); err != nil {
-		return "", err
+		return nil, err
 	}
 	var tags []string
 	for _, r := range list {

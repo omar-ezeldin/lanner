@@ -101,6 +101,17 @@ func TestTheWholeWay(t *testing.T) {
 	}
 }
 
+func TestOneThatIsStillBeingBuilt(t *testing.T) {
+	s, ran := newShop(t), []string{}
+	s.release("0.1.0-canary.8", nil)
+	s.release("0.1.0-canary.9", nil)
+	s.tags = append(s.tags, "v0.1.0-canary.10")
+	u := s.updater(t, "0.1.0-canary.2", &ran)
+	if info, err := u.Check(context.Background()); err != nil || info == nil || info.Version != "0.1.0-canary.9" {
+		t.Fatalf("wanted the newest that is there, got %+v %v", info, err)
+	}
+}
+
 func TestNothingToDo(t *testing.T) {
 	s, ran := newShop(t), []string{}
 	u := s.updater(t, "0.2.0-canary.1", &ran)
