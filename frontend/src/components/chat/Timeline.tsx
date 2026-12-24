@@ -28,7 +28,7 @@ import {
   prefersReducedMotion,
   scaleTransitionForSlowMo,
 } from '@/motion/springs';
-import { useLannerStore, type NewFrom } from '@/store/useLannerStore';
+import { bubbleComes, useLannerStore, type NewFrom } from '@/store/useLannerStore';
 import type { MessageRecord } from '@/transport';
 
 const CLUSTER_WINDOW_MS = 5 * 60 * 1000;
@@ -683,6 +683,7 @@ export const Timeline = memo(function Timeline({
       stickToBottomRef.current = true;
     }
     setFreshIds((prev) => new Set([...prev, ...newlyAdded]));
+    newlyAdded.forEach(bubbleComes);
     for (const id of newlyAdded) {
       const timer = window.setTimeout(() => {
         handleEntranceComplete(id);

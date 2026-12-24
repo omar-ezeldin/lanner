@@ -6,7 +6,7 @@ import {
   type VoiceSpeed,
   type VoiceSpeeds,
 } from '@/lib/voiceSpeed';
-import { keepSounds, playSound, savedSounds, type Sound } from '@/lib/sounds';
+import { keepSounds, playSound, readySounds, savedSounds, type Sound } from '@/lib/sounds';
 import { BLUETOOTH_MS, saveSoundDelays, savedSoundDelays, type SoundDelays } from '@/lib/soundDelay';
 import type { StartStep } from '@/lib/starting';
 import type { Drawing } from '@/lib/marks';
@@ -799,6 +799,15 @@ function sound(name: Sound): void {
   if (s.sounds && (name === 'sent' || s.composer.mode !== 'voice') && !s.call && !s.voicePlayback.isPlaying) playSound(name);
 }
 
+/** Sounds that wait for their message's bubble: both start together. */
+const withBubble = new Map<string, Sound>();
+
+/** The list calls it as the bubble begins to move. */
+export function bubbleComes(messageId: string): void {
+  const name = withBubble.get(messageId);
+  if (name && withBubble.delete(messageId)) sound(name);
+}
+
 /** Is somebody in front of this window? */
 export const isLooking = () => typeof document === 'undefined' || (!document.hidden && document.hasFocus());
 
@@ -1109,6 +1118,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         clearTimeout(typingEnds.get(key));
         typingEnds.delete(key);
         const writes = now === 'typing' || now === 'recording';
+        if (writes && event.chatId === state.activeChatId && state.sounds && isLooking()) readySounds();
         if (writes) {
           const end = () =>
             set((prev) => ({ typingByChat: { ...prev.typingByChat, [chatId]: withoutTypist(prev.typingByChat[chatId], id) } }));
@@ -1132,7 +1142,15 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (event.accountId !== state.activeAccountId) {
           return;
         }
-        const known = state.messagesByChat[event.chatId]?.some((m) => m.id === event.message.id);
+        const heard =
+          !event.message.fromMe &&
+          event.message.kind !== 'system' &&
+          event.chatId === state.activeChatId &&
+          isLooking() &&
+          Date.now() - Date.parse(event.message.createdAt) < 60_000 &&
+          state.messagesByChat[event.chatId]?.every((m) => m.id !== event.message.id) &&
+          !state.chats.find((c) => c.id === event.chatId)?.isMuted;
+        if (heard) withBubble.set(event.message.id, 'here');
         set((prev) => {
           const current = prev.messagesByChat[event.chatId];
           // What they were writing is here, even if nobody says that they stopped
@@ -1166,8 +1184,6 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
         // Not while the window is somewhere behind: nobody has seen it then
         if (!event.message.fromMe && event.chatId === state.activeChatId && isLooking()) {
-          const fresh = !known && event.message.kind !== 'system' && Date.now() - Date.parse(event.message.createdAt) < 60_000;
-          if (fresh && !state.chats.find((c) => c.id === event.chatId)?.isMuted) sound('here');
           const transport = activeTransport;
           if (transport) {
             void transport
@@ -1910,7 +1926,6 @@ export const useLannerStore = create<LannerState>((set, get) => {
         return edited;
       }
 
-      sound('sent');
       set((s) => ({ sentFrom: { chatId: activeChatId }, newFrom: s.newFrom?.chatId === activeChatId ? null : s.newFrom }));
 
       const replyToMessageId =
@@ -1940,6 +1955,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
       // Text is there with the key press, pale until WhatsApp has it. Files are handed over first.
       const account = get().accounts.find((a) => a.id === activeAccountId);
       const id = newMessageId();
+      if (activeChatId === get().activeChatId && get().messagesByChat[activeChatId]) withBubble.set(id, 'sent');
+      else sound('sent');
       const early =
         !options?.kind && !options?.media && !options?.voiceNote && !options?.poll &&
         account?.connectionState === 'connected' && Boolean(get().messagesByChat[activeChatId]);
@@ -1990,6 +2007,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
               : undefined,
         });
       } catch (error) {
+        withBubble.delete(id);
         sound('failed');
         // It never left: back into the box with it
         if (early && get().activeAccountId === activeAccountId) {
@@ -2717,6 +2735,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
     },
 
     setDraft: (chatId, text) => {
+      if (text && get().sounds) readySounds();
       const { activeAccountId, composer } = get();
       const isEditingThisChat =
         composer.mode === 'edit' && composer.targetMessage?.chatId === chatId;
