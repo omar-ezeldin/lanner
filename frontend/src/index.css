@@ -36,7 +36,7 @@
   --c-star: #e3b45e;
   --c-danger: #ff8a80;
   --c-hangup: #c93a32;
-  --c-doodle: rgba(214, 255, 233, 0.045);
+  --c-doodle: rgba(214, 255, 233, 0.1);
   --c-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
   --c-scroll: rgba(226, 255, 240, 0.16);
 }
@@ -68,7 +68,7 @@
   --c-star: #8a5a0c;
   --c-danger: #b3261e;
   --c-hangup: #c93a32;
-  --c-doodle: rgba(24, 74, 46, 0.075);
+  --c-doodle: rgba(24, 74, 46, 0.16);
   --c-shadow: 0 8px 28px rgba(20, 44, 30, 0.18);
   --c-scroll: rgba(12, 48, 28, 0.2);
 }
@@ -463,12 +463,12 @@
   z-index: 0;
 }
 
-/* Lanner's wallpaper: feathers, nests, eggs, paper planes. One drawing, coloured
+/* Lanner's wallpaper: the falcon and its desert, with palms, tents, lanterns, pots. One drawing, coloured
    by the theme, on its own layer so scrolling never paints it again. */
 .wallpaper {
   background-color: var(--c-doodle);
-  -webkit-mask: url('/wallpaper.svg') 0 0 / 420px 420px;
-  mask: url('/wallpaper.svg') 0 0 / 420px 420px;
+  -webkit-mask: url('/wallpaper.svg') 0 0 / 560px 560px;
+  mask: url('/wallpaper.svg') 0 0 / 560px 560px;
 }
 
 .focus-ring:focus-visible,

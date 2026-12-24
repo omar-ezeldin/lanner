@@ -7,7 +7,7 @@ Written before the code; every screen is held to it. Colours and sizes live in `
 - **Genre**: quiet tool with WhatsApp's habits: green, bubbles, a drawn wallpaper, ticks.
 - **Colours**: green-tinted neutrals; one green, only for "do this", "new" and your own bubbles.
 - **Type**: Plus Jakarta Sans, IBM Plex Sans Arabic beside it. 12, 14, 15, 20 px. Weights 400 and 600.
-- **The one own thing**: the wallpaper, drawn from Lanner's name: feathers, nests, eggs, paper planes.
+- **The one own thing**: the wallpaper, drawn from Lanner's name: the falcon and its desert, with palms, tents, lanterns, clay pots and moons.
 
 ## Behaviour
 - Opening the app or a chat puts the cursor in the message box; a letter typed anywhere lands there.
