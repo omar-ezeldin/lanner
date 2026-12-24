@@ -1,22 +1,22 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Avatar } from '@/components/ui/Avatar';
 import { getBidiProps } from '@/lib/bidi';
+import { findWords } from '@/lib/findWords';
 import { formatSidebarTime, normalizeSearchText } from '@/lib/format';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary, SearchHit } from '@/transport';
 
 /** The words that were searched for stand out in the result. */
 export function Marked({ text, query }: { text: string; query: string }) {
-  const at = text.toLowerCase().indexOf(query.trim().toLowerCase());
-  if (at === -1 || !query.trim()) return text;
-  const end = at + query.trim().length;
-  return (
-    <>
-      {text.slice(0, at)}
-      <mark className="rounded-[3px] bg-green-soft font-semibold text-green-text">{text.slice(at, end)}</mark>
-      {text.slice(end)}
-    </>
-  );
+  const places = findWords(text, query);
+  if (places.length === 0) return text;
+  return places.map(([from, to], i) => (
+    <Fragment key={from}>
+      {text.slice(places[i - 1]?.[1] ?? 0, from)}
+      <mark className="rounded-[3px] bg-green-soft font-semibold text-green-text">{text.slice(from, to)}</mark>
+      {i === places.length - 1 && text.slice(to)}
+    </Fragment>
+  ));
 }
 
 interface SearchResultsProps {
@@ -97,7 +97,10 @@ export function SearchResults({ query, chats, onOpenChat, onOpenMessage }: Searc
           <button
             key={hit.messageId}
             type="button"
-            onClick={() => onOpenMessage(hit.chatId, hit.messageId)}
+            onClick={() => {
+              useLannerStore.setState({ found: { chatId: hit.chatId, query, messageId: hit.messageId } });
+              onOpenMessage(hit.chatId, hit.messageId);
+            }}
             className="focus-ring-in block w-full rounded-xl px-2.5 py-2 text-start hover:bg-hover"
           >
             <span className="flex items-baseline gap-2">

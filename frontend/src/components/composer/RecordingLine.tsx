@@ -16,8 +16,8 @@ const FADE = 28;
 const glide = cubicBezier(...GLIDE.ease);
 
 /**
- * A row of dots across the whole bar. What is said comes in at the right end as
- * bars, and the row moves left with the time. Paused, it becomes the whole
+ * It begins empty. What is said comes in at the right end as bars (a dot where
+ * nothing is), and the row moves left with the time, its beginning in front. Paused, it becomes the whole
  * recording, to listen to; going on turns it back. Drawn on a canvas: it changes
  * in every frame, whatever the screen's rate is.
  */
@@ -79,10 +79,10 @@ export function RecordingLine({
       if (calm && recorder?.live()) time = Math.floor(time / CALM_MS) * CALM_MS;
       const at = time / SLOT_MS;
       const levels = recorder?.levels ?? [];
-      for (let i = Math.ceil(at); ; i -= 1) {
+      for (let i = Math.ceil(at); i >= 0; i -= 1) {
         const x = width - (at - i) * STEP - BAR;
         if (x < -BAR) break;
-        const level = i >= 0 ? (levels[i] ?? 0) : 0;
+        const level = levels[i] ?? 0;
         const age = Math.max(0, Math.min(1, (time - i * SLOT_MS) / GROW_MS));
         const grown = calm ? 1 : 1 - (1 - age) ** 3;
         pen.globalAlpha = seen * Math.max(0, Math.min(1, x / FADE));
@@ -167,6 +167,7 @@ export function RecordingLine({
         'aria-valuemax': 100,
         // The box keeps the focus: Enter sends
         onPointerDown: (e: React.PointerEvent) => {
+          if (e.button !== 0) return;
           e.preventDefault();
           e.currentTarget.setPointerCapture?.(e.pointerId);
           press.current = { x: e.clientX, dragged: false };

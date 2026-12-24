@@ -108,7 +108,10 @@ function Body({ close, onNewChat, onOpenChat, onOpenMessage }: QuickSearchProps 
           title: hit.chatTitle,
           detail: hit.snippet,
           end: formatSidebarTime(hit.createdAt),
-          run: () => onOpenMessage(hit.chatId, hit.messageId),
+          run: () => {
+            useLannerStore.setState({ found: { chatId: hit.chatId, query: typed, messageId: hit.messageId } });
+            onOpenMessage(hit.chatId, hit.messageId);
+          },
         });
       }
     }

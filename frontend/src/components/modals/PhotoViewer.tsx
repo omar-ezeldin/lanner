@@ -7,14 +7,20 @@ import { VideoPlayer } from '@/components/modals/VideoPlayer';
 import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
 import { getBidiProps } from '@/lib/bidi';
+import { cn } from '@/lib/cn';
 import { copyPhoto, openFile, saveFile } from '@/lib/copy';
 import { formatSidebarTime } from '@/lib/format';
 import { canOpen } from '@/lib/openable';
-import { playGlide, prefersReducedMotion } from '@/motion/springs';
+import { WHOLE, within, zoomAt, type Places, type Zoom } from '@/lib/zoom';
+import { DRAG_FROM_PX, playGlide, prefersReducedMotion } from '@/motion/springs';
 import { photoToEdit, useLannerStore } from '@/store/useLannerStore';
 import type { MediaItem, MessageRecord } from '@/transport';
 
 const NOTHING: MediaItem[] = [];
+const LOOK: Record<string, [number, number]> = { ArrowLeft: [120, 0], ArrowRight: [-120, 0], ArrowUp: [0, 120], ArrowDown: [0, -120] };
+
+/** `none`, or nothing at all, moves nothing. */
+const partsOf = (style?: string): string[] => (!style || style === 'none' ? [] : style.split(' '));
 
 /** Where the same photo is on the page now, if it is in view. */
 function placeOf(mediaId: string): DOMRect | null {
@@ -114,7 +120,12 @@ function Viewer({
   const imgRef = useRef<HTMLElement>(null);
   const running = useRef<Animation[]>([]);
   const returnTo = useRef<Element | null>(null);
+  /** Closer than whole. How close is only on the photo itself: it changes in every frame. */
   const [zoomed, setZoomed] = useState(false);
+  const zoom = useRef<Zoom>(WHOLE);
+  const zooming = useRef<Animation | null>(null);
+  const roomRef = useRef<HTMLDivElement>(null);
+  const dragged = useRef(false);
 
   const index = photos.findIndex((p) => p.mediaId === id);
   const photo = photos[index]!;
@@ -124,10 +135,104 @@ function Viewer({
   );
   const [reactAt, setReactAt] = useState<MenuPoint | null>(null);
   const closeReact = useCallback(() => setReactAt(null), []);
+  const placesNow = (): Places | null => {
+    const img = imgRef.current;
+    const room = roomRef.current?.getBoundingClientRect();
+    if (!img || !room) return null;
+    const box = img.getBoundingClientRect();
+    // Where it would be whole: its size without the zoom, around the same middle
+    const now = getComputedStyle(img);
+    const [dx = 0, dy = 0] = partsOf(now.translate).map(parseFloat);
+    const by = parseFloat(partsOf(now.scale)[0] ?? '1');
+    const [width, height] = [box.width / by, box.height / by];
+    return {
+      photo: { left: box.left + box.width / 2 - dx - width / 2, top: box.top + box.height / 2 - dy - height / 2, width, height },
+      room,
+    };
+  };
+  /** The wheel and the hand are followed at once; a click and a key let it glide. */
+  const setZoom = (to: Zoom, glides = false) => {
+    const img = imgRef.current;
+    if (!img || photos[index]?.kind === 'video') return;
+    const now = getComputedStyle(img);
+    const from = { translate: now.translate, scale: now.scale };
+    zooming.current?.cancel();
+    zooming.current = null;
+    zoom.current = to;
+    img.style.translate = to.by === 1 ? '' : `${to.x}px ${to.y}px`;
+    img.style.scale = to.by === 1 ? '' : String(to.by);
+    if (glides && !prefersReducedMotion() && typeof img.animate === 'function') {
+      const end = { translate: `${to.x}px ${to.y}px`, scale: String(to.by) };
+      zooming.current = playGlide(img, [from, end], useLannerStore.getState().slowMo);
+    }
+    setZoomed(to.by > 1);
+  };
+  const zoomTo = (by: number, at: { clientX: number; clientY: number } | null, glides: boolean) => {
+    const places = placesNow();
+    if (places) setZoom(zoomAt(zoom.current, by, at && { x: at.clientX, y: at.clientY }, places), glides);
+  };
+  const moveBy = (dx: number, dy: number, glides: boolean) => {
+    const places = placesNow();
+    const { by, x, y } = zoom.current;
+    if (places) setZoom(within({ by, x: x + dx, y: y + dy }, places), glides);
+  };
+  /** A click goes there and back, a second one soon after always ends at the whole photo. */
+  const click = (e: React.MouseEvent) => {
+    if (dragged.current) return;
+    if (zoom.current.by > 1 || e.detail > 1) setZoom(WHOLE, true);
+    else zoomTo(2, e, true);
+  };
+  const drag = (e: React.PointerEvent<HTMLElement>) => {
+    dragged.current = false;
+    if (e.button !== 0 || zoom.current.by === 1) return;
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    let [x, y] = [e.clientX, e.clientY];
+    const move = (ev: PointerEvent) => {
+      // Let go where nobody saw it
+      if (ev.buttons === 0) return end();
+      if (!dragged.current && Math.hypot(ev.clientX - x, ev.clientY - y) < DRAG_FROM_PX) return;
+      dragged.current = true;
+      moveBy(ev.clientX - x, ev.clientY - y, false);
+      [x, y] = [ev.clientX, ev.clientY];
+    };
+    const end = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', end);
+      el.removeEventListener('pointercancel', end);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  };
+  const onWheel = useRef<(e: WheelEvent) => void>(() => {});
+  onWheel.current = (e) => {
+    if (photo.kind === 'video' || !isPresent) return;
+    // Not passive: Ctrl and the wheel would make all of Lanner larger
+    e.preventDefault();
+    const px = e.deltaY * (e.deltaMode === 1 ? 33 : 1);
+    // Two fingers on a trackpad come as Ctrl and very small steps
+    const by = e.ctrlKey ? Math.exp(-Math.max(-50, Math.min(50, px)) * 0.005) : Math.exp(-Math.max(-200, Math.min(200, px)) * 0.0015);
+    zoomTo(zoom.current.by * by, e, false);
+  };
+  useEffect(() => {
+    const room = roomRef.current;
+    if (!room) return;
+    const wheel = (e: WheelEvent) => onWheel.current(e);
+    room.addEventListener('wheel', wheel, { passive: false });
+    return () => room.removeEventListener('wheel', wheel);
+  }, []);
+  useEffect(() => {
+    // Another size of the window: its edges stay outside or at the room's
+    const fit = () => zoom.current.by > 1 && moveBy(0, 0, false);
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  });
+
   const step = (by: number) => {
     const next = photos[index + by];
     if (next) {
-      setZoomed(false);
+      setZoom(WHOLE, true);
       setReactAt(null);
       setLightboxMediaId(next.mediaId);
     }
@@ -146,6 +251,16 @@ function Viewer({
       const midway = running.current.some((a) => a.playState === 'running');
       const now = { transform: getComputedStyle(img).transform, opacity: getComputedStyle(back).opacity };
       for (const a of running.current) a.cancel();
+      // Closed while it was close: it is whole again from here on, and flies from what was seen
+      const { translate, scale } = getComputedStyle(img);
+      const close = partsOf(translate).length > 0 || partsOf(scale).length > 0;
+      zooming.current?.cancel();
+      zooming.current = null;
+      zoom.current = WHOLE;
+      img.style.translate = '';
+      img.style.scale = '';
+      const [zx = '0px', zy = '0px'] = partsOf(translate);
+      const seen = close ? `translate(${zx}, ${zy}) scale(${partsOf(scale)[0] ?? 1})` : 'none';
       const box = img.getBoundingClientRect();
       // Not loaded yet, or never: it has no size to fly with
       const from = prefersReducedMotion() || box.width < 8 || box.height < 8 ? null : placeOf(id);
@@ -154,7 +269,7 @@ function Viewer({
             from.top + from.height / 2 - box.top - box.height / 2
           }px) scale(${Math.max(from.width / box.width, from.height / box.height)})`
         : 'scale(0.94)';
-      const start = midway ? now.transform : isPresent ? away : 'none';
+      const start = midway ? now.transform : isPresent ? away : seen;
       const fade = midway ? now.opacity : isPresent ? '0' : '1';
       running.current = [
         playGlide(img, [{ transform: start }, { transform: isPresent ? 'none' : away }], slowMo),
@@ -196,6 +311,11 @@ function Viewer({
       if (e.key === 'Escape' && document.fullscreenElement) void document.exitFullscreen();
       else if (e.key === 'Escape') setLightboxMediaId(null);
       else if ((e.target as HTMLElement).closest('[role="slider"]')) return;
+      else if (!isVideo && (e.key === '+' || e.key === '=')) zoomTo(zoom.current.by * 1.5, null, true);
+      else if (!isVideo && e.key === '-') zoomTo(zoom.current.by / 1.5, null, true);
+      else if (!isVideo && e.key === '0') setZoom(WHOLE, true);
+      // Close, the arrows look around in the photo
+      else if (zoom.current.by > 1 && e.key in LOOK) moveBy(LOOK[e.key]![0], LOOK[e.key]![1], true);
       else if (e.key === 'ArrowLeft') step(-1);
       else if (e.key === 'ArrowRight') step(1);
       else return;
@@ -236,7 +356,8 @@ function Viewer({
             type="button"
             aria-label={zoomed ? 'Zoom out' : 'Zoom in'}
             aria-pressed={zoomed}
-            onClick={() => setZoomed((z) => !z)}
+            onClick={() => (zoomed ? setZoom(WHOLE, true) : zoomTo(2, null, true))}
+            title={zoomed ? 'Zoom out' : 'Zoom in (wheel)'}
             className={button}
           >
             <Swap id={zoomed ? 'out' : 'in'}>
@@ -302,7 +423,9 @@ function Viewer({
         </MenuItem>
       </Menu>
       <div
-        className="relative min-h-0 flex-1"
+        ref={roomRef}
+        // Close, the photo stays between the buttons; flying in and out it goes over them
+        className={cn('relative min-h-0 flex-1', zoomed && isPresent && 'overflow-clip')}
         onContextMenu={(e) => {
           if (!(e.target as HTMLElement).closest('img, video')) return;
           e.preventDefault();
@@ -338,14 +461,16 @@ function Viewer({
                       data-viewing={here ? p.mediaId : undefined}
                       alt={here ? (p.caption ?? 'Photo') : ''}
                       draggable={false}
-                      onClick={() => setZoomed((z) => !z)}
-                      className={`max-h-full max-w-full rounded-lg object-contain transition-[scale] duration-200 ease-(--ease) ${
-                        here && zoomed ? 'scale-[2] cursor-zoom-out' : 'cursor-zoom-in'
-                      }`}
+                      onPointerDown={here ? drag : undefined}
+                      onClick={click}
+                      className={cn(
+                        'max-h-full max-w-full object-contain',
+                        here && zoomed ? 'cursor-grab touch-none active:cursor-grabbing' : 'cursor-zoom-in rounded-lg',
+                      )}
                     />
                   )}
                 </div>
-                <figcaption className="flex flex-col items-center px-6 pb-4 text-[15px]">
+                <figcaption className={cn('fade flex flex-col items-center px-6 pb-4 text-[15px]', here && zoomed && 'pointer-events-none opacity-0')} inert={here && zoomed}>
                   {p.caption && (
                     <p {...getBidiProps(p.caption)} className="pb-2 text-center">
                       {p.caption}

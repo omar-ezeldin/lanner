@@ -756,6 +756,7 @@ export interface Transport {
   }): Promise<MessageRecord>;
 
   // Search (FTS5 on Go backend)
+  /** Everywhere: best match first. With a `chatId`: the newest first, so a limit never drops them. */
   searchMessages(input: {
     accountId: AccountId;
     query: string;

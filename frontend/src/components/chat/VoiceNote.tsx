@@ -109,6 +109,8 @@ export function VoiceNote({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // The right button opens the message's menu
+    if (e.button !== 0) return;
     e.preventDefault();
     press.current = { x: e.clientX, dragged: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);

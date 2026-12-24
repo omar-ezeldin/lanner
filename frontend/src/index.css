@@ -37,6 +37,7 @@
   --c-danger: #ff8a80;
   --c-hangup: #c93a32;
   --c-doodle: rgba(214, 255, 233, 0.1);
+  --c-found: rgba(240, 192, 96, 0.36);
   --c-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
   --c-scroll: rgba(226, 255, 240, 0.16);
 }
@@ -69,6 +70,7 @@
   --c-danger: #b3261e;
   --c-hangup: #c93a32;
   --c-doodle: rgba(24, 74, 46, 0.16);
+  --c-found: rgba(240, 180, 50, 0.42);
   --c-shadow: 0 8px 28px rgba(20, 44, 30, 0.18);
   --c-scroll: rgba(12, 48, 28, 0.2);
 }
@@ -147,6 +149,15 @@
   pre,
   .font-mono {
     word-spacing: normal;
+  }
+
+  /* Searched words in the messages; the second is where one stands (useFoundWords) */
+  ::highlight(found) {
+    background-color: var(--c-found);
+  }
+  ::highlight(found-now) {
+    background-color: #f2bf5a;
+    color: #1d1503;
   }
 
   ::selection {

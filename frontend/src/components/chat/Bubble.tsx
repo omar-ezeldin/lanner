@@ -17,7 +17,9 @@ import { cn } from '@/lib/cn';
 import { saveFile, openFile } from '@/lib/copy';
 import { focusMessageBox, focusNextMessage } from '@/lib/focus';
 import { fileFacts } from '@/lib/filePreview';
+import { findWords } from '@/lib/findWords';
 import { fileTitle, formatMessageTime } from '@/lib/format';
+import { colourGroup, nameColour } from '@/lib/nameColours';
 import { canOpen } from '@/lib/openable';
 import { isPdf } from '@/lib/pdf';
 import { shorten } from '@/lib/shorten';
@@ -45,17 +47,6 @@ function SaveMark({ busy, label, className }: { busy: boolean; label?: boolean; 
 
 const HOVER_DELAY_MS = 70;
 const ONLY_EMOJI = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Emoji_Modifier}|\p{Extended_Pictographic})*\s*){1,3}$/u;
-
-/** Names in a group, on the incoming bubble. Each is 4.5:1 or more there. */
-const NAMES_DARK = ['#f0a08a', '#e2bb74', '#74cfa8', '#bfa9e0', '#86bdf0', '#6fc7cf'] as const;
-const NAMES_LIGHT = ['#a0452c', '#7d5712', '#1f7050', '#674a94', '#23609c', '#1c6670'] as const;
-
-export function nameColour(seed: string, dark: boolean): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  const list = dark ? NAMES_DARK : NAMES_LIGHT;
-  return list[hash % list.length]!;
-}
 
 export interface GrownFrom {
   id: string;
@@ -175,6 +166,11 @@ export const Bubble = memo(function Bubble({
   const [more, setMore] = useState(() => readOn.get(message.id) ?? 0);
   const cut = useMemo(() => shorten(whole, more), [whole, more]);
   const text = cut ?? whole;
+  // Found further down than what is shown: open it until the word is there
+  const lookedFor = useLannerStore((s) => (s.found?.messageId === message.id ? s.found.query : null));
+  useEffect(() => {
+    if (lookedFor && cut !== null && findWords(cut, lookedFor).length === 0) setMore((m) => m + 1);
+  }, [cut, lookedFor]);
   const readMore = cut === null ? undefined : () => {
     readOn.set(message.id, more + 1);
     setMore(more + 1);
@@ -379,7 +375,7 @@ export const Bubble = memo(function Bubble({
             {named && (
               <p
                 className={cn('truncate text-[14px] leading-5 font-semibold', (wide || thin) && 'px-1.5')}
-                style={{ color: nameColour(message.senderId, dark) }}
+                style={{ color: nameColour(colourGroup(message), message.senderId, dark) }}
               >
                 <button
                   type="button"
@@ -411,7 +407,7 @@ export const Bubble = memo(function Bubble({
                 <span className="min-w-0 flex-1 px-2.5 py-1.5">
                   <span
                     className="block truncate text-[12px] font-semibold"
-                    style={{ color: quote.fromMe ? 'var(--c-green-text)' : nameColour(quote.senderId, dark) }}
+                    style={{ color: quote.fromMe ? 'var(--c-green-text)' : nameColour(colourGroup(message), quote.senderId, dark) }}
                   >
                     {quote.fromMe ? 'You' : quote.senderName}
                     {quote.chatId === STATUS_CHAT && ' · Status'}
@@ -534,7 +530,7 @@ export const Bubble = memo(function Bubble({
                     title={opens || reads ? 'Open' : 'Save'}
                     className="focus-ring-in min-w-0 flex-1 rounded-[10px] py-2.5 pe-2.5"
                   >
-                    <bdi className="line-clamp-2 text-[14px] leading-5 font-semibold break-words">{fileTitle(page.fileName, page.mimeType)}</bdi>
+                    <bdi data-find className="line-clamp-2 text-[14px] leading-5 font-semibold break-words">{fileTitle(page.fileName, page.mimeType)}</bdi>
                     <span className={cn('block truncate text-[12px] leading-[18px] text-(--meta) tabular-nums', !text && 'pe-24')}>
                       {fileFacts(page.fileName, page.sizeBytes, page.pageCount)}
                     </span>
@@ -555,7 +551,7 @@ export const Bubble = memo(function Bubble({
               >
                 <FileText size={26} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-(--meta)" />
                 <span className="min-w-0 flex-1">
-                  <bdi className="block truncate text-[14px] font-semibold">{fileTitle(file.fileName, file.mimeType)}</bdi>
+                  <bdi data-find className="block truncate text-[14px] font-semibold">{fileTitle(file.fileName, file.mimeType)}</bdi>
                   <span className="text-[12px] text-(--meta) tabular-nums">{fileFacts(file.fileName, file.sizeBytes, file.pageCount)}</span>
                 </span>
                 {!opens && !reads && <SaveMark busy={saving} label className="text-(--meta)" />}

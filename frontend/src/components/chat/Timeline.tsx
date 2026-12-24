@@ -1,6 +1,7 @@
 import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual';
 import { ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { flushSync } from 'react-dom';
 import {
   memo,
   useCallback,
@@ -13,8 +14,12 @@ import {
 import { hasWidePicture } from './LinkCard';
 import { Bubble, type ClusterPosition, type GrownFrom } from '@/components/chat/Bubble';
 import { useDragSelect } from '@/components/chat/useDragSelect';
+import { useFoundWords } from '@/components/chat/useFoundWords';
 import { TYPING_BOX, TypingBubble, useTypingNow } from '@/components/chat/TypingBubble';
-import { formatDateSeparator, getDayKey } from '@/lib/format';
+import { Count } from '@/components/ui/Count';
+import { cn } from '@/lib/cn';
+import { formatCount, formatDateSeparator, getDayKey } from '@/lib/format';
+import { colourGroup, giveColours } from '@/lib/nameColours';
 import {
   EXIT,
   SLOW_MO_FACTOR,
@@ -23,7 +28,7 @@ import {
   prefersReducedMotion,
   scaleTransitionForSlowMo,
 } from '@/motion/springs';
-import { useLannerStore } from '@/store/useLannerStore';
+import { useLannerStore, type NewFrom } from '@/store/useLannerStore';
 import type { MessageRecord } from '@/transport';
 
 const CLUSTER_WINDOW_MS = 5 * 60 * 1000;
@@ -31,6 +36,12 @@ const CLUSTER_WINDOW_MS = 5 * 60 * 1000;
 const USER_SCROLL_WINDOW_MS = 400;
 const INITIAL_VIEWPORT_HEIGHT = 640;
 const LEAVE_MS = 150;
+/** The furthest the list glides, in windows. What is further away is jumped over. */
+const GLIDE_WINDOWS = 0.6;
+/** After sending or the round button, only the user takes the list away from its end. */
+const HOLD_END_MS = 700;
+/** What is seen above the line of the new messages: the end of what was read before. */
+const ABOVE_LINE = 56;
 const isGone = (m: MessageRecord) => Boolean(m.deleted) && m.deletedScope === 'me';
 const DAY_CHIP =
   'rounded-lg bg-in px-3 py-1.5 text-[12px] leading-none font-semibold text-ink2 tabular-nums';
@@ -38,6 +49,12 @@ const DAY_CHIP =
 type TimelineRow =
   | {
       type: 'date';
+      key: string;
+      label: string;
+    }
+  | {
+      /** Where the new ones begin */
+      type: 'new';
       key: string;
       label: string;
     }
@@ -59,7 +76,7 @@ function canCluster(prev: MessageRecord | undefined, next: MessageRecord): boole
   return delta >= 0 && delta <= CLUSTER_WINDOW_MS;
 }
 
-function buildTimelineRows(messages: MessageRecord[]): TimelineRow[] {
+function buildTimelineRows(messages: MessageRecord[], line: NewFrom | null): TimelineRow[] {
   const rows: TimelineRow[] = [];
   let prevDayKey = '';
 
@@ -77,8 +94,16 @@ function buildTimelineRows(messages: MessageRecord[]): TimelineRow[] {
 
     const prevMsg = messages[i - 1];
     const nextMsg = messages[i + 1];
-    const groupedWithPrev = canCluster(prevMsg, msg);
-    const groupedWithNext = nextMsg ? canCluster(msg, nextMsg) : false;
+    // The first new one shows who wrote it, whoever is above the line
+    const groupedWithPrev = msg.id !== line?.id && canCluster(prevMsg, msg);
+    const groupedWithNext = nextMsg && nextMsg.id !== line?.id ? canCluster(msg, nextMsg) : false;
+    if (msg.id === line?.id) {
+      rows.push({
+        type: 'new',
+        key: `new-${msg.id}`,
+        label: line.count === 1 ? '1 new message' : `${formatCount(line.count)} new messages`,
+      });
+    }
 
     let clusterPosition: ClusterPosition = 'single';
     if (groupedWithPrev && groupedWithNext) {
@@ -102,9 +127,18 @@ function buildTimelineRows(messages: MessageRecord[]): TimelineRow[] {
   return rows;
 }
 
+function lastRow(rows: TimelineRow[], is: (m: MessageRecord) => boolean): number {
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i]!;
+    if (row.type === 'message' && is(row.message)) return i;
+  }
+  return -1;
+}
+
 function estimateRowSize(row: TimelineRow | undefined): number {
   if (!row) return 68;
   if (row.type === 'date') return 50;
+  if (row.type === 'new') return 46;
   const msg = row.message;
   if (msg.media?.kind === 'image' || msg.media?.kind === 'video') return 340;
   if (msg.kind === 'sticker') return 190;
@@ -146,7 +180,7 @@ const OLDER_FROM = 1400;
 
 /**
  * Mounted with `key={chatId}`: every chat gets a fresh list that starts at its
- * end, so nothing here has to handle one chat turning into another.
+ * end (or where the new messages begin, when they don't all fit), so nothing here has to handle one chat turning into another.
  */
 export const Timeline = memo(function Timeline({
   chatId,
@@ -198,6 +232,9 @@ export const Timeline = memo(function Timeline({
   const prevTopInsetRef = useRef(topInset);
   const prevBottomInsetRef = useRef(insetBelow);
   const lastUserScrollAtRef = useRef(Number.NEGATIVE_INFINITY);
+  const holdEndUntil = useRef(0);
+  /** Somebody scrolled or jumped here since the chat was opened. */
+  const movedRef = useRef(false);
   /** null until the chat's first messages are in: those were already there */
   const knownIdsRef = useRef<Set<string> | null>(null);
 
@@ -298,7 +335,14 @@ export const Timeline = memo(function Timeline({
     [all, leaving],
   );
 
-  const rows = useMemo(() => buildTimelineRows(messages), [messages]);
+  const newFrom = useLannerStore((s) => (s.newFrom?.chatId === chatId ? s.newFrom : null));
+  const rows = useMemo(() => buildTimelineRows(messages, newFrom), [messages, newFrom]);
+  // Together, before the first of them is shown: one by one the colours would go by who is drawn first
+  useMemo(() => {
+    if (isGroup && messages[0]) {
+      giveColours(colourGroup(messages[0]), messages.flatMap((m) => (m.fromMe || m.kind === 'system' ? [] : [m.senderId])));
+    }
+  }, [isGroup, messages]);
 
   const lastMessage = messages[messages.length - 1];
   const showsTyping = typing !== null && lastMessage !== undefined;
@@ -466,6 +510,36 @@ export const Timeline = memo(function Timeline({
     [rows, topInset, virtualizer],
   );
 
+  // How far down the chat has been seen, and how many that came in are below
+  const reachedRef = useRef<{ id: string; createdAt: string } | null>(null);
+  const [below, setBelow] = useState(0);
+  const lookBelow = useCallback(() => {
+    const el = scrollRef.current;
+    const now = rowsRef.current;
+    if (!el || now.length === 0) return;
+    const edge = el.scrollTop + el.clientHeight - insetBelow;
+    let last = virtualizer.getVirtualItemForOffset(edge)?.index ?? -1;
+    // Only its first line in sight isn't seen
+    if ((virtualizer.measurementsCache[last]?.end ?? 0) > edge + 24) last -= 1;
+    const reached = reachedRef.current;
+    let from = reached ? lastRow(now, (m) => m.id === reached.id) : -1;
+    // It is gone (deleted): by the time then
+    if (reached && from === -1) from = lastRow(now, (m) => m.createdAt <= reached.createdAt);
+    for (let i = Math.min(last, now.length - 1); i > from; i -= 1) {
+      const row = now[i]!;
+      if (row.type !== 'message') continue;
+      reachedRef.current = { id: row.message.id, createdAt: row.message.createdAt };
+      from = i;
+      break;
+    }
+    let count = 0;
+    for (let i = from + 1; i < now.length; i += 1) {
+      const row = now[i]!;
+      if (row.type === 'message' && !row.message.fromMe && row.message.kind !== 'system') count += 1;
+    }
+    setBelow(count);
+  }, [insetBelow, virtualizer]);
+
   const pinScrollToBottom = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -488,7 +562,6 @@ export const Timeline = memo(function Timeline({
     const content = contentRef.current;
     const viewport = scrollRef.current;
     if (!content || !viewport || typeof content.animate !== 'function') return;
-    if (Math.abs(shift) > viewport.clientHeight * 0.6) return;
     if (prefersReducedMotion()) return;
 
     // Interrupted halfway (two quick sends): go on from where it is now
@@ -498,6 +571,9 @@ export const Timeline = memo(function Timeline({
     }
     glideRef.current?.cancel();
     if (Math.abs(offset) < 1) return;
+    // No further than there are messages drawn: from far away it is only the last bit
+    const most = viewport.clientHeight * GLIDE_WINDOWS;
+    offset = Math.max(-most, Math.min(most, offset));
     glideRef.current = playGlide(
       content,
       [
@@ -508,29 +584,56 @@ export const Timeline = memo(function Timeline({
     );
   }, []);
 
-  const scrollToLatest = useCallback(
-    (behavior: 'auto' | 'smooth' = 'auto') => {
-      if (rows.length === 0) return;
-      stickToBottomRef.current = true;
-      programmaticScrollRef.current = true;
-      setShowJumpButton(false);
-      virtualizer.scrollToIndex(rows.length - 1, { align: 'end', behavior });
-      if (behavior === 'smooth') {
-        // Fallback safety release in browsers where scrollend may not fire
-        if (programmaticTimerRef.current !== null) {
-          window.clearTimeout(programmaticTimerRef.current);
-        }
-        programmaticTimerRef.current = window.setTimeout(() => {
-          clearProgrammaticFlag();
-        }, 700);
-      } else {
-        window.requestAnimationFrame(() => {
-          clearProgrammaticFlag();
+  /**
+   * Scrolls, draws what is there, and glides the last bit: all before the next
+   * frame. The library hears of a scroll one frame late, so it is told here.
+   */
+  const travel = useCallback(
+    (go: () => void, still = false) => {
+      const el = scrollRef.current;
+      if (!el) return;
+      const before = el.scrollTop;
+      // Twice: rows that were never drawn are measured in the first round
+      for (let i = 0; i < 2; i += 1) {
+        flushSync(() => {
+          go();
+          el.dispatchEvent(new Event('scroll'));
         });
       }
+      const shift = el.scrollTop - before;
+      if (!still && Math.abs(shift) >= 1) glideBy(shift);
     },
-    [clearProgrammaticFlag, rows.length, virtualizer],
+    [glideBy],
   );
+
+  const goToEnd = useCallback(() => {
+    if (rowsRef.current.length === 0) return;
+    stickToBottomRef.current = true;
+    holdEndUntil.current = performance.now() + HOLD_END_MS;
+    travel(pinScrollToBottom);
+  }, [pinScrollToBottom, travel]);
+
+  /** First to where the new ones begin, if that is still below; then to the end. */
+  const goDown = () => {
+    const el = scrollRef.current;
+    const line = virtualizer.measurementsCache[rows.findIndex((r) => r.type === 'new')];
+    if (!el || !line || line.start < el.scrollTop + el.clientHeight / 2) return goToEnd();
+    stickToBottomRef.current = false;
+    travel(() => {
+      const start = virtualizer.measurementsCache[line.index]!.start;
+      el.scrollTop = start - topInset - ABOVE_LINE;
+    });
+  };
+
+  // Sent: to the end at once, also while a photo or a recording is still handed over
+  const sent = useLannerStore((s) => s.sentFrom);
+  const sentRef = useRef(sent);
+  useEffect(() => {
+    if (sent === sentRef.current) return;
+    sentRef.current = sent;
+    // A task of its own: the list can't be drawn while this one is being shown
+    if (sent?.chatId === chatId) queueMicrotask(goToEnd);
+  }, [chatId, goToEnd, sent]);
 
   const handleEntranceComplete = useCallback((messageId: string) => {
     const existing = freshTimersRef.current.get(messageId);
@@ -613,7 +716,28 @@ export const Timeline = memo(function Timeline({
     const insetChanged = bottomInset !== prevBottomInsetRef.current;
     prevRowCountRef.current = rows.length;
     prevBottomInsetRef.current = bottomInset;
-    if (!el || rows.length === 0 || !stickToBottomRef.current) return;
+    if (!el || rows.length === 0) return;
+
+    // Opened with more new ones than fit: it begins at their line. Again after each
+    // measuring, until it is shown; whoever scrolls or jumps meanwhile is left alone
+    const line = virtualizer.measurementsCache[rows.findIndex((r) => r.type === 'new')];
+    if (!settledRef.current && !movedRef.current && line) {
+      const room = el.clientHeight - topInset - bottomInset;
+      if (room > 0 && totalSize - bottomInset - line.start > room) {
+        stickToBottomRef.current = false;
+        reachedRef.current = null;
+        const to = Math.max(0, Math.round(line.start - topInset - ABOVE_LINE));
+        if (Math.abs(el.scrollTop - to) >= 1) {
+          el.scrollTop = to;
+          prevScrollTopRef.current = el.scrollTop;
+          el.dispatchEvent(new Event('scroll'));
+        }
+        lookBelow();
+        return;
+      }
+      stickToBottomRef.current = true;
+    }
+    if (!stickToBottomRef.current) return;
 
     if (settledRef.current && (grew || insetChanged)) {
       // Stays armed for this frame: the new row is measured in a second pass
@@ -629,7 +753,9 @@ export const Timeline = memo(function Timeline({
     if (glideArmedRef.current && Math.abs(shift) >= 1) {
       glideBy(shift);
     }
-  }, [bottomInset, glideBy, pinScrollToBottom, rows, totalSize]);
+  }, [bottomInset, glideBy, lookBelow, pinScrollToBottom, rows, topInset, totalSize, virtualizer]);
+
+  useLayoutEffect(lookBelow, [lookBelow, rows]);
 
   // Opening a chat is still: motion only starts once it has been shown
   useEffect(() => {
@@ -696,6 +822,7 @@ export const Timeline = memo(function Timeline({
         (r) => r.type === 'message' && r.message.id === messageId,
       );
       if (idx === -1) return;
+      movedRef.current = true;
       setHighlightedId(messageId);
       if (still) {
         const list = scrollRef.current?.getBoundingClientRect();
@@ -710,18 +837,17 @@ export const Timeline = memo(function Timeline({
         if (inView) return;
       }
       stickToBottomRef.current = false;
-      virtualizer.scrollToIndex(idx, {
-        align: 'center',
-        behavior: still ? 'auto' : 'smooth',
-      });
+      holdEndUntil.current = 0;
+      travel(() => virtualizer.scrollToIndex(idx, { align: 'center' }), still);
     },
-    [bottomInset, topInset, virtualizer],
+    [bottomInset, topInset, travel, virtualizer],
   );
 
   // Used once: kept, it would jump again the next time this chat is opened
   useEffect(() => {
     if (!jumpTarget?.messageId || loading) return;
-    jumpToMessage(jumpTarget.messageId, jumpTarget.still);
+    const { messageId, still } = jumpTarget;
+    queueMicrotask(() => jumpToMessage(messageId, still));
     onJumpHandled?.();
   }, [jumpTarget, jumpToMessage, loading, onJumpHandled]);
 
@@ -740,6 +866,7 @@ export const Timeline = memo(function Timeline({
     const nearBottom = distanceFromBottom < 120;
 
     updateStickyDate(currentTop);
+    lookBelow();
     if (currentTop < OLDER_FROM) onNeedOlder?.();
 
     // Only a scroll the user makes shows the date: opening the drawer also
@@ -769,6 +896,7 @@ export const Timeline = memo(function Timeline({
       }
     } else if (
       !programmaticScrollRef.current &&
+      now > holdEndUntil.current &&
       currentTop < prevScrollTopRef.current - 2
     ) {
       stickToBottomRef.current = false;
@@ -778,9 +906,11 @@ export const Timeline = memo(function Timeline({
     }
 
     prevScrollTopRef.current = currentTop;
-  }, [clearProgrammaticFlag, onNeedOlder, rows.length, updateStickyDate]);
+  }, [clearProgrammaticFlag, lookBelow, onNeedOlder, rows.length, updateStickyDate]);
 
   const noteUserInput = useCallback(() => {
+    holdEndUntil.current = 0;
+    movedRef.current = true;
     lastUserScrollAtRef.current = performance.now();
   }, []);
 
@@ -806,6 +936,7 @@ export const Timeline = memo(function Timeline({
     }
     return [];
   };
+  useFoundWords(contentRef, chatId);
   const dragSelect = useDragSelect(scrollRef, between, { top: insetNow, bottom: insetBelow });
 
   return (
@@ -886,6 +1017,12 @@ export const Timeline = memo(function Timeline({
                     <div role="separator" aria-label={row.label} className="flex justify-center pt-5 pb-1.5">
                       <span className={DAY_CHIP}>{row.label}</span>
                     </div>
+                  ) : row.type === 'new' ? (
+                    <div role="separator" aria-label={row.label} data-new-line className="flex items-center gap-3 pt-4 pb-0.5">
+                      <span className="h-px flex-1 bg-green-text/35" />
+                      <span className={cn(DAY_CHIP, 'text-green-text')}>{row.label}</span>
+                      <span className="h-px flex-1 bg-green-text/35" />
+                    </div>
                   ) : (
                     <div style={{ paddingTop: `${row.topGapPx}px` }}>
                       <Bubble
@@ -934,13 +1071,16 @@ export const Timeline = memo(function Timeline({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.7, transition: leave }}
             transition={snappy}
-            onClick={() => scrollToLatest('smooth')}
-            aria-label="Go to the newest message"
+            onClick={goDown}
+            aria-label={below > 0 ? `Go to the newest message, ${below} new below` : 'Go to the newest message'}
             title="Go to the newest message"
             style={{ bottom: `${insetBelow + 6}px` }}
             className="press focus-ring absolute right-5 z-30 flex h-10 w-10 items-center justify-center rounded-full bg-raised text-ink2 shadow-(--c-shadow) hover:text-ink"
           >
             <ChevronDown size={22} strokeWidth={1.75} aria-hidden="true" />
+            <span className="absolute -top-2">
+              <Count value={below} />
+            </span>
           </motion.button>
         )}
       </AnimatePresence>

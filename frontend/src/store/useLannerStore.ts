@@ -249,6 +249,12 @@ export interface LannerState {
   forwarding: MessageRecord[] | null;
   /** Messages chosen in the open chat; null when nothing is being chosen. */
   selected: MessageId[] | null;
+  /** Where the new messages begin in the open chat. Stays until another chat is opened or something is sent. */
+  newFrom: NewFrom | null;
+  /** A new object with each send, so the list can go to its end. */
+  sentFrom: { chatId: ChatId } | null;
+  /** What was searched for, to be marked in the open chat; the message is the result one stands at. */
+  found: { chatId: ChatId; query: string; messageId?: MessageId } | null;
   question: Question | null;
   /** The message whose readers are shown. */
   infoFor: MessageRecord | null;
@@ -542,6 +548,9 @@ function createInitialDataState() {
     editingPhoto: null as PhotoToEdit | null,
     forwarding: null as MessageRecord[] | null,
     selected: null as MessageId[] | null,
+    newFrom: null as NewFrom | null,
+    sentFrom: null as { chatId: ChatId } | null,
+    found: null as { chatId: ChatId; query: string; messageId?: MessageId } | null,
     question: null as Question | null,
     infoFor: null as MessageRecord | null,
     face: null as { name: string; url: string } | null,
@@ -745,6 +754,37 @@ const withDeletes = (items: MessageRecord[]): MessageRecord[] =>
   );
 
 const FIRST_PAGE = 80;
+/** As many as the engine gives at once. */
+const MOST_AT_ONCE = 200;
+
+export interface NewFrom {
+  chatId: ChatId;
+  /** The first of them. */
+  id: MessageId;
+  count: number;
+  /** Seen: what comes in later, behind other windows, begins a new line. */
+  seen: boolean;
+}
+
+/** The line above the last `unread` that came in. None when more are new than are loaded. */
+function newFromOf(chatId: ChatId, unread: number, messages: MessageRecord[] | undefined, more: boolean): NewFrom | null {
+  if (!messages || unread <= 0) return null;
+  let first: MessageRecord | undefined;
+  let count = 0;
+  let ended = !more;
+  for (let i = messages.length - 1; i >= 0 && count < unread; i -= 1) {
+    const m = messages[i]!;
+    // Whoever has answered has read what is above
+    if (m.fromMe) {
+      ended = true;
+      break;
+    }
+    if (m.kind === 'system' || (m.deleted && m.deletedScope === 'me')) continue;
+    first = m;
+    count += 1;
+  }
+  return first && (count === unread || ended) ? { chatId, id: first.id, count, seen: isLooking() } : null;
+}
 const OLDER_PAGE = 120;
 const loadingOlder = new Set<string>();
 
@@ -779,6 +819,7 @@ if (typeof window !== 'undefined') {
     if (initialized && activeChatId && (chats.find((c) => c.id === activeChatId)?.unreadCount ?? 0) > 0) {
       void markChatRead(activeChatId).catch(() => {});
     }
+    useLannerStore.setState((s) => (s.newFrom && !s.newFrom.seen ? { newFrom: { ...s.newFrom, seen: true } } : s));
   });
 }
 
@@ -1097,12 +1138,17 @@ export const useLannerStore = create<LannerState>((set, get) => {
           if (!current || shown) {
             return typingByChat === prev.typingByChat ? prev : { typingByChat };
           }
+          const behind = !fromMe && event.message.kind !== 'system' && event.chatId === prev.activeChatId && !isLooking();
+          const line = prev.newFrom?.chatId === event.chatId && !prev.newFrom.seen ? prev.newFrom : null;
           return {
             typingByChat,
             messagesByChat: {
               ...prev.messagesByChat,
               [event.chatId]: [...current, event.message],
             },
+            ...(behind && {
+              newFrom: line ? { ...line, count: line.count + 1 } : { chatId: event.chatId, id: event.message.id, count: 1, seen: false },
+            }),
           };
         });
 
@@ -1393,8 +1439,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
   ): Promise<void> => {
     const reqChatSeq = ++chatLoadSeq;
     const reqAccountSeq = accountSwitchSeq;
+    // The new ones and a few before them, so the line above the first can be shown
+    const unread = get().chats.find((c) => c.id === chatId)?.unreadCount ?? 0;
+    const limit = Math.min(MOST_AT_ONCE, Math.max(FIRST_PAGE, unread + 20));
     const [messagesRes, details, mediaRes] = await Promise.all([
-      transport.listMessages({ accountId, chatId, limit: FIRST_PAGE }),
+      transport.listMessages({ accountId, chatId, limit }),
       transport.getChat({ accountId, chatId }),
       transport.listMedia({ accountId, chatId }),
     ]);
@@ -1423,6 +1472,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         ...prev.mediaByChat,
         [chatId]: mediaRes.items,
       },
+      ...(details.unreadCount > 0 && { newFrom: newFromOf(chatId, details.unreadCount, messagesRes.items, Boolean(messagesRes.prevCursor)) }),
     }));
 
     if (details.unreadCount > 0 || details.markedUnread) {
@@ -1573,6 +1623,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
         editingPhoto: null,
         forwarding: null,
         selected: null,
+        newFrom: null,
+        sentFrom: null,
+        found: null,
         question: null,
         infoFor: null,
         face: null,
@@ -1707,6 +1760,13 @@ export const useLannerStore = create<LannerState>((set, get) => {
         set((s) => (s.rightDrawer === 'person' ? { rightDrawer: null } : { personCard: null }));
       }
 
+      if (get().activeChatId !== chatId) {
+        set((s) => ({
+          newFrom: newFromOf(chatId, s.chats.find((c) => c.id === chatId)?.unreadCount ?? 0, s.messagesByChat[chatId], Boolean(s.olderByChat[chatId])),
+          found: s.found?.chatId === chatId ? s.found : null,
+        }));
+      }
+
       set((prev) => {
         if (!shouldResetTarget) {
           return {
@@ -1834,6 +1894,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
         await refreshChatMetaAndMedia(transport, activeAccountId, activeChatId);
         return edited;
       }
+
+      set((s) => ({ sentFrom: { chatId: activeChatId }, newFrom: s.newFrom?.chatId === activeChatId ? null : s.newFrom }));
 
       const replyToMessageId =
         options?.replyToMessageId ??
@@ -2640,6 +2702,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const { activeAccountId, composer } = get();
       const isEditingThisChat =
         composer.mode === 'edit' && composer.targetMessage?.chatId === chatId;
+      // Whoever writes has found it
+      if (text && get().found) set({ found: null });
 
       set((prev) => {
         const nextDrafts = { ...prev.composer.draftByChat };

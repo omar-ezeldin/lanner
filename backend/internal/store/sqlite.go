@@ -1834,6 +1834,12 @@ func (s *AccountStore) SearchMessages(query, chatID string, kind domain.MessageK
 	}
 	args = append(args, limit)
 
+	// Inside one chat people go from the newest back; everywhere, the best match counts
+	order := "bm25(messages_fts), m.created_at DESC"
+	if chatID != "" {
+		order = "m.created_at DESC"
+	}
+
 	sqlStr := fmt.Sprintf(`
 SELECT m.id, m.chat_id, c.title, m.sender_name, m.kind, m.body, m.created_at,
        COALESCE(p.question, '')
@@ -1842,8 +1848,8 @@ JOIN messages m ON m.rowid = messages_fts.rowid
 JOIN chats c ON c.id = m.chat_id
 LEFT JOIN message_polls p ON p.message_id = m.id
 WHERE %s
-ORDER BY bm25(messages_fts), m.created_at DESC
-LIMIT ?;`, strings.Join(conds, " AND "))
+ORDER BY %s
+LIMIT ?;`, strings.Join(conds, " AND "), order)
 
 	rows, err := s.db.Query(sqlStr, args...)
 	if err != nil {

@@ -166,6 +166,7 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
             chatId={chat.id}
             onJump={onJumpToMessage}
             onClose={() => {
+              useLannerStore.setState({ found: null });
               setSearchOpen(false);
               focusMessageBox();
             }}
@@ -191,6 +192,12 @@ function SearchBar({
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [at, setAt] = useState(0);
+  const setFound = useCallback(
+    (found: { query: string; messageId?: string } | null) =>
+      useLannerStore.setState({ found: found && { chatId, ...found } }),
+    [chatId],
+  );
+  useEffect(() => () => setFound(null), [setFound]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => inputRef.current?.focus({ preventScroll: true }), []);
@@ -198,6 +205,7 @@ function SearchBar({
   useEffect(() => {
     if (!query.trim()) {
       setHits(null);
+      setFound(null);
       return;
     }
     let stale = false;
@@ -209,6 +217,7 @@ function SearchBar({
           const sorted = [...found].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
           setHits(sorted);
           setAt(0);
+          setFound({ query, messageId: sorted[0]?.messageId });
           if (sorted[0]) onJump(sorted[0].messageId);
         })
         .catch(() => !stale && setHits([]));
@@ -217,13 +226,14 @@ function SearchBar({
       stale = true;
       window.clearTimeout(timer);
     };
-  }, [chatId, onJump, query, searchMessages]);
+  }, [chatId, onJump, query, searchMessages, setFound]);
 
   const count = hits?.length ?? 0;
   const step = (by: number) => {
     if (!hits || count === 0) return;
     const next = (at + by + count) % count;
     setAt(next);
+    setFound({ query, messageId: hits[next]!.messageId });
     onJump(hits[next]!.messageId);
   };
 

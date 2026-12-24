@@ -217,6 +217,31 @@ func TestStoreCRUDPaginationAndMedia(t *testing.T) {
 	}
 }
 
+// Inside one chat the newest come first, also when an older one matches better.
+func TestSearchInOneChatIsNewestFirst(t *testing.T) {
+	s, err := Open(t.TempDir(), "acc-order")
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	if err := s.UpsertChat(domain.ChatSummary{ID: "c", AccountID: "acc-order", Title: "Order"}); err != nil {
+		t.Fatalf("UpsertChat: %v", err)
+	}
+	for i, body := range []string{"report", "report", "a much longer message that only mentions the report somewhere near its end"} {
+		m := domain.MessageRecord{
+			ID: fmt.Sprintf("m-%d", i), ChatID: "c", AccountID: "acc-order", SenderID: "x", Kind: domain.MessageKindText, Body: body,
+			CreatedAt: fmt.Sprintf("2026-12-0%dT10:00:00Z", i+1),
+		}
+		if err := s.UpsertMessage(m); err != nil {
+			t.Fatalf("UpsertMessage: %v", err)
+		}
+	}
+	hits, _, err := s.SearchMessages("report", "c", "", 2)
+	if err != nil || len(hits) != 2 || hits[0].MessageID != "m-2" || hits[1].MessageID != "m-1" {
+		t.Fatalf("expected the two newest, newest first, got %+v, err=%v", hits, err)
+	}
+}
+
 func TestStoreFTS5ArabicAndEnglishPerformance(t *testing.T) {
 	root := t.TempDir()
 	s, err := Open(root, "acc-bench")

@@ -12,7 +12,7 @@ export function Poll({ message }: { message: MessageRecord }) {
   const dir = getBidiProps(poll.question);
   return (
     <div dir={dir.dir} lang={dir.lang} className="w-[300px] max-w-full pt-1">
-      <p className="text-[15px] font-semibold">{poll.question}</p>
+      <p data-find className="text-[15px] font-semibold">{poll.question}</p>
       <p className="text-[12px] text-(--meta)">
         {dir.dir === 'rtl'
           ? poll.multiSelect

@@ -186,7 +186,11 @@ describe('Windows over the app', () => {
         screen.getByRole('button', { name: /zoom out/i }),
       ).toHaveAttribute('aria-pressed', 'true');
 
-      // ArrowLeft returns to img-1
+      // Close, the arrows look around in the photo
+      await user.keyboard('{ArrowLeft}');
+      expect(screen.getByText('2 of 2')).toBeInTheDocument();
+      // Whole again, ArrowLeft returns to img-1
+      await user.keyboard('0');
       await user.keyboard('{ArrowLeft}');
       await waitFor(() => {
         expect(screen.getByText('First studio render')).toBeInTheDocument();

@@ -602,7 +602,7 @@ export function PhotoEditor({ url, width, height, drawing: before = NO_DRAWING, 
                         fontSize={mark.size}
                         fontWeight={600}
                         onPointerDown={(e) => {
-                          if (!writing) holdText(e, mark);
+                          if (!writing && e.button === 0) holdText(e, mark);
                         }}
                         className="cursor-move"
                       >
