@@ -10,9 +10,17 @@ import (
 	"time"
 )
 
-func TestUploadIsCounted(t *testing.T) {
+func TestFilesAreCounted(t *testing.T) {
 	var got int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Length", "20971520")
+			for range 20 {
+				_, _ = w.Write(make([]byte, 1<<20))
+				time.Sleep(12 * time.Millisecond)
+			}
+			return
+		}
 		// Slowly, as over a real line
 		part := make([]byte, 1<<20)
 		for {
@@ -53,7 +61,19 @@ func TestUploadIsCounted(t *testing.T) {
 	if len(steps) != before || got != 2*len(file) {
 		t.Fatal(got, steps)
 	}
-	if uploadTime(0) != 10*time.Minute || uploadTime(1<<30) < 2*time.Hour {
-		t.Fatal(uploadTime(1 << 30))
+	if fileTime(0) != 10*time.Minute || fileTime(1<<30) < 2*time.Hour {
+		t.Fatal(fileTime(1 << 30))
+	}
+	// And one that comes in
+	var in []int
+	r, _ := http.NewRequestWithContext(withProgress(context.Background(), percent(func(p int) { in = append(in, p) })), http.MethodGet, server.URL, nil)
+	answer, err := client.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, _ := io.Copy(io.Discard, answer.Body)
+	_ = answer.Body.Close()
+	if n != 20<<20 || len(in) < 3 || in[len(in)-1] != 99 {
+		t.Fatal(n, in)
 	}
 }

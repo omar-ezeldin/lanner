@@ -16,7 +16,7 @@ describe('saving a file', () => {
     vi.mocked(saveAs).mockClear();
     vi.stubGlobal('fetch', vi.fn(async () => answer));
     engine.prepareFile = (input?: { url: string }) => new WsTransport({ baseUrl: '' }).prepareFile(input!);
-    useLannerStore.setState({ savingFiles: [], notice: null });
+    useLannerStore.setState({ savingFiles: [], notice: null, uploads: {} });
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -28,6 +28,16 @@ describe('saving a file', () => {
     await Promise.all([first, second]);
     expect(saveAs).toHaveBeenCalledExactlyOnceWith(url, 'a.pdf');
     expect(useLannerStore.getState().savingFiles).toEqual([]);
+  });
+
+  it('forgets how far it had come, before and after', async () => {
+    answer = new Response('bytes');
+    useLannerStore.setState({ uploads: { m: 99, other: 5 } });
+    const going = useLannerStore.getState().saveFile(url, 'a.pdf');
+    expect(useLannerStore.getState().uploads).toEqual({ other: 5 });
+    useLannerStore.setState({ uploads: { m: 40, other: 5 } });
+    await going;
+    expect(useLannerStore.getState().uploads).toEqual({ other: 5 });
   });
 
   it('says why when the phone has no such file any more', async () => {

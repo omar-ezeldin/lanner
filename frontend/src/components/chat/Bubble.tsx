@@ -55,17 +55,15 @@ export interface GrownFrom {
   height: number;
 }
 
-/** Pale at first, solid from left to right as the file goes out. What is still pale lies under this veil. */
-function Filling({ id, status }: { id: string; status: MessageRecord['status'] }) {
-  const sending = status === 'sending';
-  const failed = status === 'failed';
-  const done = useLannerStore((s) => (sending || failed ? (s.uploads[id] ?? 0) : 100));
+/** Pale at first, solid from left to right as the file goes out or comes in. What is still pale lies under this veil. */
+function Filling({ id, busy, failed, label }: { id: string; busy: boolean; failed: boolean; label: string }) {
+  const done = useLannerStore((s) => (busy || failed ? (s.uploads[id] ?? 0) : 100));
   return (
     <span
-      role={sending ? 'progressbar' : undefined}
-      aria-label={sending ? 'Sending the file' : undefined}
-      aria-valuenow={sending ? done : undefined}
-      aria-hidden={!sending}
+      role={busy ? 'progressbar' : undefined}
+      aria-label={busy ? label : undefined}
+      aria-valuenow={busy ? done : undefined}
+      aria-hidden={!busy}
       className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[inherit]"
     >
       <span className="filling absolute inset-0 origin-right bg-bg" style={{ transform: `scaleX(${1 - done / 100})`, opacity: failed ? 0 : undefined }} />
@@ -180,10 +178,6 @@ export const Bubble = memo(function Bubble({
   const wide = photo || Boolean(page);
   const voice = !deleted ? message.voiceNote : undefined;
   const poll = !deleted && message.poll;
-  // Seen on its way: its file fills it while it goes out. A sticker has no box to fill
-  const wasSending = useRef(false);
-  if (fromMe && message.status === 'sending') wasSending.current = true;
-  const fills = wasSending.current && !deleted && !sticker && Boolean(media || voice);
   const whole = deleted || poll ? '' : message.body.trim();
   const [more, setMore] = useState(() => readOn.get(message.id) ?? 0);
   const cut = useMemo(() => shorten(whole, more), [whole, more]);
@@ -249,6 +243,12 @@ export const Bubble = memo(function Bubble({
 
   // The phone may have to send it first, or doesn't have it any more
   const saving = useLannerStore((s) => !!message.media?.fullUrl && s.savingFiles.includes(message.media.fullUrl));
+  // Seen on its way: the bubble fills as its file goes out, or comes in for the first time. A sticker has no box to fill
+  const comes = useLannerStore((s) => saving && s.uploads[message.id] !== undefined);
+  const goes = fromMe && message.status === 'sending';
+  const moved = useRef(false);
+  if (goes || comes) moved.current = true;
+  const fills = moved.current && !deleted && !sticker && Boolean(media || voice);
   const save = (e: React.MouseEvent, url?: string, name?: string) => {
     e.preventDefault();
     if (url) saveFile(url, name ?? 'File');
@@ -357,7 +357,8 @@ export const Bubble = memo(function Bubble({
           className={cn(
             'bubble relative max-w-full min-w-0 rounded-[10px] text-ink',
             highlighted && 'bubble-lit',
-            fromMe && message.status === 'sending' && (fills ? 'bubble-filling' : 'bubble-sending'),
+            goes && !fills && 'bubble-sending',
+            fills && (goes || comes) && 'bubble-filling',
             tail && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
             wide
               ? 'p-0'
@@ -383,7 +384,7 @@ export const Bubble = memo(function Bubble({
             </span>
           )}
           {tail && !(sticker && !quote) && <Tail fromMe={fromMe} />}
-          {fills && <Filling id={message.id} status={message.status} />}
+          {fills && <Filling id={message.id} busy={goes || comes} failed={fromMe && message.status === 'failed'} label={goes ? 'Sending the file' : 'Getting the file'} />}
           <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', (wide || link) && 'w-[340px] max-w-full')}>
             <div
               className={cn(

@@ -10,7 +10,7 @@ import (
 
 type progressKey struct{}
 
-// withProgress makes tell hear how much of what is uploaded with this context has gone out.
+// withProgress makes tell hear how much of a file has gone out or come in with this context.
 func withProgress(ctx context.Context, tell func(sent, total int64)) context.Context {
 	if tell == nil {
 		return ctx
@@ -18,13 +18,20 @@ func withProgress(ctx context.Context, tell func(sent, total int64)) context.Con
 	return context.WithValue(ctx, progressKey{}, tell)
 }
 
-// counting is the way to WhatsApp's file servers. It counts what leaves, for those who asked with withProgress.
+// counting is the way to WhatsApp's file servers. It counts the file that leaves or comes, for those who asked with withProgress.
 type counting struct{ http.RoundTripper }
 
 func (c counting) RoundTrip(r *http.Request) (*http.Response, error) {
 	tell, _ := r.Context().Value(progressKey{}).(func(sent, total int64))
-	if tell == nil || r.Body == nil || r.ContentLength <= 0 {
+	if tell == nil {
 		return c.RoundTripper.RoundTrip(r)
+	}
+	if r.Body == nil || r.ContentLength <= 0 {
+		answer, err := c.RoundTripper.RoundTrip(r)
+		if err == nil && answer.StatusCode == http.StatusOK && answer.ContentLength > 0 {
+			answer.Body = &countedBody{ReadCloser: answer.Body, total: answer.ContentLength, tell: tell}
+		}
+		return answer, err
 	}
 	counted := r.Clone(r.Context())
 	counted.Body = &countedBody{ReadCloser: r.Body, total: r.ContentLength, tell: tell}
@@ -56,7 +63,7 @@ func (b *countedBody) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// percent says each step once and not more often than every 100 ms. It stops at 99: only WhatsApp's answer makes it whole.
+// percent says each step once and not more often than every 100 ms. It stops at 99: it is whole when it has arrived and was checked.
 func percent(say func(int)) func(sent, total int64) {
 	var mu sync.Mutex
 	last, at := -1, time.Time{}
@@ -72,7 +79,7 @@ func percent(say func(int)) func(sent, total int64) {
 	}
 }
 
-// uploadTime is how long a message may take: ten minutes, and for its file what a slow line needs (100 kB a second).
-func uploadTime(size int) time.Duration {
+// fileTime is how long a file may take: ten minutes, and what a slow line needs for its size (100 kB a second).
+func fileTime(size int64) time.Duration {
 	return 10*time.Minute + time.Duration(size/100_000)*time.Second
 }

@@ -63,8 +63,15 @@ func (m *Manager) File(ctx context.Context, accountID, msgID string) (path, mime
 				return mapStoreErr(err)
 			}
 			// Goes on when the chat is left meanwhile: next time it is there
-			ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+			size := int64(0)
+			if msg.Media != nil {
+				size = msg.Media.SizeBytes
+			}
+			ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), fileTime(size))
 			defer stop()
+			ctx = withProgress(ctx, percent(func(p int) {
+				m.Emit(domain.TransportEvent{Type: "message.progress", AccountID: accountID, ChatID: msg.ChatID, MessageID: msgID, Progress: &p})
+			}))
 			data, err := phone.Download(ctx, msg, f.Raw)
 			if err != nil {
 				return err

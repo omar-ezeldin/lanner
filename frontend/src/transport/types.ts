@@ -757,7 +757,7 @@ export type TransportEvent =
   | {
       seq: number;
       emittedAt: string;
-      /** How much of its file has gone to WhatsApp, in percent. 99 at most: that it arrived, the status says. */
+      /** How much of its file has gone to WhatsApp or come from it, in percent. 99 at most: that it is whole, the status or the file itself says. */
       type: 'message.progress';
       accountId: AccountId;
       chatId: ChatId;

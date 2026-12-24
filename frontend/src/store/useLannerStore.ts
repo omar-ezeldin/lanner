@@ -276,7 +276,7 @@ export interface LannerState {
   micReady: boolean;
   /** Short sounds in the chat. */
   sounds: boolean;
-  /** How much of a message's file has gone out, in percent. */
+  /** How much of a message's file has gone out or come in, in percent. */
   uploads: Record<MessageId, number>;
   setSounds: (on: boolean) => void;
   voiceInView: string | null;
@@ -849,6 +849,12 @@ if (typeof window !== 'undefined') {
 let noticeSeq = 0;
 
 /** As WhatsApp's own look, so that a message keeps it from the key press on. */
+/** What is known of a file's way here belongs to one time only. */
+function withoutFile(uploads: Record<MessageId, number>, url: string): Record<MessageId, number> {
+  const { [new URLSearchParams(url.split('?')[1]).get('messageId') ?? '']: _, ...rest } = uploads;
+  return rest;
+}
+
 const newMessageId = () =>
   `3EB0${[...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 
@@ -2828,7 +2834,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
     hideNotice: () => set({ notice: null }),
     saveFile: async (url, name) => {
       if (get().savingFiles.includes(url)) return;
-      set((prev) => ({ savingFiles: [...prev.savingFiles, url] }));
+      set((prev) => ({ savingFiles: [...prev.savingFiles, url], uploads: withoutFile(prev.uploads, url) }));
       try {
         const transport = ensureTransport();
         if (transport.keepFile && url.startsWith('/api/file')) {
@@ -2841,13 +2847,13 @@ export const useLannerStore = create<LannerState>((set, get) => {
         const why = err instanceof LannerTransportError ? err.message : 'The file couldn’t be fetched. Try again.';
         get().showNotice(why.charAt(0).toUpperCase() + why.slice(1));
       } finally {
-        set((prev) => ({ savingFiles: prev.savingFiles.filter((other) => other !== url) }));
+        set((prev) => ({ savingFiles: prev.savingFiles.filter((other) => other !== url), uploads: withoutFile(prev.uploads, url) }));
       }
     },
 
     openFile: async (url, name) => {
       if (get().savingFiles.includes(url)) return;
-      set((prev) => ({ savingFiles: [...prev.savingFiles, url] }));
+      set((prev) => ({ savingFiles: [...prev.savingFiles, url], uploads: withoutFile(prev.uploads, url) }));
       try {
         await ensureTransport().openFile?.({ url, name });
       } catch (err) {
@@ -2856,7 +2862,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           run: () => void get().saveFile(url, name),
         });
       } finally {
-        set((prev) => ({ savingFiles: prev.savingFiles.filter((other) => other !== url) }));
+        set((prev) => ({ savingFiles: prev.savingFiles.filter((other) => other !== url), uploads: withoutFile(prev.uploads, url) }));
       }
     },
 

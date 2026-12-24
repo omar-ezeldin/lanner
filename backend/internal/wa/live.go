@@ -860,7 +860,7 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	}
 	// Its own time: a closed window doesn't stop a message on its way
 	go func() {
-		ctx, stop := context.WithTimeout(context.Background(), uploadTime(len(input.File)))
+		ctx, stop := context.WithTimeout(context.Background(), fileTime(int64(len(input.File))))
 		defer stop()
 		if len(input.File) > 0 {
 			input.Progress = percent(func(p int) {
