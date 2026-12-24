@@ -231,6 +231,12 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   }, [chatId, isRecording, target?.id]);
 
   // Editing starts at the end of the text
+  // Sent, or another chat: the side somebody chose was for that text (lib/textSide)
+  const nothingWritten = draft === '';
+  useLayoutEffect(() => {
+    if (textareaRef.current) textareaRef.current.dir = 'auto';
+  }, [nothingWritten, chatId]);
+
   useEffect(() => {
     const input = textareaRef.current;
     if (isEditing && input) input.setSelectionRange(input.value.length, input.value.length);

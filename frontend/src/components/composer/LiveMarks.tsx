@@ -41,6 +41,14 @@ export function LiveMarks({ text, field }: { text: string; field: RefObject<HTML
       over.style.width = `${el.clientWidth}px`;
       over.style.transform = `translateY(${-el.scrollTop}px)`;
     };
+    // The keys for the side move the box's text (lib/textSide): this lies over it
+    const turn = () => {
+      over.dir = el.dir;
+      over.style.unicodeBidi = el.dir === 'auto' ? '' : 'normal';
+    };
+    turn();
+    const sides = new MutationObserver(turn);
+    sides.observe(el, { attributeFilter: ['dir'] });
     fit();
     el.classList.add('letters-hidden');
     el.addEventListener('scroll', fit);
@@ -50,6 +58,7 @@ export function LiveMarks({ text, field }: { text: string; field: RefObject<HTML
       el.classList.remove('letters-hidden');
       el.removeEventListener('scroll', fit);
       watch?.disconnect();
+      sides.disconnect();
     };
   }, [on, field]);
 
