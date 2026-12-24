@@ -365,13 +365,16 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       },
     );
   };
+  const letGoOf = (one: Recorder) =>
+    void one.letGo().then((paused) => {
+      if (paused && recorderRef.current === one) setTake('paused');
+    });
   const holdSpace = useHoldSpace(
     () => record('held'),
     () => {
       if (!recorderRef.current) letGoEarly.current = true;
       else if (useLannerStore.getState().composer.mode === 'voice') {
-        recorderRef.current.pause();
-        setTake('paused');
+        letGoOf(recorderRef.current);
       }
     },
     { onDown: beginEarly, onDrop: () => early.current?.drop() },
@@ -411,7 +414,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   // While it is paused: held it records again, tapped it goes on by itself
   const holdAgain = useHoldSpace(
     () => {},
-    () => pause(),
+    () => recorder && letGoOf(recorder),
     { onDown: () => goOn('held'), onTap: () => setTake((now) => (now === 'held' ? 'running' : now)), onDrop: () => pause() },
   );
 
@@ -999,7 +1002,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                     else if (take === 'running' && !e.repeat) pause();
                     else if (listen.playing) {
                       if (!e.repeat) listen.stop();
-                    } else if (take === 'paused') holdAgain(e);
+                    } else if (take === 'paused' || (take === 'held' && !e.repeat)) holdAgain(e);
                     e.preventDefault();
                   }}
                   // The same gap on every side of the round buttons at both ends

@@ -18,6 +18,11 @@ export interface Recorder {
   levels: number[];
   /** Lets go of the microphone; `resume` goes on in the same recording. */
   pause: () => void;
+  /**
+   * The key was let go: pauses, but not in the middle of a word. Whoever still talks gets a moment more, and the
+   * noise of the key in it is made dull. False when it went on instead.
+   */
+  letGo: () => Promise<boolean>;
   /** Rejects when the microphone doesn't come back. The recording stays. */
   resume: () => Promise<void>;
   /** Runs already, so that a sound starts at once. Nothing played on it gets into the recording. */
@@ -100,6 +105,9 @@ export async function keepMicrophone(on: boolean): Promise<void> {
 const PRESS_MS = 150;
 /** The sound is taken this much later than it is made, so that letting go of the key comes after the end. */
 const RELEASE_MS = 100;
+/** Louder than this just before letting go, somebody is still talking (`loudness`). */
+const TALKING = 0.25;
+const LAST_WORD_MS = 300;
 /** Waits until what arrives was said after the press. */
 const pressOver = async (pressed: number) => {
   const left = pressed + PRESS_MS + RELEASE_MS - performance.now();
@@ -151,7 +159,13 @@ export async function startRecording(dropped?: AbortSignal): Promise<Recorder> {
     const mix = sound.createMediaStreamDestination();
     const later = sound.createDelay(1);
     later.delayTime.value = RELEASE_MS / 1000;
-    later.connect(mix);
+    // Open wide, but for the moment of the key
+    const dull = sound.createBiquadFilter();
+    const soft = sound.createGain();
+    const OPEN = Math.min(20_000, sound.sampleRate / 2);
+    dull.type = 'lowpass';
+    dull.frequency.value = OPEN;
+    later.connect(dull).connect(soft).connect(mix);
     const ear = sound.createAnalyser();
     ear.fftSize = 2048;
     const plug = () => {
@@ -206,7 +220,10 @@ export async function startRecording(dropped?: AbortSignal): Promise<Recorder> {
       levels[slot] = Math.max(levels[slot]!, level);
     }, SLOT_MS / 2);
 
+    /** Ends the wait for the last word; says whether it paused. */
+    let lastWord: ((paused: boolean) => void) | null = null;
     const pause = () => {
+      lastWord?.(true);
       turn += 1;
       said = time();
       since = null;
@@ -214,7 +231,31 @@ export async function startRecording(dropped?: AbortSignal): Promise<Recorder> {
       endStretch();
       letGo();
     };
+    const letGoOfKey = () =>
+      new Promise<boolean>((done) => {
+        const slot = Math.floor(time() / SLOT_MS);
+        // Not the newest: the key may be in it
+        const talking = since !== null && Math.max(0, ...levels.slice(Math.max(0, slot - 2), slot)) > TALKING;
+        if (!talking) {
+          pause();
+          return done(true);
+        }
+        // What is heard now comes out of `later` in a moment, so there is time to meet the key exactly
+        const key = sound.currentTime + RELEASE_MS / 1000;
+        dull.frequency.setTargetAtTime(700, key - 0.02, 0.004);
+        soft.gain.setTargetAtTime(0.6, key - 0.02, 0.004);
+        dull.frequency.setTargetAtTime(OPEN, key + 0.12, 0.015);
+        soft.gain.setTargetAtTime(1, key + 0.12, 0.015);
+        const id = window.setTimeout(pause, LAST_WORD_MS + RELEASE_MS);
+        lastWord = (paused) => {
+          window.clearTimeout(id);
+          lastWord = null;
+          done(paused);
+        };
+      });
     const resume = async () => {
+      // Pressed again before the last word was over: it just goes on
+      lastWord?.(false);
       if (since !== null || media.state === 'inactive') return;
       const mine = (turn += 1);
       const again = performance.now();
@@ -260,7 +301,7 @@ export async function startRecording(dropped?: AbortSignal): Promise<Recorder> {
         () => {},
       );
     };
-    return { time, live: () => since !== null, levels, pause, resume, speaker: sound, sound: () => Promise.all(stretches), stop, cancel };
+    return { time, live: () => since !== null, levels, pause, letGo: letGoOfKey, resume, speaker: sound, sound: () => Promise.all(stretches), stop, cancel };
   } catch (error) {
     letGo();
     void context?.close();

@@ -110,6 +110,7 @@ vi.mock('@/lib/recorder', async (original) => ({
     time: () => 1000,
     live: () => true,
     pause: () => {},
+    letGo: async () => true,
     resume: async () => {},
     levels: [0.4, 0.7],
     speaker: null as never,
