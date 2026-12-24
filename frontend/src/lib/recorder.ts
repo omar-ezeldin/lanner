@@ -96,6 +96,16 @@ export async function keepMicrophone(on: boolean): Promise<void> {
   ready = stream;
 }
 
+/** The key or the button that starts it is heard this long, by a microphone beside it. */
+const PRESS_MS = 150;
+/** The sound is taken this much later than it is made, so that letting go of the key comes after the end. */
+const RELEASE_MS = 100;
+/** Waits until what arrives was said after the press. */
+const pressOver = async (pressed: number) => {
+  const left = pressed + PRESS_MS + RELEASE_MS - performance.now();
+  if (left > 0) await new Promise((go) => setTimeout(go, left));
+};
+
 /** An opened microphone gives plain silence at first, usually a moment only. */
 const MOST_SILENCE_MS = 1200;
 async function firstSound(ear: AnalyserNode, stop: () => boolean): Promise<void> {
@@ -114,6 +124,7 @@ async function firstSound(ear: AnalyserNode, stop: () => boolean): Promise<void>
  */
 export async function startRecording(dropped?: AbortSignal): Promise<Recorder> {
   if (typeof MediaRecorder === 'undefined') throw new DOMException('No microphone here', 'NotSupportedError');
+  const pressed = performance.now();
   /** Whether it was open already, and hears at once. */
   let warm = false;
   const listen = async () => {
@@ -138,15 +149,19 @@ export async function startRecording(dropped?: AbortSignal): Promise<Recorder> {
     const sound = new AudioContext();
     context = sound;
     const mix = sound.createMediaStreamDestination();
+    const later = sound.createDelay(1);
+    later.delayTime.value = RELEASE_MS / 1000;
+    later.connect(mix);
     const ear = sound.createAnalyser();
     ear.fftSize = 2048;
     const plug = () => {
       voice = sound.createMediaStreamSource(stream!);
       voice.connect(ear);
-      voice.connect(mix);
+      voice.connect(later);
     };
     plug();
     if (!warm) await firstSound(ear, () => dropped?.aborted ?? false);
+    await pressOver(pressed);
     dropped?.throwIfAborted();
     const media = new MediaRecorder(mix.stream, { mimeType });
     const parts: Blob[] = [];
@@ -202,12 +217,14 @@ export async function startRecording(dropped?: AbortSignal): Promise<Recorder> {
     const resume = async () => {
       if (since !== null || media.state === 'inactive') return;
       const mine = (turn += 1);
+      const again = performance.now();
       const back = await listen();
       // Paused again, sent or thrown away meanwhile
       if (mine !== turn) return back.getTracks().forEach((t) => t.stop());
       stream = back;
       plug();
       if (!warm) await firstSound(ear, () => mine !== turn);
+      await pressOver(again);
       if (mine !== turn) return;
       media.resume();
       startStretch();

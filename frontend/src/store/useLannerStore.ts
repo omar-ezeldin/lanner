@@ -159,7 +159,6 @@ export const voicePlace = (v: VoicePlaybackState): number =>
 
 const NO_VOICE = { activeMessageId: null, note: null, isPlaying: false, progress: 0, since: null };
 
-/** How late sound is heard where it is played now, in ms. */
 const MIC_READY_KEY = 'lanner.mic-ready';
 function savedMicReady(): boolean {
   try {
@@ -169,6 +168,7 @@ function savedMicReady(): boolean {
   }
 }
 
+/** How late sound is heard where it is played now, in ms. */
 export const soundDelayOf = (s: Pick<LannerState, 'speaker' | 'soundDelays'>): number =>
   s.soundDelays[s.speaker.name] ?? (s.speaker.bluetooth ? BLUETOOTH_MS : 0);
 

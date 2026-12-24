@@ -13,6 +13,11 @@ interface VoiceProgress {
   onShow: (ratio: number) => void;
 }
 
+/** The sound's own clock is a little off the bar's, most of all in its first moment. So much is made up for unseen… */
+const DRIFT_MS = 200;
+/** …over this long, by going a few percent faster or slower. */
+const CATCH_UP_MS = 1000;
+
 const clamp = (ratio: number) => Math.max(0, Math.min(1, ratio));
 
 /**
@@ -60,22 +65,25 @@ export function useVoiceProgress({ durationMs, playing: on, saved, since, speed,
     if (!canPlay) return;
 
     const slow = useLannerStore.getState().slowMo ? SLOW_MO_FACTOR : 1;
-    const jump = glide && Math.abs(seen - ratio) > 0.004 && !prefersReducedMotion();
-    const glideMs = jump ? GLIDE.duration * 1000 * slow : 0;
     const restMs = perMs > 0 ? (1 - ratio) / perMs : 0;
+    const drift = glide && perMs > 0 && seen !== ratio && Math.abs(seen - ratio) <= DRIFT_MS * perMs;
+    const jump = drift || (glide && Math.abs(seen - ratio) > 0.004 && !prefersReducedMotion());
+    const glideMs = drift ? Math.min(CATCH_UP_MS, restMs) : jump ? GLIDE.duration * 1000 * slow : 0;
     const total = Math.max(glideMs, restMs);
     if (total <= 0) return;
     const easing = `cubic-bezier(${GLIDE.ease.join(', ')})`;
+    const now = document.timeline?.currentTime;
     for (const [el, at] of parts) {
       if (!el) continue;
-      const frames: Keyframe[] = [{ transform: at(jump ? seen : ratio), easing: jump ? easing : 'linear' }];
+      const frames: Keyframe[] = [{ transform: at(jump ? seen : ratio), easing: jump && !drift ? easing : 'linear' }];
       if (jump && glideMs < total) {
         frames.push({ transform: at(ratio + glideMs * perMs), offset: glideMs / total });
       }
       frames.push({ transform: at(perMs > 0 ? 1 : ratio) });
-      animations.current.push(
-        el.animate(frames, { duration: total, fill: perMs > 0 ? 'forwards' : 'none' }),
-      );
+      const animation = el.animate(frames, { duration: total, fill: perMs > 0 ? 'forwards' : 'none' });
+      // From this frame on. By itself it waits some frames for its start, and the line stands still in the middle of a word
+      if (now != null) animation.startTime = now;
+      animations.current.push(animation);
     }
     const mine = animations.current;
     const first = mine[0];
