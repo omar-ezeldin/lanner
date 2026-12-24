@@ -103,9 +103,8 @@ func (s *AccountStore) Close() error {
 	if s.db == nil {
 		return nil
 	}
-	err := s.db.Close()
-	s.db = nil
-	return err
+	// It stays set: a message still on its way then gets an error instead of a crash
+	return s.db.Close()
 }
 
 // laterIndexes came later. An older Lanner isn't hurt by them, so they are no new version.

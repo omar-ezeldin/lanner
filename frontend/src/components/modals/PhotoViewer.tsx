@@ -7,6 +7,7 @@ import { VideoPlayer } from '@/components/modals/VideoPlayer';
 import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
 import { getBidiProps } from '@/lib/bidi';
+import { clickBeside } from '@/lib/clickBeside';
 import { cn } from '@/lib/cn';
 import { copyPhoto, openFile, saveFile } from '@/lib/copy';
 import { formatSidebarTime } from '@/lib/format';
@@ -70,7 +71,7 @@ function Picture({
   const [state, setState] = useState<'loading' | 'there' | 'gone'>('loading');
   const small = photo.thumbUrl && photo.thumbUrl !== photo.url ? photo.thumbUrl : undefined;
   return (
-    <div className="relative flex h-full min-h-0 w-full items-center justify-center" onClick={(e) => e.target === e.currentTarget && useLannerStore.getState().setLightboxMediaId(null)}>
+    <div className="relative flex h-full min-h-0 w-full items-center justify-center">
       {small && (
         <img
           src={small}
@@ -338,7 +339,9 @@ function Viewer({
       aria-modal="true"
       aria-label={isVideo ? 'Video' : 'Photo'}
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#080b0a] text-white outline-none"
+      className="fixed inset-0 z-50 flex flex-col overflow-hidden behind text-white outline-none"
+      onClick={clickBeside(() => !dragged.current && setLightboxMediaId(null))}
+      onPointerDownCapture={() => (dragged.current = false)}
       style={{ pointerEvents: isPresent ? undefined : 'none', '--c-bg': '#080b0a' } as React.CSSProperties}
     >
       <header className="flex h-[60px] shrink-0 items-center gap-1 px-3">
@@ -445,12 +448,10 @@ function Viewer({
               >
                 <div
                   className="flex min-h-0 flex-1 items-center justify-center px-16 pb-4 max-[760px]:px-2"
-                  onClick={(e) => e.target === e.currentTarget && setLightboxMediaId(null)}
                 >
                   {p.kind === 'video' ? (
                     <div
                       className="grid h-full w-full place-items-center [container-type:size]"
-                      onClick={(e) => e.target === e.currentTarget && setLightboxMediaId(null)}
                     >
                       <VideoPlayer video={p} on={here && isPresent} frameRef={here ? (imgRef as React.Ref<HTMLDivElement>) : undefined} />
                     </div>

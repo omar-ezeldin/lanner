@@ -38,6 +38,8 @@
   --c-hangup: #c93a32;
   --c-doodle: rgba(214, 255, 233, 0.1);
   --c-found: rgba(240, 192, 96, 0.36);
+  /* Over Lanner, behind a photo or a PDF: it stays there, only darker */
+  --c-behind: rgba(5, 9, 7, 0.8);
   --c-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
   --c-scroll: rgba(226, 255, 240, 0.16);
 }
@@ -150,6 +152,14 @@
   .font-mono {
     word-spacing: normal;
   }
+
+/* Darker where the viewer's own words and buttons are */
+.behind {
+  background:
+    linear-gradient(rgb(5 9 7 / 0.88) 44px, transparent 104px),
+    linear-gradient(to top, rgb(5 9 7 / 0.88) 64px, transparent 144px),
+    var(--c-behind);
+}
 
   /* Searched words in the messages; the second is where one stands (useFoundWords) */
   ::highlight(found) {

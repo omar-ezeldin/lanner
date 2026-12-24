@@ -439,3 +439,20 @@ func TestStoreFixedWidthTimestampOrderingAndCorruptJSONError(t *testing.T) {
 		t.Fatal("expected GetMessage to return error on corrupt voice_note_json")
 	}
 }
+
+// A message can still be on its way when the account is closed.
+func TestUseAfterClose(t *testing.T) {
+	s, err := Open(t.TempDir(), "acc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetChat("chat"); err == nil {
+		t.Fatal("a closed store answered")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

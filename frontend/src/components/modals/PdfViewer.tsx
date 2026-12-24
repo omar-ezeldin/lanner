@@ -2,6 +2,7 @@ import { Download, ExternalLink, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
 import { useEffect, useRef, useState } from 'react';
+import { clickBeside } from '@/lib/clickBeside';
 import { openFile, saveFile } from '@/lib/copy';
 import { fetchPdf } from '@/lib/pdf';
 import { SPRING_FLUID } from '@/motion/springs';
@@ -114,7 +115,8 @@ function Viewer({ url, name }: { url: string; name: string }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.16 } }}
       transition={{ duration: 0.18 }}
-      className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#080b0a] text-white"
+      className="fixed inset-0 z-50 flex flex-col overflow-hidden behind text-white"
+      onClick={clickBeside(close)}
       style={{ '--c-bg': '#080b0a' } as React.CSSProperties}
     >
       <header className="flex h-[60px] shrink-0 items-center gap-1 px-3">
@@ -156,7 +158,6 @@ function Viewer({ url, name }: { url: string; name: string }) {
         exit={{ y: 28, transition: { duration: 0.16, ease: 'easeIn' } }}
         transition={SPRING_FLUID}
         className="relative min-h-0 flex-1 overflow-auto overscroll-contain outline-none"
-        onClick={(e) => e.target === e.currentTarget && close()}
         onScroll={(e) => {
           const el = e.currentTarget;
           const line = el.scrollTop + el.clientHeight / 2;

@@ -183,3 +183,7 @@ Lanner shows the computer's own emoji, unless the person chooses a font file in 
 ### Marks in the message box
 
 `*bold*`, `_italic_`, `~struck~`, `` `code` ``, quotes, lists and links are shown while they are written, with the marks pale. The box stays an ordinary `<textarea>` with its own cursor, undo and paste; its letters are hidden and the same text is drawn over them (`composer/LiveMarks.tsx`). So no look there may change how wide a letter is: bold is a thicker outline, code keeps the font. Texts over 5,000 characters stay plain.
+
+### Behind a photo or a PDF
+
+`.behind` lays `--c-behind` over Lanner, so the chat stays there, only darker, in both themes. The top and bottom edges are darker still, where the viewer's own words and buttons are. A click beside the picture or the page closes it (`lib/clickBeside.ts`); a drag that ends there doesn't.

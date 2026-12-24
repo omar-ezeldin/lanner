@@ -247,6 +247,7 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
         else if (frameRef) frameRef.current = el;
       }}
       dir="ltr"
+      data-video
       onPointerMove={wake}
       className={cn('relative overflow-hidden rounded-lg bg-black select-none', full && 'rounded-none', !shown && 'cursor-none')}
       style={{ width: `min(100cqw, 1100px, 100cqh * ${width / height})`, aspectRatio: `${width} / ${height}` }}
