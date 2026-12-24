@@ -124,7 +124,7 @@ export function Picker({
       <div className="overflow-hidden">
         <div className="travel flex" style={{ transform: `translateX(${at * -100}%)` }}>
           <Panel here={tab === 'emoji'}>
-            <EmojiGrid onPick={onEmoji} />
+            <EmojiGrid fill onPick={onEmoji} />
           </Panel>
           <Panel here={tab === 'sticker'}>
             <div className="flex h-full flex-col">

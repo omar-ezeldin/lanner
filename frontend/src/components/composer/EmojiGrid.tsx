@@ -21,7 +21,8 @@ const LATELY = 'Used lately';
 const COLUMNS = 8;
 const SKINS = ['Yellow', 'Light', 'Medium light', 'Medium', 'Medium dark', 'Dark'];
 
-export function EmojiGrid({ onPick }: { onPick: (emoji: string) => void }) {
+/** Has its own size in a menu; `fill` takes that of the panel it is in. */
+export function EmojiGrid({ onPick, fill = false }: { onPick: (emoji: string) => void; fill?: boolean }) {
   const [recent] = useState(recentEmoji);
   const [list, setList] = useState<EmojiList | null>(null);
   /** All groups at once are 1900 buttons: the first ones open the window, the rest comes right after. */
@@ -107,7 +108,7 @@ export function EmojiGrid({ onPick }: { onPick: (emoji: string) => void }) {
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={cn('flex flex-col', fill ? 'h-full' : 'h-[336px] w-[304px]')}>
       <div className="mb-1 flex shrink-0 items-center gap-1">
         {skins ? (
           <div role="group" aria-label="Skin colour" className="content-in flex h-9 flex-1 items-center justify-between">
