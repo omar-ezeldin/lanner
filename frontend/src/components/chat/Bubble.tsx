@@ -12,6 +12,7 @@ import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
 import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { TICK_WORDS, Ticks } from '@/components/ui/Ticks';
 import { Still } from '@/components/ui/Still';
+import { isFewEmoji } from '@/lib/bigEmoji';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { saveFile, openFile } from '@/lib/copy';
@@ -46,7 +47,6 @@ function SaveMark({ busy, label, className }: { busy: boolean; label?: boolean; 
 }
 
 const HOVER_DELAY_MS = 70;
-const ONLY_EMOJI = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Emoji_Modifier}|\p{Extended_Pictographic})*\s*){1,3}$/u;
 
 export interface GrownFrom {
   id: string;
@@ -178,7 +178,7 @@ export const Bubble = memo(function Bubble({
   const dir = getBidiProps(message.body);
   // Not after the address was edited away
   const link = !deleted && message.kind === 'text' && message.link && message.body.includes(message.link.url.replace(/^https:\/\//, '')) ? message.link : null;
-  const bigEmoji = Boolean(text) && !media && !quotedMessage && ONLY_EMOJI.test(text);
+  const bigEmoji = Boolean(text) && !media && !quotedMessage && isFewEmoji(text);
   const quote = !deleted && quotedMessage ? quotedMessage : null;
   const named = isGroup && !fromMe && first && Boolean(message.senderName);
   // What stands over a photo; without it the photo is the top of the bubble
