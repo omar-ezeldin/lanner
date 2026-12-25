@@ -68,7 +68,7 @@ import { playReveal, prefersReducedMotion } from '@/motion/springs';
 
 export type ThemeMode = 'obsidian' | 'alabaster';
 /** 'person': only somebody's profile, with nothing to go back to. */
-export type RightDrawerTab = null | 'person' | 'info' | 'media' | 'backup';
+export type RightDrawerTab = null | 'person' | 'info' | 'media' | 'search' | 'backup';
 export type ComposerMode = 'idle' | 'reply' | 'edit' | 'voice';
 export { VOICE_SPEEDS, type VoiceSpeed };
 
@@ -304,7 +304,7 @@ export interface LannerState {
   selectChat: (chatId: ChatId) => Promise<void>;
   setChatFilter: (filter: ChatFilter) => Promise<void>;
   setChatSearchQuery: (query: string) => void;
-  searchMessages: (query: string, chatId?: ChatId) => Promise<SearchHit[]>;
+  searchMessages: (query: string, chatId?: ChatId, limit?: number) => Promise<SearchHit[]>;
 
   linkPreview: (url: string) => Promise<LinkPreview | null>;
   sendMessage: (
@@ -1837,6 +1837,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
         set((s) => ({
           newFrom: newFromOf(chatId, s.chats.find((c) => c.id === chatId)?.unreadCount ?? 0, s.messagesByChat[chatId], Boolean(s.olderByChat[chatId])),
           found: s.found?.chatId === chatId ? s.found : null,
+          // A search belongs to the chat it was opened in
+          rightDrawer: s.rightDrawer === 'search' ? null : s.rightDrawer,
         }));
       }
 
@@ -1895,7 +1897,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       set({ chatSearchQuery: query });
     },
 
-    searchMessages: async (query: string, chatId?: ChatId) => {
+    searchMessages: async (query: string, chatId?: ChatId, limit?: number) => {
       const { activeAccountId } = get();
       if (!activeAccountId || !query.trim()) {
         return [];
@@ -1905,6 +1907,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         accountId: activeAccountId,
         query,
         chatId,
+        limit,
       });
       return res.items;
     },

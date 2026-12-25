@@ -614,6 +614,7 @@ type SearchHit struct {
 	ChatID     ChatId        `json:"chatId"`
 	ChatTitle  string        `json:"chatTitle"`
 	SenderName string        `json:"senderName,omitempty"`
+	FromMe     bool          `json:"fromMe,omitempty"`
 	Kind       MessageKind   `json:"kind"`
 	Snippet    string        `json:"snippet"`
 	Dir        TextDirection `json:"dir"`

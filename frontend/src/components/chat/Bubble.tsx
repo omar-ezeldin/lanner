@@ -356,6 +356,7 @@ export const Bubble = memo(function Bubble({
           }
           className={cn(
             'bubble relative max-w-full min-w-0 rounded-[10px] text-ink',
+            fromMe && 'bubble-out',
             highlighted && 'bubble-lit',
             goes && !fills && 'bubble-sending',
             fills && (goes || comes) && 'bubble-filling',
@@ -431,7 +432,11 @@ export const Bubble = memo(function Bubble({
                 <span className="min-w-0 flex-1 px-2.5 py-1.5">
                   <span
                     className="block truncate text-[12px] font-semibold"
-                    style={{ color: quote.fromMe ? 'var(--c-green-text)' : nameColour(colourGroup(message), quote.senderId, dark) }}
+                    style={{
+                      color: quote.fromMe
+                        ? 'var(--c-green-text)'
+                        : `color-mix(in srgb, ${nameColour(colourGroup(message), quote.senderId, dark)}, black var(--deeper, 0%))`,
+                    }}
                   >
                     {quote.fromMe ? 'You' : quote.senderName}
                     {quote.chatId === STATUS_CHAT && ' · Status'}

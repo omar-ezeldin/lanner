@@ -1949,6 +1949,7 @@ export class MockEngine implements Transport {
             chatId: msg.chatId,
             chatTitle: chat.title,
             senderName: msg.senderName,
+            fromMe: msg.fromMe,
             kind: msg.kind,
             snippet: buildSnippet(snippetSource, rawQuery),
             dir: detectTextDirection(snippetSource),

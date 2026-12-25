@@ -496,6 +496,7 @@ export interface SearchHit {
   chatId: ChatId;
   chatTitle: string;
   senderName?: string;
+  fromMe?: boolean;
   kind: MessageKind;
   snippet: string;
   dir: TextDirection;

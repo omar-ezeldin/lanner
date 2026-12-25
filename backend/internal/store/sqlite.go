@@ -1845,7 +1845,7 @@ func (s *AccountStore) SearchMessages(query, chatID string, kind domain.MessageK
 	}
 
 	sqlStr := fmt.Sprintf(`
-SELECT m.id, m.chat_id, c.title, m.sender_name, m.kind, m.body, m.created_at,
+SELECT m.id, m.chat_id, c.title, m.sender_name, m.from_me, m.kind, m.body, m.created_at,
        COALESCE(p.question, '')
 FROM messages_fts
 JOIN messages m ON m.rowid = messages_fts.rowid
@@ -1865,7 +1865,7 @@ LIMIT ?;`, strings.Join(conds, " AND "), order)
 	for rows.Next() {
 		var h domain.SearchHit
 		var body, pollQuestion string
-		if err := rows.Scan(&h.MessageID, &h.ChatID, &h.ChatTitle, &h.SenderName, &h.Kind, &body, &h.CreatedAt, &pollQuestion); err != nil {
+		if err := rows.Scan(&h.MessageID, &h.ChatID, &h.ChatTitle, &h.SenderName, &h.FromMe, &h.Kind, &body, &h.CreatedAt, &pollQuestion); err != nil {
 			return nil, 0, err
 		}
 		source := body

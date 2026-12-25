@@ -16,7 +16,7 @@ import type { Person } from '@/transport';
 export function PersonPage({ onOpenChat }: { onOpenChat: (chatId: string) => void }) {
   const now = useLannerStore((s) => s.personCard);
   // Back to the details when those were open before
-  const inside = useLannerStore((s) => s.rightDrawer !== null && s.rightDrawer !== 'person');
+  const inside = useLannerStore((s) => s.rightDrawer !== null && s.rightDrawer !== 'person' && s.rightDrawer !== 'search');
   const { ref, isPresent } = useSlidePresence<HTMLElement>('x', 1, !inside);
   const person = useRef(now);
   if (now) person.current = now;

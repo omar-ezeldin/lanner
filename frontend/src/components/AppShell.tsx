@@ -120,6 +120,8 @@ export function AppShell() {
 
   const { overPane, dropped, taken } = useFileDrop(chat?.id ?? null, openChat);
 
+  // Older messages may have to be loaded first: only the last one asked for is gone to
+  const lastJump = useRef(0);
   const openMessage = useCallback(
     (chatId: string, messageId: string) => {
       if (chatId === STATUS_CHAT) {
@@ -133,12 +135,13 @@ export function AppShell() {
         return;
       }
       setChatInFront(true);
+      const mine = ++lastJump.current;
       useLannerStore.getState().setOpenChannel(null);
       const ready =
         useLannerStore.getState().activeChatId === chatId ? Promise.resolve() : selectChat(chatId);
       void ready
         .then(() => useLannerStore.getState().loadUntil(chatId, messageId))
-        .then(() => setJumpTarget({ messageId }));
+        .then(() => mine === lastJump.current && setJumpTarget({ messageId }));
     },
     [selectChat],
   );
@@ -151,8 +154,9 @@ export function AppShell() {
   const jump = useCallback((messageId: string, still?: boolean) => {
     const { activeChatId, loadUntil } = useLannerStore.getState();
     if (!activeChatId) return;
+    const mine = ++lastJump.current;
     void loadUntil(activeChatId, messageId).then(() => {
-      if (useLannerStore.getState().activeChatId === activeChatId) setJumpTarget({ messageId, still });
+      if (mine === lastJump.current && useLannerStore.getState().activeChatId === activeChatId) setJumpTarget({ messageId, still });
     });
   }, []);
   const show = useCallback((messageId: string) => jump(messageId, true), [jump]);

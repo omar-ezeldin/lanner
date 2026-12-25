@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { Official } from '@/components/ui/Official';
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { ArrowLeft } from 'lucide-react';
 import { LabelChoices } from '@/components/chat/ChatMenu';
@@ -38,6 +38,7 @@ import { copyText } from '@/lib/copy';
 import { rightsIn } from '@/lib/groups';
 import { AddMembers, EditGroup } from '@/components/groups/EditGroup';
 import { saveChat } from '@/lib/saveChat';
+import { ChatSearch } from '@/components/drawer/ChatSearch';
 import { Member } from '@/components/drawer/Member';
 import { PersonPage } from '@/components/drawer/PersonPage';
 import { useSlidePresence } from '@/motion/useSlidePresence';
@@ -59,9 +60,15 @@ export function Details({
   onJumpToMessage: (messageId: string) => void;
 }) {
   const { ref, isPresent } = useSlidePresence<HTMLElement>('x');
-  const page = useLannerStore((s) => s.rightDrawer);
+  const open = useLannerStore((s) => s.rightDrawer);
+  // Going away it still shows what it showed
+  const shown = useRef(open);
+  if (open) shown.current = open;
+  const page = shown.current;
+  const opened = useRef(open);
+  if (open && open !== opened.current) opened.current = null;
   const person = useLannerStore((s) => s.personCard !== null);
-  const covered = person || page === 'media';
+  const covered = person || page === 'media' || page === 'search';
   const setRightDrawer = useLannerStore((s) => s.setRightDrawer);
   const media = useLannerStore((s) => s.mediaByChat[chat.id] ?? NOTHING);
   const setLightboxMediaId = useLannerStore((s) => s.setLightboxMediaId);
@@ -101,7 +108,7 @@ export function Details({
   return (
     <aside
       ref={ref}
-      aria-label={page === 'person' ? 'Profile' : 'Chat details'}
+      aria-label={page === 'person' ? 'Profile' : page === 'search' ? 'Search' : 'Chat details'}
       className={cn(
         'z-40 flex h-full w-[320px] shrink-0 flex-col border-s border-line bg-panel max-[1100px]:absolute max-[1100px]:inset-y-0 max-[1100px]:right-0 max-[1100px]:shadow-(--c-shadow) max-[760px]:w-full',
         isPresent ? 'relative overflow-hidden' : 'pointer-events-none absolute inset-y-0 right-0',
@@ -310,6 +317,9 @@ export function Details({
             onOpenPhoto={setLightboxMediaId}
             onJumpToMessage={onJumpToMessage}
           />
+        )}
+        {page === 'search' && (
+          <ChatSearch key="search" chatId={chat.id} title={chat.title} inPlace={opened.current === 'search'} onJump={onJumpToMessage} />
         )}
         {person && <PersonPage key="person" onOpenChat={onOpenChat} />}
       </AnimatePresence>

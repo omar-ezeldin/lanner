@@ -402,6 +402,7 @@ interface SearchHit {
   chatId: ChatId;
   chatTitle: string;
   senderName?: string;
+  fromMe?: boolean;
   kind: MessageKind;
   snippet: string;         // Contextual excerpt around match
   dir: TextDirection;

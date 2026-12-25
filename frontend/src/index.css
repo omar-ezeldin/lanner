@@ -46,7 +46,7 @@
 
 [data-theme='alabaster'] {
   color-scheme: light;
-  --c-bg: #e9ede4;
+  --c-bg: #dfe6da;
   --c-rail: #f0f3ed;
   --c-panel: #ffffff;
   --c-raised: #f0f4ee;
@@ -61,17 +61,17 @@
   --c-green-text: #0a6b38;
   --c-green-soft: rgba(13, 128, 68, 0.12);
   --c-in: #ffffff;
-  --c-in-lit: #d3eedd;
-  --c-out: #d2f3cd;
-  --c-out-lit: #aee6b4;
-  --c-out-meta: #35603f;
+  --c-in-lit: #bfe6cb;
+  --c-out: #9edaa5;
+  --c-out-lit: #84cc93;
+  --c-out-meta: #224a2a;
   --c-inset: rgba(12, 48, 28, 0.065);
-  --c-read: #0b6ea8;
-  --c-link: #0a5f94;
+  --c-read: #06507c;
+  --c-link: #084f7d;
   --c-star: #8a5a0c;
   --c-danger: #b3261e;
   --c-hangup: #c93a32;
-  --c-doodle: rgba(24, 74, 46, 0.16);
+  --c-doodle: rgba(24, 74, 46, 0.13);
   --c-found: rgba(240, 180, 50, 0.42);
   --c-shadow: 0 8px 28px rgba(20, 44, 30, 0.18);
   --c-scroll: rgba(12, 48, 28, 0.2);
@@ -425,6 +425,13 @@
 .bubble-lit {
   --c-out: var(--c-out-lit);
   --c-in: var(--c-in-lit);
+}
+
+/* Coloured words on the green of your own messages: deeper there, or they'd be too faint to read. */
+[data-theme='alabaster'] .bubble-out {
+  --c-danger: #8f1a14;
+  --c-green-text: #075229;
+  --deeper: 32%;
 }
 
 .bubble {
