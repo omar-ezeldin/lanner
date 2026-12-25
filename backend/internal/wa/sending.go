@@ -2,8 +2,11 @@ package wa
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
 )
@@ -16,6 +19,40 @@ type sending struct {
 	gone   bool
 	cancel context.CancelFunc
 	done   chan struct{}
+	file   bool
+	before *sending // the one sent before it in the same chat
+}
+
+// How long a message waits for the one sent before it. Files are prepared at the same time and keep
+// their order; a few words don't wait for a film.
+var (
+	fileWait = time.Minute
+	textWait = 8 * time.Second
+)
+
+// turns knows the last message on its way in each chat.
+type turns struct {
+	mu   sync.Mutex
+	last map[string]*sending
+}
+
+// wait lets the one before go first: everything is prepared at once, but leaves in order.
+func (s *sending) wait(ctx context.Context) {
+	if s.before == nil {
+		return
+	}
+	limit := textWait
+	if s.file && s.before.file {
+		limit = fileWait
+	}
+	late := time.NewTimer(limit)
+	defer late.Stop()
+	select {
+	case <-s.before.done:
+	case <-late.C:
+	case <-ctx.Done():
+	}
+	s.before = nil
 }
 
 func (s *sending) leave() bool {
@@ -42,11 +79,24 @@ func (s *sending) stopped() bool {
 	return s.gone
 }
 
-func (m *Manager) startSending(accountID, id string, cancel context.CancelFunc) (*sending, func()) {
-	key, job := accountID+" "+id, &sending{cancel: cancel, done: make(chan struct{})}
+func (m *Manager) startSending(accountID, chatID, id string, file bool, cancel context.CancelFunc) (*sending, func()) {
+	key, chat := accountID+" "+id, accountID+" "+chatID
+	job := &sending{cancel: cancel, done: make(chan struct{}), file: file}
 	m.jobs.Store(key, job)
+	m.turns.mu.Lock()
+	if m.turns.last == nil {
+		m.turns.last = map[string]*sending{}
+	}
+	job.before = m.turns.last[chat]
+	m.turns.last[chat] = job
+	m.turns.mu.Unlock()
 	return job, func() {
 		m.jobs.CompareAndDelete(key, job)
+		m.turns.mu.Lock()
+		if m.turns.last[chat] == job {
+			delete(m.turns.last, chat)
+		}
+		m.turns.mu.Unlock()
 		cancel()
 		close(job.done)
 	}
@@ -88,4 +138,56 @@ func (a *managedAccount) mayChange(chatID, msgID string, by []string, orAdmin bo
 	return err == nil && chat.IsGroup && slices.ContainsFunc(chat.Participants, func(p domain.ChatParticipant) bool {
 		return p.Role == "admin" && slices.Contains(by, p.ID)
 	})
+}
+
+// tellReads tells the senders what was read, also what was read without a connection.
+func (m *Manager) tellReads(acc *managedAccount) {
+	if !acc.begin() {
+		return
+	}
+	defer acc.work.Done()
+	acc.readsMu.Lock()
+	defer acc.readsMu.Unlock()
+	phone := acc.phone()
+	if phone == nil || !phone.IsConnected() {
+		return
+	}
+	reads, err := acc.store.UnsentReads()
+	if err != nil {
+		return
+	}
+	for chat, some := range reads {
+		ctx, stop := context.WithTimeout(context.Background(), 30*time.Second)
+		err := phone.MarkRead(ctx, chat, some)
+		stop()
+		if err == nil || errors.Is(err, errSelfOnly) {
+			_ = acc.store.DropReads(some)
+		}
+	}
+}
+
+// endMutes says when a mute is over: nothing else happens then that would show it.
+func (m *Manager) endMutes() {
+	look := time.NewTicker(20 * time.Second)
+	defer look.Stop()
+	for {
+		select {
+		case <-m.over:
+			return
+		case <-look.C:
+		}
+		m.mu.RLock()
+		accs := slices.Collect(maps.Values(m.accounts))
+		m.mu.RUnlock()
+		for _, acc := range accs {
+			if !acc.begin() {
+				continue
+			}
+			over, _ := acc.store.EndMutes()
+			acc.work.Done()
+			for _, id := range over {
+				m.emitChat(acc, id)
+			}
+		}
+	}
 }

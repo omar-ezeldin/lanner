@@ -93,7 +93,7 @@ type AccountClient interface {
 	PairQR(ctx context.Context) (<-chan QRCodeEvent, error)
 	PairPhone(ctx context.Context, phone string) (string, error)
 	SendMessage(ctx context.Context, input domain.SendMessageInput, msgID string) (SendReceipt, error)
-	EditMessage(ctx context.Context, chatJID, msgID, text string) error
+	EditMessage(ctx context.Context, chatJID, msgID, text string, mentions []domain.Mention) error
 	DeleteMessage(ctx context.Context, chatJID, msgID string) error
 	SendReaction(ctx context.Context, chatJID, senderJID string, fromMe bool, msgID, emoji string) error
 	VotePoll(ctx context.Context, chatJID, senderJID string, fromMe bool, msgID string, optionLabels []string) error
@@ -138,6 +138,7 @@ type managedAccount struct {
 	shelf   shelf
 
 	syncTimer *time.Timer
+	readsMu   sync.Mutex // the senders are told once
 
 	channelsAt     atomic.Int64 // when WhatsApp was last asked which ones are followed
 	channelsFilled atomic.Bool
@@ -255,6 +256,7 @@ func NewManager(dataDir string, opts ...Option) (*Manager, error) {
 		links:      links.New(),
 		subs:       make(map[int]func(domain.TransportEvent)),
 	}
+	m.over = make(chan struct{})
 	for _, opt := range opts {
 		if opt != nil {
 			opt(m)
@@ -266,6 +268,7 @@ func NewManager(dataDir string, opts ...Option) (*Manager, error) {
 		_ = m.Close()
 		return nil, err
 	}
+	go m.endMutes()
 	return m, nil
 }
 
@@ -434,6 +437,7 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 			})
 			if state == domain.ConnectionStateConnected {
 				go m.ownPicture(acc)
+				go m.tellReads(acc)
 			}
 		},
 		OnChat: func(chat domain.ChatSummary) {
@@ -939,8 +943,10 @@ func (m *Manager) MarkRead(accountID, chatID, upToMessageID string) error {
 		return mapStoreErr(err)
 	}
 	_ = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) { e.MarkedUnread = false })
-	if phone := acc.phone(); phone != nil {
-		go func() { _ = phone.MarkRead(context.Background(), chatID, unread) }()
+	// Kept until the senders know: there may be no connection now
+	if !m.Quiet() {
+		_ = acc.store.KeepReads(chatID, unread)
+		go m.tellReads(acc)
 	}
 	if details, err := acc.store.GetChat(chatID); err == nil {
 		cs := details.ChatSummary
@@ -1158,7 +1164,7 @@ func (m *Manager) SendMessage(ctx context.Context, input domain.SendMessageInput
 const editWindow = 16 * time.Minute
 
 // EditMessage updates a message body locally and forwards the edit to AccountClient if attached.
-func (m *Manager) EditMessage(ctx context.Context, accountID, chatID, messageID, newText string) (domain.MessageRecord, error) {
+func (m *Manager) EditMessage(ctx context.Context, accountID, chatID, messageID, newText string, mentions []domain.Mention) (domain.MessageRecord, error) {
 	acc, err := m.getAccount(accountID)
 	if err != nil {
 		return domain.MessageRecord{}, err
@@ -1177,9 +1183,9 @@ func (m *Manager) EditMessage(ctx context.Context, accountID, chatID, messageID,
 			return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, "WhatsApp only takes changes in the first 15 minutes", false)
 		}
 		if phone := acc.phone(); phone != nil && msg.Media != nil {
-			err = phone.EditCaption(ctx, chatID, messageID, acc.store.Raw(messageID), trimmed)
+			err = phone.EditCaption(ctx, chatID, messageID, acc.store.Raw(messageID), trimmed, mentions)
 		} else {
-			err = cli.EditMessage(ctx, chatID, messageID, trimmed)
+			err = cli.EditMessage(ctx, chatID, messageID, trimmed, mentions)
 		}
 		if err != nil {
 			return domain.MessageRecord{}, err
@@ -1189,6 +1195,10 @@ func (m *Manager) EditMessage(ctx context.Context, accountID, chatID, messageID,
 	if err != nil {
 		return domain.MessageRecord{}, mapStoreErr(err)
 	}
+	if err := acc.store.SetMentions(messageID, mentions); err != nil {
+		return domain.MessageRecord{}, mapStoreErr(err)
+	}
+	updated.Mentions = mentions
 	m.Emit(domain.TransportEvent{
 		Type:      "message.updated",
 		AccountID: accountID,
@@ -1569,6 +1579,7 @@ func (m *Manager) Close() error {
 		return nil
 	}
 	m.closed = true
+	close(m.over)
 	m.stopLinkLocked()
 	accs := make([]*managedAccount, 0, len(m.accounts))
 	for _, acc := range m.accounts {

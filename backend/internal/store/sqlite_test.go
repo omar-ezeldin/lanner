@@ -104,7 +104,7 @@ func TestStoreCRUDPaginationAndMedia(t *testing.T) {
 	if err := s.SaveDraft("c-group", "مسودة رسالة"); err != nil {
 		t.Fatalf("SaveDraft: %v", err)
 	}
-	until := "2026-12-21T00:00:00Z"
+	until := "2099-12-21T00:00:00Z"
 	muted := true
 	chat, err := s.SetChatMute("c-group", &muted, &until)
 	if err != nil || !chat.IsMuted || chat.MutedUntil == nil || *chat.MutedUntil != until {

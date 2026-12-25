@@ -78,7 +78,7 @@ func (f *fakeClient) SendMessage(_ context.Context, input domain.SendMessageInpu
 	return SendReceipt{MessageID: msgID, Timestamp: time.Now().UTC()}, nil
 }
 
-func (f *fakeClient) EditMessage(_ context.Context, chatJID, msgID, text string) error {
+func (f *fakeClient) EditMessage(_ context.Context, chatJID, msgID, text string, _ []domain.Mention) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.edited = append(f.edited, struct{ chatJID, msgID, text string }{chatJID, msgID, text})
@@ -250,7 +250,7 @@ func TestManagerMultiAccountIsolationAndForwarding(t *testing.T) {
 	}
 
 	// Edit, react, star, delete.
-	edited, err := mgr.EditMessage(ctx, "acc-a", "chat-1@s.whatsapp.net", msg.ID, "أهلاً زياد — updated text")
+	edited, err := mgr.EditMessage(ctx, "acc-a", "chat-1@s.whatsapp.net", msg.ID, "أهلاً زياد — updated text", nil)
 	if err != nil {
 		t.Fatalf("EditMessage: %v", err)
 	}

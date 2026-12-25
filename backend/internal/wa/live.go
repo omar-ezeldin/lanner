@@ -46,7 +46,7 @@ type Phone interface {
 
 	MarkRead(ctx context.Context, chatID string, unread []store.Unread) error
 	MarkPlayed(ctx context.Context, chatID, senderID, id string) error
-	EditCaption(ctx context.Context, chatID, id string, raw []byte, caption string) error
+	EditCaption(ctx context.Context, chatID, id string, raw []byte, caption string, mentions []domain.Mention) error
 	SetChat(ctx context.Context, chatID string, set ChatSetting) error
 	Star(ctx context.Context, chatID, senderID string, fromMe bool, id string, starred bool) error
 	PinMessage(ctx context.Context, chatID, senderID string, fromMe bool, id string, pinned bool) error
@@ -86,6 +86,8 @@ type live struct {
 	link    *linking
 	loads   sync.Map // what is being loaded now -> chan struct{}
 	jobs    sync.Map // what is on its way out: account and message -> *sending
+	turns   turns
+	over    chan struct{} // closed with the manager
 	avatars sync.Mutex
 }
 
@@ -687,6 +689,10 @@ func (m *Manager) Resend(ctx context.Context, accountID, chatID, messageID strin
 			d.MediaID, d.FullURL = f.SHA256, ""
 			input.Media = &d
 		}
+		// Passed on without being opened here: the file is only at WhatsApp
+		if _, err := acc.media.FindByHash(f.SHA256); err != nil && len(f.Raw) > 0 {
+			input.Raw = f.Raw
+		}
 	}
 	if msg.Poll != nil {
 		input.Poll = &domain.SendMessagePollInput{Question: msg.Poll.Question, MultiSelect: msg.Poll.MultiSelect}
@@ -780,7 +786,9 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	hasFile := input.VoiceNote != nil || input.Media != nil
 	hash := ""
 	if hasFile {
-		if from, source := m.source(address); from != nil {
+		if len(input.Raw) > 0 {
+			hash = mediaID
+		} else if from, source := m.source(address); from != nil {
 			f, err := from.store.MessageFile(source)
 			if err != nil || len(f.Raw) == 0 {
 				return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeNotFound, "the file is no longer here", false)
@@ -812,6 +820,7 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 		msg.Body = input.Poll.Question
 	}
 	msg.Dir = domain.TextDirection(text.DetectDirection(source))
+	msg.Raw = input.Raw // to try again with, if it fails
 
 	if !input.KeepDraft {
 		_ = acc.store.SaveDraft(input.ChatID, "")
@@ -860,8 +869,11 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	}
 	// Its own time: a closed window doesn't stop a message on its way. Before anybody hears of it: it can be deleted at once
 	ctx, stop := context.WithTimeout(context.Background(), fileTime(int64(len(input.File))))
-	job, over := m.startSending(input.AccountID, id, stop)
-	input.Leaving = job.leave
+	job, over := m.startSending(input.AccountID, input.ChatID, id, hasFile, stop)
+	input.Leaving = func() bool {
+		job.wait(ctx)
+		return job.leave()
+	}
 	if input.ResendID != "" {
 		tell("message.updated", stored)
 	} else {

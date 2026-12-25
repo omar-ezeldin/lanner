@@ -70,6 +70,45 @@ describe('sending', () => {
     expect(box()).toBeUndefined();
   });
 
+  const emit = (e: object) => (engine as unknown as { emit: (e: object) => void }).emit(e);
+  const from = (n: number, extra: object = {}) => ({
+    ...list()[0]!, id: `n${n}`, fromMe: false, status: 'delivered' as const, body: `n${n}`, media: undefined,
+    createdAt: new Date(Date.UTC(2026, 11, 1) + n * 60_000).toISOString(), ...extra,
+  });
+
+  it('keeps what is loaded further up when everything is read again', async () => {
+    const accountId = useLannerStore.getState().activeAccountId!;
+    const all = Array.from({ length: 300 }, (_, n) => from(n));
+    useLannerStore.setState((s) => ({ messagesByChat: { ...s.messagesByChat, [CHAT]: all }, olderByChat: { ...s.olderByChat, [CHAT]: 'further' } }));
+    const news = [...all.slice(-199), from(300)];
+    vi.spyOn(engine, 'listMessages').mockResolvedValue({ items: news, prevCursor: 'here' });
+    emit({ type: 'chats.changed', accountId });
+    await vi.waitFor(() => expect(list().at(-1)!.id).toBe('n300'), { timeout: 3000 });
+    expect(list()).toHaveLength(301);
+    expect(useLannerStore.getState().olderByChat[CHAT]).toBe('further');
+    // Too much has come in meanwhile: a gap would be worse
+    const later = Array.from({ length: 200 }, (_, n) => from(n + 900));
+    vi.spyOn(engine, 'listMessages').mockResolvedValue({ items: later, prevCursor: 'there' });
+    emit({ type: 'chats.changed', accountId });
+    await vi.waitFor(() => expect(list()).toHaveLength(200), { timeout: 3000 });
+    expect(useLannerStore.getState().olderByChat[CHAT]).toBe('there');
+  });
+
+  it('shows what comes in while the chat is being loaded', async () => {
+    const accountId = useLannerStore.getState().activeAccountId!;
+    const [old, late] = [from(1, { chatId: 'chat-ziad' }), from(2, { chatId: 'chat-ziad' })];
+    vi.spyOn(engine, 'listMessages').mockResolvedValue({ items: [old], prevCursor: undefined });
+    let media = (_: { items: [] }) => {};
+    vi.spyOn(engine, 'listMedia').mockImplementation(() => new Promise((go) => (media = go)));
+    const open = useLannerStore.getState().selectChat('chat-ziad');
+    await vi.waitFor(() => expect(engine.listMedia).toHaveBeenCalled());
+    emit({ type: 'message.created', accountId, chatId: 'chat-ziad', message: late });
+    emit({ type: 'message.updated', accountId, chatId: 'chat-ziad', message: { ...old, body: 'changed' } });
+    media({ items: [] });
+    await open;
+    expect(useLannerStore.getState().messagesByChat['chat-ziad']!.map((m) => m.body)).toEqual(['changed', 'n2']);
+  });
+
   const file = { kind: 'document' as const, mimeType: 'application/zip', fileName: 'a.zip', sizeBytes: 9, fullUrl: 'blob:here' };
   const OTHER = 'chat-ziad';
 

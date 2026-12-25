@@ -207,3 +207,24 @@ func TestItSaysWhatIsWrong(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestAReadyOneStaysReadyWithoutAConnection(t *testing.T) {
+	s, ran := newShop(t), []string{}
+	s.release("0.1.0-canary.9", nil)
+	u := s.updater(t, "0.1.0-canary.2", &ran)
+	if _, err := u.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Download(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if _, err := u.Check(context.Background()); err == nil {
+		t.Fatal("the shop is closed")
+	}
+	u.looked()
+	u.Closing()
+	if len(ran) != 1 {
+		t.Fatalf("forgotten: %+v", u.State())
+	}
+}

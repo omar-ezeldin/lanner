@@ -24,12 +24,14 @@ type spyPresenceClient struct {
 	connected bool
 }
 
-func (s *spyPresenceClient) Connect(context.Context) error                             { return nil }
-func (s *spyPresenceClient) Disconnect() error                                         { return nil }
-func (s *spyPresenceClient) PairQR(context.Context) (<-chan wa.QRCodeEvent, error)     { return nil, nil }
-func (s *spyPresenceClient) PairPhone(context.Context, string) (string, error)         { return "", nil }
-func (s *spyPresenceClient) EditMessage(context.Context, string, string, string) error { return nil }
-func (s *spyPresenceClient) DeleteMessage(context.Context, string, string) error       { return nil }
+func (s *spyPresenceClient) Connect(context.Context) error                         { return nil }
+func (s *spyPresenceClient) Disconnect() error                                     { return nil }
+func (s *spyPresenceClient) PairQR(context.Context) (<-chan wa.QRCodeEvent, error) { return nil, nil }
+func (s *spyPresenceClient) PairPhone(context.Context, string) (string, error)     { return "", nil }
+func (s *spyPresenceClient) EditMessage(context.Context, string, string, string, []domain.Mention) error {
+	return nil
+}
+func (s *spyPresenceClient) DeleteMessage(context.Context, string, string) error { return nil }
 func (s *spyPresenceClient) SendReaction(context.Context, string, string, bool, string, string) error {
 	return nil
 }

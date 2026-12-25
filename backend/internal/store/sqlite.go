@@ -109,7 +109,9 @@ func (s *AccountStore) Close() error {
 
 // laterIndexes came later. An older Lanner isn't hurt by them, so they are no new version.
 const laterIndexes = "CREATE INDEX IF NOT EXISTS idx_reactions_time ON message_reactions (updated_at);" +
-	"CREATE INDEX IF NOT EXISTS idx_participants_person ON chat_participants (id);"
+	"CREATE INDEX IF NOT EXISTS idx_participants_person ON chat_participants (id);" +
+	// Read here, and the sender doesn't know yet
+	"CREATE TABLE IF NOT EXISTS unsent_reads (message_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, sender_jid TEXT NOT NULL, at INTEGER NOT NULL);"
 
 func (s *AccountStore) migrate() error {
 	s.writeMu.Lock()
@@ -546,8 +548,8 @@ FROM chats WHERE id = ?;`, chatID).Scan(
 	d.IsOfficial = d.ID == domain.OfficialID
 	d.IsPinned = isPinned == 1
 	d.IsArchived = isArchived == 1
-	d.IsMuted = isMuted == 1
-	if mutedUntil.Valid {
+	d.IsMuted = isMuted == 1 && !past(mutedUntil.String)
+	if mutedUntil.Valid && d.IsMuted {
 		val := mutedUntil.String
 		d.MutedUntil = &val
 	}
@@ -671,8 +673,8 @@ LIMIT ?;`, strings.Join(conds, " AND "))
 		c.IsOfficial = c.ID == domain.OfficialID
 		c.IsPinned = isPinned == 1
 		c.IsArchived = isArchived == 1
-		c.IsMuted = isMuted == 1
-		if mutedUntil.Valid {
+		c.IsMuted = isMuted == 1 && !past(mutedUntil.String)
+		if mutedUntil.Valid && c.IsMuted {
 			val := mutedUntil.String
 			c.MutedUntil = &val
 		}
@@ -853,18 +855,56 @@ func (s *AccountStore) SetChatArchive(chatID string, archived *bool) (domain.Cha
 	return details.ChatSummary, err
 }
 
+// past says whether the end of a mute is over; without an end it never is.
+func past(until string) bool {
+	at, err := time.Parse(time.RFC3339, until)
+	return err == nil && !at.After(time.Now())
+}
+
+// EndMutes takes the mutes away whose time is over, and says in which chats.
+func (s *AccountStore) EndMutes() ([]string, error) {
+	rows, err := s.db.Query("SELECT id, muted_until FROM chats WHERE is_muted = 1 AND muted_until IS NOT NULL;")
+	if err != nil {
+		return nil, err
+	}
+	var over []string
+	for rows.Next() {
+		var id, until string
+		if err := rows.Scan(&id, &until); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if past(until) {
+			over = append(over, id)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(over) == 0 {
+		return nil, err
+	}
+	return over, s.write(func(tx *sql.Tx) error {
+		for _, id := range over {
+			if _, err := tx.Exec("UPDATE chats SET is_muted = 0, muted_until = NULL WHERE id = ?;", id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // SetChatMute sets or toggles mute state and optional expiration timestamp.
 func (s *AccountStore) SetChatMute(chatID string, muted *bool, mutedUntil *string) (domain.ChatSummary, error) {
 	s.writeMu.Lock()
 	var current int
-	if err := s.db.QueryRow("SELECT is_muted FROM chats WHERE id = ?;", chatID).Scan(&current); err != nil {
+	var end sql.NullString
+	if err := s.db.QueryRow("SELECT is_muted, muted_until FROM chats WHERE id = ?;", chatID).Scan(&current, &end); err != nil {
 		s.writeMu.Unlock()
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.ChatSummary{}, ErrNotFound
 		}
 		return domain.ChatSummary{}, err
 	}
-	target := current == 0
+	target := current == 0 || past(end.String)
 	if muted != nil {
 		target = *muted
 	}
@@ -1089,6 +1129,7 @@ ON CONFLICT(id) DO UPDATE SET
 	is_starred      = excluded.is_starred,
 	edited_at       = excluded.edited_at,
 	deleted_scope   = excluded.deleted_scope,
+	created_at      = CASE WHEN messages.from_me = 1 THEN excluded.created_at ELSE messages.created_at END,
 	extra           = excluded.extra,
 	sender_jid      = CASE WHEN excluded.sender_jid = '' THEN messages.sender_jid ELSE excluded.sender_jid END,
 	raw             = COALESCE(excluded.raw, messages.raw)
@@ -1100,11 +1141,12 @@ WHERE messages.deleted_scope IS NULL;`) // deleted stays deleted
 
 	stmtChatMeta, err := tx.Prepare(`
 UPDATE chats
-SET last_message_id  = CASE WHEN COALESCE((SELECT created_at FROM messages WHERE id = chats.last_message_id), '') <= ? THEN ? ELSE last_message_id END,
-    last_activity_at = CASE WHEN last_activity_at <= ? THEN ? ELSE last_activity_at END,
+SET last_message_id  = (SELECT id FROM messages WHERE chat_id = ?5 ORDER BY created_at DESC, rowid DESC LIMIT 1),
+    -- One's own message gets WhatsApp's time once it is sent, which can be earlier than this computer's
+    last_activity_at = CASE WHEN last_activity_at <= ?1 OR (?4 AND last_message_id = ?2) THEN ?1 ELSE last_activity_at END,
     is_new           = 0,
-    updated_at       = ?
-WHERE id = ?;`)
+    updated_at       = ?3
+WHERE id = ?5;`)
 	if err != nil {
 		return err
 	}
@@ -1193,6 +1235,10 @@ WHERE id = ?;`)
 				if updated == "" {
 					updated = now
 				}
+				// Old chats can have one person under both their addresses: that is one reaction, the last
+				if _, err := tx.Exec("DELETE FROM message_reactions WHERE message_id = ? AND sender_id = ?;", msg.ID, r.SenderID); err != nil {
+					return err
+				}
 				if _, err := tx.Exec(`
 INSERT INTO message_reactions (message_id, sender_id, emoji, sender_name, from_me, updated_at)
 VALUES (?, ?, ?, ?, ?, ?);`, msg.ID, r.SenderID, r.Emoji, r.SenderName, boolToInt(r.FromMe), updated); err != nil {
@@ -1221,7 +1267,7 @@ ON CONFLICT(message_id) DO UPDATE SET
 			}
 		}
 
-		if _, err := stmtChatMeta.Exec(msg.CreatedAt, msg.ID, msg.CreatedAt, msg.CreatedAt, now, msg.ChatID); err != nil {
+		if _, err := stmtChatMeta.Exec(msg.CreatedAt, msg.ID, now, boolToInt(msg.FromMe), msg.ChatID); err != nil {
 			return err
 		}
 	}
@@ -1251,6 +1297,7 @@ FROM messages WHERE id = ?;`, messageID)
 }
 
 // ListMessages returns messages in chronological ASC order for a chat with cursor pagination.
+// WhatsApp's times are whole seconds: within one, the order they came in counts (rowid).
 // beforeCursor fetches older messages; afterCursor fetches newer messages.
 func (s *AccountStore) ListMessages(chatID, beforeCursor, afterCursor string, limit int) ([]domain.MessageRecord, string, string, error) {
 	if limit <= 0 {
@@ -1275,8 +1322,8 @@ SELECT id, chat_id, account_id, sender_id, sender_name, sender_color,
 	from_me, kind, body, dir, status, reply_to_id,
 	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at, extra, sender_jid
 FROM messages
-WHERE chat_id = ? AND (created_at > ? OR (created_at = ? AND id > ?))
-ORDER BY created_at ASC, id ASC
+WHERE chat_id = ? AND (created_at > ? OR (created_at = ? AND rowid > (SELECT rowid FROM messages WHERE id = ?)))
+ORDER BY created_at ASC, rowid ASC
 LIMIT ?;`
 		args = []any{chatID, cTime, cTime, cID, limit + 1}
 
@@ -1290,8 +1337,8 @@ SELECT id, chat_id, account_id, sender_id, sender_name, sender_color,
 	from_me, kind, body, dir, status, reply_to_id,
 	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at, extra, sender_jid
 FROM messages
-WHERE chat_id = ? AND (created_at < ? OR (created_at = ? AND id < ?))
-ORDER BY created_at DESC, id DESC
+WHERE chat_id = ? AND (created_at < ? OR (created_at = ? AND rowid < (SELECT rowid FROM messages WHERE id = ?)))
+ORDER BY created_at DESC, rowid DESC
 LIMIT ?;`
 		args = []any{chatID, cTime, cTime, cID, limit + 1}
 		reverse = true
@@ -1303,7 +1350,7 @@ SELECT id, chat_id, account_id, sender_id, sender_name, sender_color,
 	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at, extra, sender_jid
 FROM messages
 WHERE chat_id = ?
-ORDER BY created_at DESC, id DESC
+ORDER BY created_at DESC, rowid DESC
 LIMIT ?;`
 		args = []any{chatID, limit + 1}
 		reverse = true
@@ -1371,7 +1418,7 @@ SELECT id, chat_id, account_id, sender_id, sender_name, sender_color,
 	media_json, voice_note_json, is_starred, edited_at, deleted_scope, created_at, extra, sender_jid
 FROM messages
 WHERE chat_id = ?
-ORDER BY created_at ASC, id ASC;`, chatID)
+ORDER BY created_at ASC, rowid ASC;`, chatID)
 	if err != nil {
 		return nil, err
 	}
@@ -1710,7 +1757,7 @@ FROM messages
 WHERE chat_id = ? AND deleted_scope IS NULL
   AND (media_json IS NOT NULL OR voice_note_json IS NOT NULL OR body LIKE '%http%')
   AND kind != 'sticker' -- not something that was shared
-ORDER BY created_at, id;`, chatID)
+ORDER BY created_at, rowid;`, chatID)
 	if err != nil {
 		return nil, err
 	}

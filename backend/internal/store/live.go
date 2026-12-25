@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
 )
@@ -99,6 +100,8 @@ ON CONFLICT(id) DO NOTHING;`)
 			fresh = append(fresh, m)
 		}
 	}
+	// It comes the newest first, and the order it is written in counts
+	slices.Reverse(fresh)
 	for len(fresh) > 0 {
 		n := min(len(fresh), 500)
 		if err := s.UpsertMessagesBatch(fresh[:n]); err != nil {
@@ -244,6 +247,53 @@ func (s *AccountStore) UnreadIncoming(chatID string) ([]Unread, error) {
 		out = append(out, u)
 	}
 	return out, rows.Err()
+}
+
+// KeepReads notes whose senders are still to be told that they were read.
+func (s *AccountStore) KeepReads(chatID string, reads []Unread) error {
+	if len(reads) == 0 {
+		return nil
+	}
+	return s.write(func(tx *sql.Tx) error {
+		for _, u := range reads {
+			if _, err := tx.Exec("INSERT OR IGNORE INTO unsent_reads VALUES (?, ?, ?, ?);", u.ID, chatID, u.SenderJID, time.Now().Unix()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// UnsentReads are the ones to be told, by chat. After a week nobody waits for it any more.
+func (s *AccountStore) UnsentReads() (map[string][]Unread, error) {
+	rows, err := s.db.Query("SELECT chat_id, message_id, sender_jid FROM unsent_reads WHERE at > ? ORDER BY rowid;", time.Now().Add(-7*24*time.Hour).Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]Unread{}
+	for rows.Next() {
+		var chat string
+		var u Unread
+		if err := rows.Scan(&chat, &u.ID, &u.SenderJID); err != nil {
+			return nil, err
+		}
+		out[chat] = append(out[chat], u)
+	}
+	return out, rows.Err()
+}
+
+// DropReads forgets the ones that were told, and the ones too old for it.
+func (s *AccountStore) DropReads(reads []Unread) error {
+	return s.write(func(tx *sql.Tx) error {
+		for _, u := range reads {
+			if _, err := tx.Exec("DELETE FROM unsent_reads WHERE message_id = ?;", u.ID); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec("DELETE FROM unsent_reads WHERE at <= ?;", time.Now().Add(-7*24*time.Hour).Unix())
+		return err
+	})
 }
 
 // Receipt says that somebody got, read or played a message.
@@ -443,6 +493,21 @@ func (s *AccountStore) SetRaw(messageID string, raw []byte) error {
 	})
 }
 
+// SetMentions keeps whom a changed message names.
+func (s *AccountStore) SetMentions(messageID string, mentions []domain.Mention) error {
+	return s.write(func(tx *sql.Tx) error {
+		var raw string
+		if err := tx.QueryRow("SELECT extra FROM messages WHERE id = ?;", messageID).Scan(&raw); err != nil {
+			return err
+		}
+		var e domain.MessageExtra
+		readExtra(raw, &e)
+		e.Mentions = mentions
+		_, err := tx.Exec("UPDATE messages SET extra = ? WHERE id = ?;", writeExtra(e), messageID)
+		return err
+	})
+}
+
 // Fail notes that a message wasn't sent.
 func (s *AccountStore) Fail(messageID string) error {
 	return s.write(func(tx *sql.Tx) error {
@@ -475,7 +540,7 @@ func (s *AccountStore) Mend() error {
 			return err
 		}
 		_, err := tx.Exec(`UPDATE chats SET last_message_id =
-			(SELECT id FROM messages WHERE chat_id = chats.id ORDER BY created_at DESC, id DESC LIMIT 1)
+			(SELECT id FROM messages WHERE chat_id = chats.id ORDER BY created_at DESC, rowid DESC LIMIT 1)
 			WHERE last_message_id IS NULL;`)
 		return err
 	})
@@ -521,7 +586,7 @@ func (s *AccountStore) MoveChat(from string, to domain.ChatSummary) error {
 			"UPDATE messages SET sender_id = ?2 WHERE sender_id = ?1;",
 			`UPDATE chats SET unread_count = unread_count + COALESCE((SELECT unread_count FROM chats WHERE id = ?1), 0) WHERE id = ?2;`,
 			`UPDATE chats SET (last_message_id, last_activity_at) =
-				(SELECT id, created_at FROM messages WHERE chat_id = ?2 ORDER BY created_at DESC, id DESC LIMIT 1)
+				(SELECT id, created_at FROM messages WHERE chat_id = ?2 ORDER BY created_at DESC, rowid DESC LIMIT 1)
 				WHERE id = ?2 AND EXISTS (SELECT 1 FROM messages WHERE chat_id = ?2);`,
 			"UPDATE chats SET is_new = 0 WHERE id = ?2 AND EXISTS (SELECT 1 FROM messages WHERE chat_id = ?2) AND ?1 != '';",
 			"DELETE FROM chats WHERE id = ?1 AND ?2 != '';",

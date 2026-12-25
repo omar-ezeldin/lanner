@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
@@ -98,7 +102,7 @@ func (a *WhatsmeowAdapter) SendMessage(ctx context.Context, input domain.SendMes
 // context says what a message answers and whom it names.
 func (a *WhatsmeowAdapter) context(ctx context.Context, chat types.JID, input domain.SendMessageInput) (string, *waE2E.ContextInfo) {
 	ci := &waE2E.ContextInfo{}
-	body, used := input.Body, false
+	used, calls := false, map[string]string{} // the name in the text -> how WhatsApp writes it
 	if q := input.Quoted; q != nil {
 		used = true
 		ci.StanzaID = proto.String(q.ID)
@@ -147,7 +151,9 @@ func (a *WhatsmeowAdapter) context(ctx context.Context, chat types.JID, input do
 				jid = lid.ToNonAD()
 			}
 		}
-		body = strings.ReplaceAll(body, "@"+m.Name, "@"+jid.User)
+		if _, before := calls[m.Name]; !before {
+			calls[m.Name] = jid.User
+		}
 		ci.MentionedJID = append(ci.MentionedJID, jid.String())
 	}
 	if input.Forwarded {
@@ -158,10 +164,35 @@ func (a *WhatsmeowAdapter) context(ctx context.Context, chat types.JID, input do
 		used = true
 		ci.Expiration = proto.Uint32(input.DisappearAfter)
 	}
+	body := named(input.Body, calls)
 	if !used {
 		return body, nil
 	}
 	return body, ci
+}
+
+// named puts numbers in the place of names: "@Sam Lee" is not Sam with something behind it.
+func named(body string, calls map[string]string) string {
+	names := slices.SortedFunc(maps.Keys(calls), func(a, b string) int { return len(b) - len(a) })
+	var out strings.Builder
+	for {
+		before, after, found := strings.Cut(body, "@")
+		out.WriteString(before)
+		if !found {
+			return out.String()
+		}
+		out.WriteByte('@')
+		body = after
+		for _, name := range names {
+			rest, fits := strings.CutPrefix(after, name)
+			if next, _ := utf8.DecodeRuneInString(rest); !fits || name == "" || next == '_' || unicode.IsLetter(next) || unicode.IsDigit(next) {
+				continue
+			}
+			out.WriteString(calls[name])
+			body = rest
+			break
+		}
+	}
 }
 
 // strip takes over a message that had a context of its own, with another one.
@@ -405,17 +436,27 @@ func (a *WhatsmeowAdapter) target(chatID, senderID string, fromMe bool) (chat, s
 	return
 }
 
-func (a *WhatsmeowAdapter) EditMessage(ctx context.Context, chatID, id, newText string) error {
+func (a *WhatsmeowAdapter) EditMessage(ctx context.Context, chatID, id, newText string, mentions []domain.Mention) error {
 	chat, err := parseNonADJID(chatID)
 	if err != nil {
 		return err
 	}
-	_, err = a.send(ctx, chat, a.cli.BuildEdit(chat, id, &waE2E.Message{Conversation: proto.String(newText)}), "")
+	msg, err := a.edited(ctx, chat, domain.SendMessageInput{ChatID: chatID, Body: newText, Mentions: mentions})
+	if err != nil {
+		return err
+	}
+	_, err = a.send(ctx, chat, a.cli.BuildEdit(chat, id, msg), "")
 	return err
 }
 
+// edited is what a changed message says now, with whom it names.
+func (a *WhatsmeowAdapter) edited(ctx context.Context, chat types.JID, input domain.SendMessageInput) (*waE2E.Message, error) {
+	body, ci := a.context(ctx, chat, input)
+	return a.build(ctx, input, body, ci)
+}
+
 // EditCaption changes the words under a photo, a video or a file: the same message goes out with others.
-func (a *WhatsmeowAdapter) EditCaption(ctx context.Context, chatID, id string, raw []byte, caption string) error {
+func (a *WhatsmeowAdapter) EditCaption(ctx context.Context, chatID, id string, raw []byte, caption string, mentions []domain.Mention) error {
 	chat, err := parseNonADJID(chatID)
 	if err != nil {
 		return err
@@ -423,7 +464,7 @@ func (a *WhatsmeowAdapter) EditCaption(ctx context.Context, chatID, id string, r
 	if len(raw) == 0 {
 		return domain.NewTransportError(domain.ErrCodeValidation, "this can't be changed here", false)
 	}
-	msg, err := a.build(ctx, domain.SendMessageInput{Raw: raw}, caption, nil)
+	msg, err := a.edited(ctx, chat, domain.SendMessageInput{ChatID: chatID, Raw: raw, Body: caption, Mentions: mentions})
 	if err != nil {
 		return err
 	}

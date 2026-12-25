@@ -1159,6 +1159,7 @@ export class WsTransport implements Transport {
   }): Promise<BackupInfo> {
     return this.request<BackupInfo>('POST', '/api/backups', {
       body: input,
+      slow: true,
     });
   }
 
@@ -1170,6 +1171,7 @@ export class WsTransport implements Transport {
   }): Promise<ExportResult> {
     return this.request<ExportResult>('POST', '/api/chats/export', {
       body: input,
+      slow: true,
     });
   }
 

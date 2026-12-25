@@ -770,6 +770,40 @@ const withDeletes = (items: MessageRecord[]): MessageRecord[] =>
     pendingDeletes.has(m.id) ? { ...m, deleted: true, deletedScope: pendingDeletes.get(m.id)!.scope } : m,
   );
 
+/** What is heard about a chat's messages while its list is being read: the answer may be older than that. */
+const readings = new Set<{ chatId: ChatId; heard: Map<MessageId, MessageRecord>; status: Map<MessageId, MessageRecord['status']> }>();
+const heardOf = (chatId: ChatId, m: MessageRecord) => readings.forEach((r) => r.chatId === chatId && r.heard.set(m.id, m));
+
+/** Reads a chat's messages, and gives a way to put them together with what is on screen by then. */
+async function readMessages(transport: Transport, input: { accountId: AccountId; chatId: ChatId; limit: number }) {
+  const reading = { chatId: input.chatId, heard: new Map<MessageId, MessageRecord>(), status: new Map<MessageId, MessageRecord['status']>() };
+  readings.add(reading);
+  try {
+    const { items, prevCursor } = await transport.listMessages(input);
+    return {
+      done: () => readings.delete(reading),
+      /** The new list, and where the older ones go on. */
+      onto: (now: MessageRecord[] = [], older?: string): { list: MessageRecord[]; older?: string } => {
+        const last = items.at(-1)?.createdAt ?? '';
+        const fresh = items.map((m) => {
+          const one = reading.heard.get(m.id) ?? m;
+          const status = reading.status.get(m.id);
+          return status ? { ...one, status } : one;
+        });
+        const there = new Set(items.map((m) => m.id));
+        for (const m of now) if (!there.has(m.id) && m.fromMe && m.status === 'sending') reading.heard.set(m.id, m);
+        for (const m of reading.heard.values()) if (!there.has(m.id) && (m.status === 'sending' || m.createdAt >= last)) fresh.push(m);
+        // Loaded further up: that stays, as long as the two pieces meet
+        const meet = items.length ? now.findIndex((m) => m.id === items[0]!.id) : -1;
+        return meet > 0 ? { list: withDeletes([...now.slice(0, meet), ...fresh]), older } : { list: withDeletes(fresh), older: prevCursor };
+      },
+    };
+  } catch (error) {
+    readings.delete(reading);
+    throw error;
+  }
+}
+
 const FIRST_PAGE = 80;
 /** As many as the engine gives at once. */
 const MOST_AT_ONCE = 200;
@@ -1160,6 +1194,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (event.accountId !== state.activeAccountId) {
           return;
         }
+        heardOf(event.chatId, event.message);
         const heard =
           !event.message.fromMe &&
           event.message.kind !== 'system' &&
@@ -1229,6 +1264,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (event.accountId !== state.activeAccountId) {
           return;
         }
+        heardOf(event.chatId, event.message);
         const before = state.messagesByChat[event.chatId]?.find((m) => m.id === event.message.id);
         set((prev) => {
           const current = prev.messagesByChat[event.chatId];
@@ -1257,6 +1293,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (event.accountId !== state.activeAccountId) {
           return;
         }
+        heardOf(event.chatId, event.message);
         set((prev) => {
           const current = prev.messagesByChat[event.chatId];
           if (!current) {
@@ -1290,6 +1327,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (event.accountId !== state.activeAccountId) {
           return;
         }
+        readings.forEach((r) => r.chatId === event.chatId && r.status.set(event.messageId, event.status));
         set((prev) => {
           const current = prev.messagesByChat[event.chatId];
           const nextMessagesByChat = current
@@ -1444,14 +1482,15 @@ export const useLannerStore = create<LannerState>((set, get) => {
         () => {},
       );
       if (!chatId) return;
-      const limit = Math.max(FIRST_PAGE, messagesByChat[chatId]?.length ?? 0);
-      transport.listMessages({ accountId, chatId, limit }).then(
-        ({ items, prevCursor }) => {
+      const limit = Math.min(MOST_AT_ONCE, Math.max(FIRST_PAGE, messagesByChat[chatId]?.length ?? 0));
+      readMessages(transport, { accountId, chatId, limit }).then(
+        (page) => {
+          page.done();
           if (!same() || !get().messagesByChat[chatId]) return;
-          set((prev) => ({
-            messagesByChat: { ...prev.messagesByChat, [chatId]: withDeletes(items) },
-            olderByChat: { ...prev.olderByChat, [chatId]: prevCursor },
-          }));
+          set((prev) => {
+            const { list, older } = page.onto(prev.messagesByChat[chatId], prev.olderByChat[chatId]);
+            return { messagesByChat: { ...prev.messagesByChat, [chatId]: list }, olderByChat: { ...prev.olderByChat, [chatId]: older } };
+          });
           void refreshChatMetaAndMedia(transport, accountId, chatId);
         },
         () => {},
@@ -1501,11 +1540,12 @@ export const useLannerStore = create<LannerState>((set, get) => {
     // The new ones and a few before them, so the line above the first can be shown
     const unread = get().chats.find((c) => c.id === chatId)?.unreadCount ?? 0;
     const limit = Math.min(MOST_AT_ONCE, Math.max(FIRST_PAGE, unread + 20));
+    const page = readMessages(transport, { accountId, chatId, limit });
     const [messagesRes, details, mediaRes] = await Promise.all([
-      transport.listMessages({ accountId, chatId, limit }),
+      page,
       transport.getChat({ accountId, chatId }),
       transport.listMedia({ accountId, chatId }),
-    ]);
+    ]).finally(() => void page.then((p) => p.done(), () => {}));
 
     // Guard against stale async completion after account switch or newer chat selection
     if (
@@ -1517,12 +1557,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
       return;
     }
 
+    const { list, older } = messagesRes.onto(get().messagesByChat[chatId], get().olderByChat[chatId]);
     set((prev) => ({
-      messagesByChat: {
-        ...prev.messagesByChat,
-        [chatId]: withDeletes(messagesRes.items),
-      },
-      olderByChat: { ...prev.olderByChat, [chatId]: messagesRes.prevCursor },
+      messagesByChat: { ...prev.messagesByChat, [chatId]: list },
+      olderByChat: { ...prev.olderByChat, [chatId]: older },
       chatDetailsById: {
         ...prev.chatDetailsById,
         [chatId]: details,
@@ -1531,7 +1569,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         ...prev.mediaByChat,
         [chatId]: mediaRes.items,
       },
-      ...(details.unreadCount > 0 && { newFrom: newFromOf(chatId, details.unreadCount, messagesRes.items, Boolean(messagesRes.prevCursor)) }),
+      ...(details.unreadCount > 0 && { newFrom: newFromOf(chatId, details.unreadCount, list, Boolean(older)) }),
     }));
 
     if (details.unreadCount > 0 || details.markedUnread) {

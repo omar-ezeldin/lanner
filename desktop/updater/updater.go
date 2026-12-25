@@ -132,7 +132,7 @@ func (u *Updater) Run(ctx context.Context) {
 		wait = u.cfg.Every
 		if info, err := u.Check(ctx); err != nil {
 			// No connection just now: nothing the person has to deal with
-			u.set(func(s *State) { s.Phase, s.Error = "idle", "" })
+			u.looked()
 			wait = min(u.cfg.Every, 15*time.Minute)
 		} else if info != nil {
 			if err := u.Download(ctx); err != nil {
@@ -140,6 +140,15 @@ func (u *Updater) Run(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// looked puts away the error of a look nobody asked for. An update that is ready stays ready.
+func (u *Updater) looked() {
+	u.set(func(s *State) {
+		if s.Phase == "error" {
+			s.Phase, s.Error = "idle", ""
+		}
+	})
 }
 
 // Check asks for the newest version of this channel. Nil: there is nothing newer.

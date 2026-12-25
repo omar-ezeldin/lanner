@@ -211,7 +211,7 @@ func TestCaption(t *testing.T) {
 	if err := acc.store.UpsertMessage(late); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.EditMessage(context.Background(), "acc", annaJID.String(), "P1", "new"); err == nil {
+	if _, err := m.EditMessage(context.Background(), "acc", annaJID.String(), "P1", "new", nil); err == nil {
 		t.Error("too late, and taken")
 	}
 	got, err := acc.store.EditMessage(annaJID.String(), "P1", "new")

@@ -339,6 +339,20 @@ describe('WsTransport', () => {
     await posting;
   });
 
+  it('waits for a backup and an export as long as they take', async () => {
+    const transport = makeTransport({ requestTimeoutMs: 50 });
+    vi.useFakeTimers();
+    const signals: Array<AbortSignal | null | undefined> = [];
+    fetchMock.mockImplementation((_url, init) => {
+      signals.push(init?.signal);
+      return new Promise<Response>(() => {});
+    });
+    void transport.createBackup({ accountId: 'a' }).catch(() => {});
+    void transport.exportChat({ accountId: 'a', chatId: 'c', format: 'html' }).catch(() => {});
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(signals.map((s) => s?.aborted)).toEqual([false, false]);
+  });
+
   it('dispatches valid WebSocket TransportEvents to subscribers and ignores malformed frames', async () => {
     const transport = makeTransport({
       wsUrl: 'ws://127.0.0.1:8787/ws',

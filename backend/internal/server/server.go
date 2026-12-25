@@ -577,15 +577,16 @@ func (s *Server) handleSendMessage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleEditMessage(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		AccountID string `json:"accountId"`
-		ChatID    string `json:"chatId"`
-		MessageID string `json:"messageId"`
-		Text      string `json:"text"`
+		AccountID string           `json:"accountId"`
+		ChatID    string           `json:"chatId"`
+		MessageID string           `json:"messageId"`
+		Text      string           `json:"text"`
+		Mentions  []domain.Mention `json:"mentions"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	msg, err := s.mgr.EditMessage(r.Context(), body.AccountID, body.ChatID, body.MessageID, body.Text)
+	msg, err := s.mgr.EditMessage(r.Context(), body.AccountID, body.ChatID, body.MessageID, body.Text, body.Mentions)
 	if err != nil {
 		writeTransportError(w, err)
 		return
@@ -728,6 +729,8 @@ func (s *Server) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &body) {
 		return
 	}
+	// A big one takes longer than an answer may otherwise
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 	info, err := s.mgr.CreateBackup(body.AccountID, body.Encrypted, body.IncludesMedia, body.Passphrase)
 	if err != nil {
 		writeTransportError(w, err)
@@ -746,6 +749,8 @@ func (s *Server) handleExportChat(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &body) {
 		return
 	}
+	// A big one takes longer than an answer may otherwise
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 	res, err := s.mgr.ExportChat(body.AccountID, body.ChatID, body.Format, body.IncludeMedia)
 	if err != nil {
 		writeTransportError(w, err)
