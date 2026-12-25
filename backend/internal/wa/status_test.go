@@ -89,7 +89,7 @@ func TestStatusesStayOutOfTheChats(t *testing.T) {
 		return l
 	}
 	l := list()
-	if len(l) != 1 || l[0].Name != "Nour" || len(l[0].Posts) != 2 || l[0].Posts[0].ID != "one" || l[0].Posts[0].Background != "#1f6f54" || l[0].Posts[1].Media == nil {
+	if len(l) != 1 || l[0].Name != "~Nour" || len(l[0].Posts) != 2 || l[0].Posts[0].ID != "one" || l[0].Posts[0].Background != "#1f6f54" || l[0].Posts[1].Media == nil {
 		t.Fatalf("got %+v", l)
 	}
 	if changed != 2 {

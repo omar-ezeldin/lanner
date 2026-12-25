@@ -33,8 +33,8 @@ func TestTheChatWithYourself(t *testing.T) {
 func TestWhatsAppsOwnChat(t *testing.T) {
 	_, acc, a := linkedPhone(t)
 	somebody := "15550000007@s.whatsapp.net"
-	for _, c := range []domain.ChatSummary{a.Chat(context.Background(), domain.OfficialID, ""), a.Chat(context.Background(), somebody, "WhatsApp")} {
-		if c.Title != "WhatsApp" {
+	for want, c := range map[string]domain.ChatSummary{"WhatsApp": a.Chat(context.Background(), domain.OfficialID, ""), "~WhatsApp": a.Chat(context.Background(), somebody, "WhatsApp")} {
+		if c.Title != want {
 			t.Error(c.Title)
 		}
 		if err := acc.store.AddChat(c, true); err != nil {

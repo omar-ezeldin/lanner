@@ -1,3 +1,4 @@
+import { bareName } from '@/lib/format';
 import type { ChatSummary, ChatParticipant, Mention } from '@/transport';
 
 /** What is being typed at the cursor: `@` and a name, or `:` and an emoji's name. */
@@ -55,20 +56,20 @@ export function findPeople(people: ChatParticipant[], query: string, recent: str
   const q = plain(query);
   const others = people.filter((p) => direct || p.id !== 'me');
   // Already written out: what follows is the message
-  if (others.some((p) => q.startsWith(`${plain(p.displayName)} `)) || /^all\s/.test(q)) return [];
+  if (others.some((p) => q.startsWith(`${plain(bareName(p.displayName))} `)) || /^all\s/.test(q)) return [];
   const place = (p: ChatParticipant) => {
     const at = recent.indexOf(p.id);
     return at < 0 ? recent.length : at;
   };
   const found = others
     .map((p) => {
-      const name = plain(p.displayName);
+      const name = plain(bareName(p.displayName));
       const rank = name.startsWith(q) ? 0 : name.split(/\s+/).some((word) => word.startsWith(q)) ? 1 : 2;
       return { p, rank };
     })
     .filter(({ rank }) => rank < 2)
     .sort((a, b) => a.rank - b.rank || Number(a.p.id === 'me') - Number(b.p.id === 'me') || place(a.p) - place(b.p))
-    .map(({ p }) => ({ id: p.id, name: p.displayName }));
+    .map(({ p }) => ({ id: p.id, name: bareName(p.displayName) }));
   if (direct || !canMentionAll(people)) return found;
   if (q === '') return [...found, EVERYONE];
   return EVERYONE_WORDS.some((word) => word.startsWith(q)) ? [EVERYONE, ...found] : found;
@@ -78,7 +79,7 @@ export function findPeople(people: ChatParticipant[], query: string, recent: str
 export function mentionsIn(text: string, people: ChatParticipant[], picked: Mention[] = [], direct = false): Mention[] {
   const known = [
     ...picked,
-    ...people.filter((p) => direct || p.id !== 'me').map((p) => ({ id: p.id, name: p.displayName })),
+    ...people.filter((p) => direct || p.id !== 'me').map((p) => ({ id: p.id, name: bareName(p.displayName) })),
     ...(!direct && canMentionAll(people) ? [EVERYONE] : []),
   ].sort((a, b) => b.name.length - a.name.length);
   const found = new Map<string, Mention>();

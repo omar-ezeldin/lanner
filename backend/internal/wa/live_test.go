@@ -559,7 +559,7 @@ func TestNamesFromEveryPlace(t *testing.T) {
 	a.handleEvent(&events.AppState{Index: []string{"lid_contact", hidden.String()}, SyncActionValue: &waSyncAction.SyncActionValue{
 		LidContactAction: &waSyncAction.LidContactAction{FullName: proto.String("Mona Test")}}})
 	m.meet(acc)
-	for jid, want := range map[types.JID]string{benJID: "Benny", saved: "Sara Test", hidden: "Mona Test"} {
+	for jid, want := range map[types.JID]string{benJID: "~Benny", saved: "Sara Test", hidden: "Mona Test"} {
 		if c, err := m.GetChat("acc", jid.String()); err != nil || c.Title != want {
 			t.Errorf("%q instead of %q %v", c.Title, want, err)
 		}

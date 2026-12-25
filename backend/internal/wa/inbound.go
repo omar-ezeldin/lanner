@@ -502,7 +502,8 @@ func (a *WhatsmeowAdapter) mentions(ctx context.Context, body string, who []stri
 		if m.ID == "me" && a.cli.Store.PushName != "" {
 			m.Name = a.cli.Store.PushName
 		} else {
-			m.Name = a.name(ctx, a.known(ctx, jid, types.EmptyJID), "")
+			// In a text a ~ could strike something through
+			m.Name = strings.TrimPrefix(a.name(ctx, a.known(ctx, jid, types.EmptyJID), ""), "~")
 		}
 		body = strings.ReplaceAll(body, "@"+jid.User, "@"+m.Name)
 		out = append(out, m)

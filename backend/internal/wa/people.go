@@ -71,7 +71,16 @@ func phoneOf(jid types.JID) string {
 	return ""
 }
 
-// name is what to call somebody: as saved on the phone, else as they call themselves, else the number.
+// chosen marks a name that somebody gave themselves, as WhatsApp does: anybody can call themselves anything.
+func chosen(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" || strings.HasPrefix(name, "~") || strings.HasPrefix(name, "+") {
+		return name // nothing, marked already, or a number
+	}
+	return "~" + name
+}
+
+// name is what to call somebody: as saved on the phone, else as they call themselves (with a ~), else the number.
 func (a *WhatsmeowAdapter) name(ctx context.Context, jid types.JID, push string) string {
 	if n := fixedNames[jid]; n != "" {
 		return n
@@ -100,6 +109,9 @@ func (a *WhatsmeowAdapter) name(ctx context.Context, jid types.JID, push string)
 			}
 		}
 		hidden = c.RedactedPhone
+	}
+	if !a.isMe(jid) {
+		own, push = chosen(own), chosen(push)
 	}
 	for _, n := range []string{own, push, a.usernames.of(look), phoneOf(jid), hidden} {
 		if strings.TrimSpace(n) != "" {

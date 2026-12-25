@@ -18,6 +18,7 @@ describe('format helpers', () => {
 
     it('returns 2 uppercase initials for Latin single- and multi-word names', () => {
       expect(getInitials('Lanner')).toBe('LA');
+      expect([getInitials('~Omar Ali'), getInitials('~أحمد'), getInitials('~')]).toEqual(['OA', 'أ', '~']);
       expect(getInitials('Akram Sherif')).toBe('AS');
       expect(getInitials('omar ezeldin')).toBe('OE');
       expect(getInitials('A')).toBe('A');

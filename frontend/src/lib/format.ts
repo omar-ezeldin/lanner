@@ -158,8 +158,11 @@ export function normalizeSearchText(text: string): string {
 /** Somebody without a name is called by their number. */
 export const isNumber = (name: string) => /^\+[\d\s-]{6,}$/.test(name.trim());
 
+/** Without the ~ of somebody who isn't saved on the phone and chose the name themselves. */
+export const bareName = (name: string) => name.replace(/^~\s*(?=\S)/, '');
+
 export function getInitials(name: string): string {
-  const cleaned = name.trim();
+  const cleaned = bareName(name.trim());
   if (!cleaned) {
     return '?';
   }

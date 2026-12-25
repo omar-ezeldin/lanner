@@ -18,6 +18,12 @@ describe('suggestions while typing', () => {
     expect(typedAt('@sa and more', 3)).toMatchObject({ query: 'sa' });
   });
 
+  it('finds and names people who are not saved without their ~', () => {
+    const some = [person('1', '~Omar Ali'), person('2', '~أحمد')];
+    expect(findPeople(some, 'om')).toEqual([{ id: '1', name: 'Omar Ali' }]);
+    expect(mentionsIn('ask @Omar Ali and @أحمد', some).map((m) => m.id)).toEqual(['1', '2']);
+  });
+
   it('finds people without accents or case, in Arabic too', () => {
     expect(names('jose')).toEqual(['José Nabil']);
     expect(names('احمد')).toEqual(['أحمد فؤاد']);
