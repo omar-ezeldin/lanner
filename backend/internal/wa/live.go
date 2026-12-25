@@ -677,7 +677,7 @@ func (m *Manager) Resend(ctx context.Context, accountID, chatID, messageID strin
 		return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, "this message isn't waiting to be sent", false)
 	}
 	input := domain.SendMessageInput{AccountID: accountID, ChatID: chatID, ResendID: messageID, Kind: msg.Kind, Body: msg.Body,
-		ReplyToMessageID: msg.ReplyToMessageID, Mentions: msg.Mentions, Forwarded: msg.Forwarded, KeepDraft: true}
+		ReplyToMessageID: msg.ReplyToMessageID, Mentions: msg.Mentions, Forwarded: msg.Forwarded, KeepDraft: true, ViewOnce: msg.ViewOnce != ""}
 	if msg.Link != nil {
 		input.LinkURL, input.Link = msg.Link.URL, msg.Link
 	}
@@ -715,6 +715,12 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 		return domain.MessageRecord{}, mapStoreErr(err)
 	}
 	input.DisappearAfter = chat.DisappearAfter
+	once := map[domain.MessageKind]string{domain.MessageKindImage: "photo", domain.MessageKindVideo: "video", domain.MessageKindVoice: "voice"}[kind]
+	if !input.ViewOnce {
+		once = ""
+	} else if once == "" || input.Forwarded {
+		return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, "only photos, videos and voice messages can be opened once", false)
+	}
 	id := input.ResendID
 	if id == "" && ownID.MatchString(input.ClientTempID) && !acc.store.HasMessage(input.ClientTempID) {
 		id = input.ClientTempID // the window shows it already
@@ -726,7 +732,7 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	msg := domain.MessageRecord{
 		ID: id, ChatID: input.ChatID, AccountID: input.AccountID, SenderID: "me", FromMe: true, Kind: kind, Body: input.Body,
 		Status: domain.MessageStatusSending, ReplyToMessageID: input.ReplyToMessageID, Reactions: []domain.Reaction{}, CreatedAt: nowISO(),
-		MessageExtra: domain.MessageExtra{Mentions: input.Mentions, Forwarded: input.Forwarded},
+		MessageExtra: domain.MessageExtra{Mentions: input.Mentions, Forwarded: input.Forwarded, ViewOnce: once},
 	}
 	if input.Link = ownLink(input.Link, input.Body); input.Link != nil {
 		input.LinkURL = ""
@@ -855,11 +861,22 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 		if now, err := acc.store.GetMessage(id); err == nil && (now.Status == domain.MessageStatusDelivered || now.Status == domain.MessageStatusRead) {
 			msg.Status = now.Status
 		}
+		if once != "" {
+			markOnce(&msg, once) // it is gone here as well
+		}
 		if !r.Timestamp.IsZero() {
 			msg.CreatedAt = domain.FormatTimestamp(r.Timestamp)
 		}
 		if err := acc.store.UpsertMessage(msg); err != nil {
 			return msg, mapStoreErr(err)
+		}
+		if once != "" {
+			if hash != "" && acc.store.SetFile(id, "") == nil && acc.store.Unused(hash) {
+				if blob, err := acc.media.FindByHash(hash); err == nil {
+					_ = acc.media.Delete(hash, blob.Ext)
+				}
+			}
+			hash = ""
 		}
 		now, err := acc.store.GetMessage(id)
 		if err != nil || now.Deleted || hash == "" {

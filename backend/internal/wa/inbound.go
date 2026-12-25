@@ -433,16 +433,16 @@ func (a *WhatsmeowAdapter) head(ctx context.Context, evt *events.Message) domain
 func (a *WhatsmeowAdapter) record(ctx context.Context, evt *events.Message, msg *waE2E.Message) (domain.MessageRecord, bool) {
 	rec := a.head(ctx, evt)
 	if evt.IsViewOnce {
-		// The phone alone may show it, and only once
-		rec.Kind, rec.Body = domain.MessageKindSystem, onceText
-		return rec, true
+		msg = &waE2E.Message{ViewOnceMessage: &waE2E.FutureProofMessage{Message: msg}} // it was unwrapped
 	}
 	ci, ok := a.fill(&rec, msg)
 	if !ok {
 		return rec, false
 	}
 	if ci != nil {
-		rec.Body, rec.Mentions = a.mentions(ctx, rec.Body, ci.GetMentionedJID())
+		if rec.ViewOnce == "" {
+			rec.Body, rec.Mentions = a.mentions(ctx, rec.Body, ci.GetMentionedJID())
+		}
 		if ci.GetNonJIDMentions() > 0 {
 			rec.Mentions = append(rec.Mentions, domain.Mention{ID: "all", Name: "all"})
 		}
@@ -552,6 +552,10 @@ func linkOf(m *waE2E.ExtendedTextMessage) *domain.LinkPreview {
 func (a *WhatsmeowAdapter) fill(rec *domain.MessageRecord, msg *waE2E.Message) (ci *waE2E.ContextInfo, ok bool) {
 	if msg == nil {
 		return nil, false
+	}
+	if what, ci := onceIn(msg, false); what != "" {
+		markOnce(rec, what)
+		return ci, true
 	}
 	if inner := msg.GetAssociatedChildMessage().GetMessage(); inner != nil {
 		msg = inner

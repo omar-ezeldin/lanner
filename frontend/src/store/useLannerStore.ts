@@ -310,7 +310,7 @@ export interface LannerState {
   sendMessage: (
     body: string,
     options?: Partial<
-      Pick<SendMessageInput, 'kind' | 'media' | 'voiceNote' | 'poll' | 'replyToMessageId' | 'mentions' | 'linkUrl' | 'link'>
+      Pick<SendMessageInput, 'kind' | 'media' | 'voiceNote' | 'poll' | 'replyToMessageId' | 'mentions' | 'linkUrl' | 'link' | 'viewOnce'>
     > & {
       /** What is typed stays in the box: a sticker goes out beside it. */
       keepDraft?: boolean;
@@ -703,9 +703,9 @@ export function canDeleteForEveryone(message: MessageRecord): boolean {
 
 /** WhatsApp takes a change for 15 minutes; a later one would only be seen here. */
 export function canEdit(message: MessageRecord): boolean {
-  const { fromMe, deleted, kind, body } = message;
+  const { fromMe, deleted, kind, body, viewOnce } = message;
   const words = kind === 'text' || ((kind === 'image' || kind === 'video' || kind === 'document') && body !== '');
-  return fromMe && !deleted && words && Date.now() - Date.parse(message.createdAt) < 15 * 60_000;
+  return fromMe && !deleted && !viewOnce && words && Date.now() - Date.parse(message.createdAt) < 15 * 60_000;
 }
 
 function tellKept(kept: { id: string; name: string } | null): void {
@@ -2059,6 +2059,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           kind: options?.kind ?? 'text',
           body: body.trim(),
           media: options?.media && { ...options.media, mediaId: id },
+          viewOnce: options?.viewOnce ? (options.kind === 'video' ? 'video' : 'photo') : undefined,
           dir: detectTextDirection(body),
           status: 'sending',
           reactions: [],
@@ -2088,6 +2089,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           mentions: options?.mentions,
           poll: options?.poll,
           linkUrl: options?.linkUrl,
+          viewOnce: options?.viewOnce,
           replyToMessageId,
           // A private reply answers a message from the group
           replyToChatId:
@@ -2221,7 +2223,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
             }
             return { takenBack };
           });
-        keep(originals, true);
+        keep(originals.filter((m) => !m.viewOnce), true);
         const transport = ensureTransport();
         const done = await Promise.allSettled(
           originals.map((m) => transport.deleteMessage({ accountId, chatId, messageId: m.id, scope })),
@@ -2507,7 +2509,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
     setGifKey: (key) => ensureTransport().setGifKey({ key }),
 
     setEditingPhoto: (editingPhoto) => set({ editingPhoto }),
-    setForwarding: (forwarding) => set({ forwarding }),
+    // What can be opened once isn't here to be passed on
+    setForwarding: (messages) => {
+      const forwarding = messages?.filter((m) => !m.viewOnce) ?? null;
+      set({ forwarding: forwarding?.length ? forwarding : null });
+    },
 
     listRecipients: async () => {
       const { activeAccountId: accountId } = get();

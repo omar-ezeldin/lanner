@@ -1186,6 +1186,9 @@ func (m *Manager) EditMessage(ctx context.Context, accountID, chatID, messageID,
 		if err != nil {
 			return domain.MessageRecord{}, mapStoreErr(err)
 		}
+		if msg.ViewOnce != "" {
+			return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, "this can't be changed", false)
+		}
 		// WhatsApp takes a later one and shows it to nobody
 		if at, err := time.Parse(time.RFC3339, msg.CreatedAt); err == nil && time.Since(at) > editWindow {
 			return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, "WhatsApp only takes changes in the first 15 minutes", false)

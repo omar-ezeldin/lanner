@@ -19,7 +19,13 @@ export interface Attached {
   /** The photo without what was drawn on it, and the drawing: it can be changed again. */
   original?: { file: File; url: string };
   drawing?: Drawing;
+  /** Can be opened only once. */
+  once?: boolean;
 }
+
+/** WhatsApp has this for photos and for the videos its phones play. */
+export const canBeOnce = ({ kind, file }: Attached) =>
+  kind === 'image' || (kind === 'video' && /^video\/(mp4|3gpp)/.test(file.type));
 
 let lastId = 0;
 export const release = ({ url, original }: Attached) => {

@@ -27,7 +27,8 @@ import { Caret } from '@/components/ui/Caret';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
-import { previewOf, readAttached, release, type Attached } from '@/lib/attached';
+import { Once } from '@/components/ui/Once';
+import { canBeOnce, previewOf, readAttached, release, type Attached } from '@/lib/attached';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import type { DroppedFiles } from '@/lib/useFileDrop';
@@ -113,6 +114,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const [recordingMs, setRecordingMs] = useState(0);
   /** The recording: running while Space is held, running by a click, or finished and waiting to be sent. */
   const [take, setTake] = useState<'held' | 'running' | 'paused'>('running');
+  /** The recording can be listened to only once. */
+  const [voiceOnce, setVoiceOnce] = useState(false);
   const recordingRef = useRef<HTMLDivElement>(null);
   const sendingVoice = useRef(false);
   const sendingFrom = useRef(new Set<string>());
@@ -314,6 +317,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     if (isRecording) return;
     asked.current += 1;
     setTake('running');
+    setVoiceOnce(false);
     setRecorder((now) => {
       if (now && !sentRecorder.current) now.cancel();
       sentRecorder.current = false;
@@ -486,7 +490,11 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       const read = await Promise.all(small.map((f) => readAttached(f, asFile)));
       // Another chat was opened while they were read
       if (useLannerStore.getState().activeChatId !== chatId) return;
-      setAttached((now) => [...now, ...read].slice(0, 10));
+      // One more beside those that can be opened once is meant the same way
+      setAttached((now) => {
+        const once = now.some((f) => f.once);
+        return [...now, ...read.map((f) => ({ ...f, once: once && canBeOnce(f) }))].slice(0, 10);
+      });
       focusMessageBox();
       // The file is there at once, its first page follows
       for (const one of read) {
@@ -569,7 +577,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
           return { ...f, ...(await Promise.race([drawn, late])) };
         }),
       );
-      for (const [i, { file, url, kind, thumbUrl, durationMs, pageCount, width, height }] of files.entries()) {
+      for (const [i, { file, url, kind, thumbUrl, durationMs, pageCount, width, height, once }] of files.entries()) {
         const caption = i === 0 ? text : '';
         await sendMessage(caption, {
           kind,
@@ -578,6 +586,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
           // The first one is the answer
           from: i === 0 ? from : { mode: 'idle', targetMessage: null },
           keepDraft: true, // what is typed meanwhile
+          viewOnce: once || undefined,
           mentions: i === 0 ? names : undefined,
           media: {
             kind,
@@ -632,6 +641,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         from,
         replyToMessageId: target?.id,
         voiceNote: { url, mimeType, durationMs, waveform, listened: false },
+        viewOnce: voiceOnce || undefined,
       });
     } catch {
       sentRecorder.current = false;
@@ -830,6 +840,24 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                   focusMessageBox();
                 }}
               />
+              {attached.some(canBeOnce) && (
+                <button
+                  type="button"
+                  aria-pressed={attached.some((f) => f.once)}
+                  onClick={() => {
+                    const once = !attached.some((f) => f.once);
+                    setAttached(attached.map((f) => ({ ...f, once: once && canBeOnce(f) })));
+                    focusMessageBox();
+                  }}
+                  className={cn(
+                    'press focus-ring-in mt-1 flex h-8 items-center gap-1.5 rounded-full ps-2 pe-3 text-[13px] font-semibold',
+                    attached.some((f) => f.once) ? 'bg-green text-green-ink' : 'bg-inset text-ink2 hover:text-ink',
+                  )}
+                >
+                  <Once size={18} />
+                  View once
+                </button>
+              )}
             </Strip>
           )}
           {target && (isReplying || isEditing) && attached.length === 0 && (
@@ -1123,6 +1151,18 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
                     )}
                   </Swap>
                 </IconButton>
+                <IconButton
+                  label="Can be listened to only once"
+                  aria-pressed={voiceOnce}
+                  disabled={!recorder}
+                  className={cn(voiceOnce && 'bg-green text-green-ink hover:bg-green hover:text-green-ink')}
+                  onClick={() => {
+                    setVoiceOnce(!voiceOnce);
+                    recordingRef.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  <Once />
+                </IconButton>
                 <button
                   type="button"
                   aria-label="Send voice message"
@@ -1238,7 +1278,7 @@ function Files({
 }) {
   return (
     <ul className="flex gap-2 overflow-x-auto pb-1">
-      {files.map(({ id, file, url, kind, thumbUrl, durationMs, pageCount }, i) => (
+      {files.map(({ id, file, url, kind, thumbUrl, durationMs, pageCount, once }, i) => (
         <li key={id} className="content-in relative shrink-0">
           {kind === 'image' && file.type !== 'image/gif' ? (
             <button
@@ -1277,6 +1317,11 @@ function Files({
                 <bdi className="block truncate text-[14px] font-semibold">{file.name}</bdi>
                 <span className="block text-[12px] leading-4 text-ink2 tabular-nums">{fileFacts(file.name, file.size, pageCount)}</span>
               </span>
+            </span>
+          )}
+          {once && (
+            <span className="content-in pointer-events-none absolute right-1 bottom-1 flex h-6 w-6 items-center justify-center rounded-full bg-green text-green-ink">
+              <Once size={16} />
             </span>
           )}
           <button

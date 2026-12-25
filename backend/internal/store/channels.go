@@ -273,6 +273,17 @@ func shas(tx *sql.Tx, query string, args ...any) ([]string, error) {
 	return all, rows.Err()
 }
 
+// Unused says whether nothing has a file any more.
+func (s *AccountStore) Unused(sha string) bool {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false
+	}
+	defer func() { _ = tx.Rollback() }()
+	files, err := unused(tx, []string{sha})
+	return err == nil && len(files) == 1
+}
+
 // unused are the files that no message, status or post has any more.
 func unused(tx *sql.Tx, all []string) (files []string, err error) {
 	for _, f := range all {

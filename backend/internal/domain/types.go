@@ -512,6 +512,9 @@ type MessageExtra struct {
 	IsPinned  bool           `json:"isPinned,omitempty"`
 	Quoted    *MessageRecord `json:"quoted,omitempty"`
 	Link      *LinkPreview   `json:"link,omitempty"`
+	// ViewOnce says what can be opened only once: photo, video, voice, or message when WhatsApp doesn't tell.
+	// It isn't here: WhatsApp gives it to phones only.
+	ViewOnce string `json:"viewOnce,omitempty"`
 }
 
 // LinkPreview is what an address in a message is about. For a message that came in, its sender's app made it.
@@ -588,6 +591,8 @@ type SendMessageInput struct {
 	Mentions         []Mention             `json:"mentions,omitempty"`
 	Forwarded        bool                  `json:"forwarded,omitempty"`
 	KeepDraft        bool                  `json:"keepDraft,omitempty"`
+	// ViewOnce sends a photo, a video or a voice message that can be opened only once.
+	ViewOnce bool `json:"viewOnce,omitempty"`
 	// LinkURL is the address in the text that gets a preview.
 	LinkURL string `json:"linkUrl,omitempty"`
 	// Link is a preview that is there already: of a forwarded message, whose site isn't asked again.

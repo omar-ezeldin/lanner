@@ -1383,6 +1383,11 @@ export class MockEngine implements Transport {
       });
     }
 
+    const once = kind === 'image' ? 'photo' : kind === 'video' || kind === 'voice' ? kind : undefined;
+    if (input.viewOnce && (!once || input.forwarded)) {
+      throw new LannerTransportError({ code: 'VALIDATION', message: 'Only photos, videos and voice messages can be opened once', retryable: false });
+    }
+
     const createdAt = new Date().toISOString();
     const messageId = input.clientTempId ?? this.nextId('msg');
     const dirSource = trimmedBody || input.poll?.question || input.media?.caption || '';
@@ -1429,6 +1434,7 @@ export class MockEngine implements Transport {
       isStarred: false,
       mentions: input.mentions?.length ? clone(input.mentions) : undefined,
       forwarded: input.forwarded,
+      viewOnce: input.viewOnce ? once : undefined,
       quoted:
         input.replyToChatId && input.replyToChatId !== input.chatId
           ? clone(
@@ -1518,7 +1524,14 @@ export class MockEngine implements Transport {
     };
     const now = () => new Date().toISOString();
 
-    this.scheduleTimer(() => updateStatus('sent'), stepSent);
+    this.scheduleTimer(() => {
+      if (message.viewOnce && !message.deleted) {
+        // Sent: it is gone here as well
+        Object.assign(message, { kind: 'text', body: `View-once ${message.viewOnce === 'voice' ? 'voice message' : message.viewOnce}`, media: undefined, voiceNote: undefined, mentions: undefined });
+        this.emit({ type: 'message.updated', accountId: input.accountId, chatId: input.chatId, message: clone(message) });
+      }
+      updateStatus('sent');
+    }, stepSent);
     this.scheduleTimer(() => {
       tell(() => {
         info.deliveredAt = info.people ? undefined : now();

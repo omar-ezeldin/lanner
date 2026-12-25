@@ -14,6 +14,7 @@ import { TICK_WORDS, Ticks } from '@/components/ui/Ticks';
 import { Still } from '@/components/ui/Still';
 import { isFewEmoji } from '@/lib/bigEmoji';
 import { getBidiProps } from '@/lib/bidi';
+import { Once } from '@/components/ui/Once';
 import { cn } from '@/lib/cn';
 import { saveFile, openFile } from '@/lib/copy';
 import { focusMessageBox, focusNextMessage } from '@/lib/focus';
@@ -25,7 +26,7 @@ import { canOpen } from '@/lib/openable';
 import { isPdf } from '@/lib/pdf';
 import { shorten } from '@/lib/shorten';
 import { mentionsIn, pairOf } from '@/lib/suggest';
-import { messagePreview } from '@/lib/preview';
+import { messagePreview, onceWords } from '@/lib/preview';
 import { groupReactions, shortNames, shownReactions } from '@/lib/reactions';
 import { playGrowFrom } from '@/motion/growFrom';
 import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
@@ -165,7 +166,9 @@ export const Bubble = memo(function Bubble({
   }
 
   const first = clusterPosition === 'single' || clusterPosition === 'first';
-  const media = deleted ? undefined : message.media;
+  // Told about, never shown: it can only be opened on a phone
+  const once = deleted ? undefined : message.viewOnce;
+  const media = deleted || once ? undefined : message.media;
   const sticker = media?.kind === 'sticker' ? media : null;
   const gif = media?.kind === 'video' && media.gif ? media : null;
   // A photo, or a video's first picture: both open the viewer
@@ -176,9 +179,9 @@ export const Bubble = memo(function Bubble({
   const page = file?.thumbUrl ? file : null;
   const photo = Boolean(image || gif);
   const wide = photo || Boolean(page);
-  const voice = !deleted ? message.voiceNote : undefined;
+  const voice = !deleted && !once ? message.voiceNote : undefined;
   const poll = !deleted && message.poll;
-  const whole = deleted || poll ? '' : message.body.trim();
+  const whole = deleted || poll || once ? '' : message.body.trim();
   const [more, setMore] = useState(() => readOn.get(message.id) ?? 0);
   const cut = useMemo(() => shorten(whole, more), [whole, more]);
   const text = cut ?? whole;
@@ -248,7 +251,7 @@ export const Bubble = memo(function Bubble({
   const goes = fromMe && message.status === 'sending';
   const moved = useRef(false);
   if (goes || comes) moved.current = true;
-  const fills = moved.current && !deleted && !sticker && Boolean(media || voice);
+  const fills = moved.current && !deleted && !sticker && Boolean(media || voice || once);
   const save = (e: React.MouseEvent, url?: string, name?: string) => {
     e.preventDefault();
     if (url) saveFile(url, name ?? 'File');
@@ -597,7 +600,16 @@ export const Bubble = memo(function Bubble({
             )}
             {poll && <Poll message={message} />}
 
-            {deleted ? (
+            {once ? (
+              <div className="flex items-center gap-2.5 py-0.5 text-[14px] leading-5">
+                <Once size={24} className="shrink-0 text-(--meta)" />
+                <span className="min-w-0 flex-1">
+                  <span className="block">{onceWords(once)}</span>
+                  {!fromMe && <span className="block text-[13px] leading-[18px] text-(--meta)">Open it on your phone</span>}
+                </span>
+                <span className="self-end">{meta}</span>
+              </div>
+            ) : deleted ? (
               <div className="flex items-baseline gap-2 text-[14px] leading-[21px] text-(--meta)">
                 <Ban size={15} strokeWidth={1.75} aria-hidden="true" className="shrink-0 self-center" />
                 <span className="flex-1 italic">{messagePreview(message)}</span>
@@ -648,7 +660,7 @@ export const Bubble = memo(function Bubble({
                   key="side"
                   fromMe={fromMe}
                   onReact={(e) => setMenu({ at: pointBelow(e.currentTarget, e.detail === 0), reactOnly: true })}
-                  onForward={() => useLannerStore.getState().setForwarding([message])}
+                  onForward={once ? undefined : () => useLannerStore.getState().setForwarding([message])}
                 />
               )}
             </AnimatePresence>
@@ -795,7 +807,7 @@ function SideButtons({
 }: {
   fromMe: boolean;
   onReact: (e: React.MouseEvent<HTMLButtonElement>) => void;
-  onForward: () => void;
+  onForward?: () => void;
 }) {
   const { ref } = usePopPresence<HTMLDivElement>(`translateX(${fromMe ? 14 : -14}px) scale(0.9)`);
   const button =
@@ -811,9 +823,11 @@ function SideButtons({
         <button type="button" aria-label="React to message" title="React" onClick={onReact} className={button}>
           <SmilePlus size={17} strokeWidth={1.75} aria-hidden="true" />
         </button>
-        <button type="button" aria-label="Forward message" title="Forward" onClick={onForward} className={button}>
-          <Forward size={18} strokeWidth={1.75} aria-hidden="true" />
-        </button>
+        {onForward && (
+          <button type="button" aria-label="Forward message" title="Forward" onClick={onForward} className={button}>
+            <Forward size={18} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </div>
   );

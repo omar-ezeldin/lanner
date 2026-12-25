@@ -71,9 +71,11 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
   const isGroup = useLannerStore((state) => state.chatDetailsById[message.chatId]?.isGroup ?? false);
   const isNotes = useLannerStore((state) => state.chatDetailsById[message.chatId]?.isSelfChat ?? false);
   const { chatId, id, fromMe, media } = message;
-  const text = message.body || media?.caption || '';
+  // Not here: there is nothing to copy, pass on or save
+  const once = Boolean(message.viewOnce);
+  const text = once ? '' : message.body || media?.caption || '';
   const sticker = media?.kind === 'sticker';
-  const file = media?.fullUrl;
+  const file = once ? undefined : media?.fullUrl;
   const canWrite = canWriteIn(chatId);
   const act = (action: () => unknown) => () => {
     onClose();
@@ -110,9 +112,11 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
           {copy[0]}
         </MenuItem>
       )}
-      <MenuItem icon={Forward} onSelect={act(() => s.setForwarding([message]))}>
-        Forward
-      </MenuItem>
+      {!once && (
+        <MenuItem icon={Forward} onSelect={act(() => s.setForwarding([message]))}>
+          Forward
+        </MenuItem>
+      )}
       {file && !sticker && s.opensFiles && canOpen(media?.fileName, media?.mimeType) && (
         <MenuItem icon={ExternalLink} onSelect={act(() => openFile(file, media?.fileName ?? ''))}>
           {media?.kind === 'document' && !isPdf(media.fileName, media.mimeType) ? 'Open' : 'Open in another program'}

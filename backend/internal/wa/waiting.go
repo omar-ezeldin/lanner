@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	onceText    = "A photo or video to be seen once. Open it on your phone."
 	waitingText = "This message can’t be read here yet. Lanner has asked for it again. You can read it on your phone."
 )
 
@@ -41,7 +40,7 @@ func (a *WhatsmeowAdapter) notYet(ctx context.Context, evt *events.Undecryptable
 	rec := a.head(ctx, &events.Message{Info: evt.Info})
 	rec.Kind, rec.Body = domain.MessageKindSystem, waitingText
 	if evt.UnavailableType == events.UnavailableTypeViewOnce {
-		rec.Body = onceText // never comes to a computer
+		markOnce(&rec, "message") // never comes to a computer
 		a.callbacks.OnMessage(rec)
 		return
 	}

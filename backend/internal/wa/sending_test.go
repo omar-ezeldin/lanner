@@ -96,6 +96,7 @@ type pretendPhone struct {
 	at   time.Time
 	fail bool
 	file []byte // of the last one
+	once bool
 }
 
 func (p *pretendPhone) IsConnected() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.on }
@@ -112,7 +113,7 @@ func (p *pretendPhone) SendMessage(_ context.Context, in domain.SendMessageInput
 	if p.fail {
 		return SendReceipt{}, errOffline
 	}
-	p.sent, p.file = append(p.sent, in.Body), in.File
+	p.sent, p.file, p.once = append(p.sent, in.Body), in.File, in.ViewOnce
 	return SendReceipt{MessageID: id, Timestamp: p.at, SenderJID: meJID.String()}, nil
 }
 

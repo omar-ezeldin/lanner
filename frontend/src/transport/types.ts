@@ -360,6 +360,8 @@ export interface MessageRecord {
   /** The answered message, when it is from another chat (a private reply). */
   quoted?: MessageRecord;
   link?: LinkPreview;
+  /** Can be opened only once, on a phone: WhatsApp doesn't give it to computers. `message`: it doesn't say what it is. An own one loses its file when it is sent. */
+  viewOnce?: 'photo' | 'video' | 'voice' | 'message';
   editedAt?: string;
   deleted?: boolean;
   deletedScope?: 'me' | 'everyone';
@@ -483,6 +485,8 @@ export interface SendMessageInput {
   /** Who the text mentions. The engine writes them the way WhatsApp does. */
   mentions?: Mention[];
   forwarded?: boolean;
+  /** Only for photos, videos and voice messages; anything else is refused. */
+  viewOnce?: boolean;
   /** The address in the text that gets a preview. The message waits a moment for it, never long. */
   linkUrl?: string;
   /** A preview that is there already: of a forwarded message, whose site isn't asked again. */

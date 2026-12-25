@@ -82,6 +82,11 @@ func (a *WhatsmeowAdapter) SendMessage(ctx context.Context, input domain.SendMes
 	if err != nil {
 		return SendReceipt{}, err
 	}
+	if input.ViewOnce {
+		if msg, err = asOnce(msg); err != nil {
+			return SendReceipt{}, err
+		}
+	}
 	if id == "" || strings.HasPrefix(id, "msg-") {
 		id = a.NewMessageID()
 	}
@@ -93,7 +98,7 @@ func (a *WhatsmeowAdapter) SendMessage(ctx context.Context, input domain.SendMes
 		return SendReceipt{}, err
 	}
 	out := SendReceipt{MessageID: id, Timestamp: resp.Timestamp, SenderJID: a.own(chat).String()}
-	if input.File != nil || input.Raw != nil || input.Poll != nil {
+	if !input.ViewOnce && (input.File != nil || input.Raw != nil || input.Poll != nil) {
 		out.Raw = keep(msg)
 	}
 	return out, nil

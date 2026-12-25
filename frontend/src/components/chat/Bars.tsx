@@ -107,8 +107,8 @@ function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageReco
   const none = messages.length === 0;
   const only = messages.length === 1 ? messages[0] : undefined;
   const starred = !none && messages.every((m) => m.isStarred);
-  const texts = messages.map((m) => m.body || m.media?.caption).filter(Boolean);
-  const files = messages.filter((m) => m.media?.fullUrl && m.kind !== 'sticker');
+  const texts = messages.map((m) => (m.viewOnce ? '' : m.body || m.media?.caption)).filter(Boolean);
+  const files = messages.filter((m) => m.media?.fullUrl && !m.viewOnce && m.kind !== 'sticker');
   const forEveryone = !none && !chat.isSelfChat && messages.every(canDeleteForEveryone);
   const remove = (scope: 'me' | 'everyone') => {
     setDeleteAt(null);
@@ -189,7 +189,7 @@ function Selected({ chat, messages }: { chat: ChatSummary; messages: MessageReco
           <Download size={20} strokeWidth={1.75} aria-hidden="true" />
         </IconButton>
       )}
-      <IconButton label="Forward" disabled={none} onClick={() => setForwarding(messages)}>
+      <IconButton label="Forward" disabled={messages.every((m) => m.viewOnce)} onClick={() => setForwarding(messages)}>
         <Forward size={21} strokeWidth={1.75} aria-hidden="true" />
       </IconButton>
       <IconButton

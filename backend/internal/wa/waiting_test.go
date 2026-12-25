@@ -42,7 +42,7 @@ func TestWhatCannotBeReadLeavesALine(t *testing.T) {
 	once := lost("L4")
 	once.UnavailableType = events.UnavailableTypeViewOnce
 	a.handleEvent(once)
-	if got, _ := acc.store.GetMessage("L4"); got.Body != onceText {
+	if got, _ := acc.store.GetMessage("L4"); got.ViewOnce != "message" || got.Kind != domain.MessageKindText || got.Body != "View-once message. Open it on your phone." {
 		t.Fatalf("%+v", got)
 	}
 }
