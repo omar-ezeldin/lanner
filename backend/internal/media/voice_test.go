@@ -54,3 +54,34 @@ func TestOggFromWebm(t *testing.T) {
 		t.Fatal("took a broken file")
 	}
 }
+
+// iPhones play a voice message only when it has one channel, as WhatsApp's own have.
+func TestVoiceHasOneChannel(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("no ffmpeg here")
+	}
+	dir := t.TempDir()
+	webm, ogg := filepath.Join(dir, "a.webm"), filepath.Join(dir, "a.ogg")
+	if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=440:duration=3", "-ac", "2", "-c:a", "libopus", "-b:a", "128k", webm).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	in, err := os.ReadFile(webm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := OggFromWebm(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := bytes.Index(out, []byte("OpusHead")); out[i+9] != 1 {
+		t.Fatalf("%d channels", out[i+9])
+	}
+	if err := os.WriteFile(ogg, out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pcm, err := exec.Command(ffmpeg, "-v", "error", "-i", ogg, "-f", "s16le", "-").CombinedOutput()
+	if seconds := float64(len(pcm)) / 2 / 48000; err != nil || seconds < 2.9 || seconds > 3.1 {
+		t.Fatalf("%v, %.2f seconds", err, seconds)
+	}
+}

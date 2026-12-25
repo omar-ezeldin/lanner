@@ -157,6 +157,9 @@ export async function startRecording(dropped?: AbortSignal): Promise<Recorder> {
     const sound = new AudioContext();
     context = sound;
     const mix = sound.createMediaStreamDestination();
+    // Two channels by itself, and iPhones don't play a voice message that has two
+    mix.channelCount = 1;
+    mix.channelCountMode = 'explicit';
     const later = sound.createDelay(1);
     later.delayTime.value = RELEASE_MS / 1000;
     // Open wide, but for the moment of the key

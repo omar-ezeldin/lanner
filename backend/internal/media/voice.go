@@ -1,6 +1,7 @@
 package media
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 )
@@ -19,6 +20,13 @@ func OggFromWebm(webm []byte) ([]byte, error) {
 	head := r.head
 	if len(head) < 19 || string(head[:8]) != "OpusHead" {
 		head = []byte{'O', 'p', 'u', 's', 'H', 'e', 'a', 'd', 1, 1, 0x38, 1, 0x80, 0xbb, 0, 0, 0, 0, 0}
+	}
+	// As WhatsApp's own: one channel, or iPhones don't play it. A player makes one out of two by itself, the sound
+	// needn't be touched. Opus begins with 312 samples that aren't sound yet, and Chrome doesn't say so
+	head = bytes.Clone(head)
+	head[9] = 1
+	if binary.LittleEndian.Uint16(head[10:12]) == 0 {
+		binary.LittleEndian.PutUint16(head[10:12], 312)
 	}
 	w := oggWriter{serial: 0x4c616e6e}
 	w.page([][]byte{head}, 0, 2)
