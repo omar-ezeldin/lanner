@@ -92,6 +92,9 @@ interface ComposerProps {
   onDroppedTaken?: () => void;
 }
 
+/** Files and text that didn't go out while another chat was open: they wait for theirs. */
+const notSent = new Map<string, { files: Attached[]; text: string }>();
+
 export function Composer({ chatId, away = false, onHeightChange, onShowMessage, dropped, onDroppedTaken }: ComposerProps) {
   const [pollOpen, setPollOpen] = useState(false);
   const composer = useLannerStore((s) => s.composer);
@@ -112,7 +115,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const [take, setTake] = useState<'held' | 'running' | 'paused'>('running');
   const recordingRef = useRef<HTMLDivElement>(null);
   const sendingVoice = useRef(false);
-  const sendingFiles = useRef(false);
+  const sendingFrom = useRef(new Set<string>());
   const previews = useRef(new Map<number, Promise<FilePreview | null>>());
   /** Empty while the browser asks for the microphone. */
   const [recorder, setRecorder] = useState<Recorder | null>(null);
@@ -230,13 +233,13 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     else recordingRef.current?.focus({ preventScroll: true });
   }, [chatId, isRecording, target?.id]);
 
-  // Editing starts at the end of the text
   // Sent, or another chat: the side somebody chose was for that text (lib/textSide)
   const nothingWritten = draft === '';
   useLayoutEffect(() => {
     if (textareaRef.current) textareaRef.current.dir = 'auto';
   }, [nothingWritten, chatId]);
 
+  // Editing starts at the end of the text
   useEffect(() => {
     const input = textareaRef.current;
     if (isEditing && input) input.setSelectionRange(input.value.length, input.value.length);
@@ -507,23 +510,45 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
 
   const mentioned = (text: string) => (people.length ? mentionsIn(text, people, picked.current, !isGroup) : undefined);
 
+  // Beside what came since, never over it
+  const takeBack = (files: Attached[], text: string) => {
+    const since = useLannerStore.getState().composer.draftByChat[chatId] ?? '';
+    if (text && since.trim() !== text) setDraft(chatId, since.trim() ? `${text}\n${since}` : text);
+    if (files.length > 0) setAttached((now) => [...files, ...now]);
+  };
+  // After the effect that empties the box for another chat
+  const account = useLannerStore((s) => s.activeAccountId);
+  useEffect(() => {
+    const key = `${account} ${chatId}`;
+    const waiting = notSent.get(key);
+    if (!waiting) return;
+    notSent.delete(key);
+    takeBack(waiting.files, waiting.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account, chatId]);
+
   const submit = async () => {
     // Asked again: a second press can come before this was drawn anew
     const inBox = () => useLannerStore.getState().composer.draftByChat[chatId] ?? '';
     const text = withoutEmptyItem(inBox()).trim();
     if (!text && attached.length === 0) return;
-    if (!canSend || (isEditing && !text) || sendingFiles.current) return;
+    if (!canSend || (isEditing && !text) || sendingFrom.current.has(chatId)) return;
     emitPaused(chatId);
     focusMessageBox();
     let files = attached;
+    // All of it belongs to this account, this chat and what stands in the box now, also when another chat is opened meanwhile
+    const accountId = useLannerStore.getState().activeAccountId ?? undefined;
+    const from = { mode: composer.mode, targetMessage: composer.targetMessage };
+    const names = mentioned(text);
+    let gone = 0;
     try {
       if (files.length === 0) {
         const url = firstLink(text);
         const linked = isEditing || url === plainLink || !url ? {} : { linkUrl: url, link: links[url] ?? undefined };
-        const sent = sendMessage(text, { mentions: mentioned(text), ...linked });
+        const sent = sendMessage(text, { mentions: names, ...linked });
         setPlainLink(null);
         // A change to an old message stays in the box until it is made: once is enough
-        sendingFiles.current = withoutEmptyItem(inBox()).trim() === text;
+        if (withoutEmptyItem(inBox()).trim() === text) sendingFrom.current.add(chatId);
         await sent;
         return;
       }
@@ -534,7 +559,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       useLannerStore.getState().hideNotice();
       // The text goes with the first one, as its caption
       // Sent before the first page was drawn: a moment for it, then without
-      sendingFiles.current = true;
+      sendingFrom.current.add(chatId);
       files = await Promise.all(
         files.map(async (f) => {
           const drawn = previews.current.get(f.id);
@@ -548,9 +573,12 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         const caption = i === 0 ? text : '';
         await sendMessage(caption, {
           kind,
+          accountId,
           chatId,
+          // The first one is the answer
+          from: i === 0 ? from : { mode: 'idle', targetMessage: null },
           keepDraft: true, // what is typed meanwhile
-          mentions: mentioned(caption),
+          mentions: i === 0 ? names : undefined,
           media: {
             kind,
             mimeType: file.type || 'application/octet-stream',
@@ -565,15 +593,25 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
             fullUrl: url,
           },
         });
+        gone = i + 1;
       }
     } catch {
-      // Beside what was typed since, never over it
-      const since = inBox();
-      if (since.trim() !== text) setDraft(chatId, since.trim() ? `${text}\n${since}` : text);
-      setAttached(files);
+      // Only what didn't go out comes back, and only into its own chat
+      const left = files.slice(gone);
+      const words = gone === 0 ? text : '';
+      const now = useLannerStore.getState();
+      if (now.activeAccountId !== accountId || now.activeChatId !== chatId) {
+        // The text can go back at once, as a draft; another account's drafts are not at hand
+        const sameAccount = now.activeAccountId === accountId;
+        if (sameAccount) takeBack([], words);
+        if (accountId) notSent.set(`${accountId} ${chatId}`, { files: left, text: sameAccount ? '' : words });
+        showNotice('Something wasn’t sent. It’s waiting in the box of its chat.');
+        return;
+      }
+      takeBack(left, words);
       showNotice('Couldn’t send it. Your message is still in the box.');
     } finally {
-      sendingFiles.current = false;
+      sendingFrom.current.delete(chatId);
     }
   };
 
@@ -582,11 +620,16 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     sendingVoice.current = true;
     setTake('paused');
     try {
+      const accountId = useLannerStore.getState().activeAccountId ?? undefined;
+      const from = { mode: composer.mode, targetMessage: composer.targetMessage };
       const { url, mimeType, durationMs, waveform } = await recorder.stop();
       // Sending closes the recording; if it fails, the recording is still there
       sentRecorder.current = true;
       await sendMessage('', {
         kind: 'voice',
+        accountId,
+        chatId,
+        from,
         replyToMessageId: target?.id,
         voiceNote: { url, mimeType, durationMs, waveform, listened: false },
       });

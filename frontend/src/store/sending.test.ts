@@ -56,6 +56,51 @@ describe('sending', () => {
     expect(useLannerStore.getState().composer).toMatchObject({ mode: 'reply', targetMessage: { id: target.id } });
   });
 
+  const file = { kind: 'document' as const, mimeType: 'application/zip', fileName: 'a.zip', sizeBytes: 9, fullUrl: 'blob:here' };
+  const OTHER = 'chat-ziad';
+
+  it('never takes the reply of the chat that is open now into another one', async () => {
+    const out = vi.spyOn(engine, 'sendMessage');
+    await useLannerStore.getState().selectChat(OTHER);
+    const target = useLannerStore.getState().messagesByChat[OTHER]!.at(-1)!;
+    useLannerStore.getState().setComposerMode('reply', target);
+    await useLannerStore.getState().sendMessage('', { kind: 'document', media: file, chatId: CHAT, keepDraft: true });
+    expect(out.mock.calls[0]![0].chatId).toBe(CHAT);
+    expect(out.mock.calls[0]![0].replyToMessageId).toBeUndefined();
+    expect(useLannerStore.getState().composer).toMatchObject({ mode: 'reply', targetMessage: { id: target.id } });
+    // Nor does it change a message there
+    const edit = vi.spyOn(engine, 'editMessage');
+    useLannerStore.getState().setComposerMode('edit', target);
+    await useLannerStore.getState().sendMessage('', { kind: 'document', media: file, chatId: CHAT, keepDraft: true });
+    expect(edit).not.toHaveBeenCalled();
+    expect(useLannerStore.getState().composer).toMatchObject({ mode: 'edit', targetMessage: { id: target.id } });
+  });
+
+  it('goes out from the account it was sent with', async () => {
+    const out = vi.spyOn(engine, 'sendMessage');
+    const { accounts, activeAccountId } = useLannerStore.getState();
+    await useLannerStore.getState().switchAccount(accounts.find((a) => a.id !== activeAccountId)!.id);
+    await useLannerStore.getState().sendMessage('', { kind: 'document', media: file, accountId: activeAccountId!, chatId: CHAT, keepDraft: true });
+    expect(out.mock.calls[0]![0]).toMatchObject({ accountId: activeAccountId, chatId: CHAT });
+  });
+
+  it('forwards to those who are left, and to nobody twice', async () => {
+    const out: string[] = [];
+    let broken = true;
+    engine.sendMessage = ({ chatId, body }) => {
+      if (broken && chatId === OTHER && body === 'two') return Promise.reject(new Error('gone'));
+      out.push(`${chatId} ${body}`);
+      return Promise.resolve(list()[0]!);
+    };
+    const to = [CHAT, OTHER, 'chat-family'].map((id) => ({ id, title: id }));
+    const messages = [{ kind: 'text' as const, body: 'one' }, { kind: 'text' as const, body: 'two' }];
+    const done = new Map<string, number>();
+    await expect(useLannerStore.getState().sendToChats(to, messages, done)).rejects.toThrow();
+    broken = false;
+    await useLannerStore.getState().sendToChats(to, messages, done);
+    expect([...out].sort()).toEqual([CHAT, OTHER, 'chat-family'].flatMap((id) => [`${id} one`, `${id} two`]).sort());
+  });
+
   it('knows the files of what was sent from elsewhere', async () => {
     const look = vi.spyOn(engine, 'listMedia');
     const media = { mediaId: 'from-phone', kind: 'image' as const, mimeType: 'image/jpeg', sizeBytes: 1 };

@@ -1,5 +1,5 @@
 import { Check, Search } from 'lucide-react';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Marked } from '@/components/sidebar/SearchResults';
 import { Avatar } from '@/components/ui/Avatar';
@@ -19,7 +19,8 @@ interface SendToProps {
   first?: string | null;
   /** A line of text goes with it. */
   withText?: boolean;
-  onSend: (to: Recipient[], text: string) => Promise<void>;
+  /** `done` is kept while the window is open (sendToChats): tried again, nobody gets it twice. */
+  onSend: (to: Recipient[], text: string, done: Map<string, number>) => Promise<void>;
   onClose: () => void;
 }
 
@@ -41,6 +42,7 @@ function Body({ first, withText, onSend }: Omit<SendToProps, 'open'>) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
+  const done = useRef(new Map<string, number>());
 
   useEffect(() => {
     let gone = false;
@@ -70,9 +72,13 @@ function Body({ first, withText, onSend }: Omit<SendToProps, 'open'>) {
     setBusy(true);
     setFailed('');
     try {
-      await onSend(to, text.trim());
+      await onSend(to, text.trim(), done.current);
     } catch {
-      setFailed('Couldn’t send it. Try again.');
+      const left = to.filter((r) => done.current.get(r.id) !== Infinity);
+      // Out of the choice. Chosen once more, somebody gets it once more
+      for (const r of to) if (!left.includes(r)) done.current.delete(r.id);
+      setChosen(left.map((r) => r.id));
+      setFailed(left.length < to.length ? `Sent to ${to.length - left.length} of ${to.length}. Try again for the rest.` : 'Couldn’t send it. Try again.');
       setBusy(false);
     }
   };

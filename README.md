@@ -12,7 +12,7 @@
 An independent app for WhatsApp on Windows, named after a falcon.<br />
 Your chats open at once, stay on your computer, and nobody sees you read them.
 
-[**Download for Windows**](https://github.com/omar-ezeldin/lanner/releases) &nbsp;·&nbsp; [What’s in it](#everything-lands-in-one-place) &nbsp;·&nbsp; [What it can’t do](#what-it-cant-do) &nbsp;·&nbsp; [How it’s built](#how-its-built)
+[**Download for Windows**](https://github.com/omar-ezeldin/lanner/releases) &nbsp;·&nbsp; [Website](https://omar-ezeldin.github.io/lanner/) &nbsp;·&nbsp; [What’s in it](#everything-lands-in-one-place) &nbsp;·&nbsp; [What it can’t do](#what-it-cant-do) &nbsp;·&nbsp; [How it’s built](#how-its-built)
 
 <br />
 

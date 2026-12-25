@@ -316,6 +316,10 @@ export interface LannerState {
       keepDraft?: boolean;
       /** The open chat, unless said: several files go out one after another. */
       chatId?: ChatId;
+      /** The same for the account. */
+      accountId?: AccountId;
+      /** What it answers or changes: what stood in the box when it was sent. Unsaid, what stands there now. */
+      from?: Pick<ComposerState, 'mode' | 'targetMessage'>;
     },
   ) => Promise<MessageRecord | null>;
   editMessage: (
@@ -337,8 +341,9 @@ export interface LannerState {
   /** All chats that can be written to, then the people without one. */
   listRecipients: () => Promise<Recipient[]>;
   /** Sends to other chats than the open one. Drafts stay as they are. */
-  sendToChats: (to: Recipient[], messages: OutgoingMessage[]) => Promise<void>;
-  forwardMessages: (messages: MessageRecord[], to: Recipient[]) => Promise<void>;
+  /** `done`: how many of the messages each one has already, `Infinity` for all. Tried again with it, nobody gets one twice. */
+  sendToChats: (to: Recipient[], messages: OutgoingMessage[], done?: Map<string, number>) => Promise<void>;
+  forwardMessages: (messages: MessageRecord[], to: Recipient[], done?: Map<string, number>) => Promise<void>;
   listContacts: () => Promise<Contact[]>;
   listStickers: () => Promise<ClipChoice[]>;
   getStickerInfo: (id: string) => Promise<StickerInfo>;
@@ -517,6 +522,8 @@ const DEFAULT_UPDATE_STATE: UpdateState = {
   bytesDownloaded: 0,
   totalBytes: 0,
 };
+
+const NOTHING_BEGUN: Pick<ComposerState, 'mode' | 'targetMessage'> = { mode: 'idle', targetMessage: null };
 
 function createInitialDataState() {
   return {
@@ -1889,11 +1896,17 @@ export const useLannerStore = create<LannerState>((set, get) => {
     linkPreview: (url) => ensureTransport().linkPreview({ url }).catch(() => null),
 
     sendMessage: async (body, options) => {
-      const { activeAccountId, composer } = get();
+      const activeAccountId = options?.accountId ?? get().activeAccountId;
       const activeChatId = options?.chatId ?? get().activeChatId;
       if (!activeAccountId || !activeChatId) {
         return null;
       }
+      const isOpen = get().activeAccountId === activeAccountId && get().activeChatId === activeChatId;
+      // An answer begun in one chat never goes into another
+      const composer = options?.from ?? (isOpen ? get().composer : NOTHING_BEGUN);
+      /** What is begun since, here or in another chat, stays. */
+      const afterwards = (now: ComposerState): Pick<ComposerState, 'mode' | 'targetMessage'> =>
+        now.mode === composer.mode && now.targetMessage?.id === composer.targetMessage?.id ? NOTHING_BEGUN : { mode: now.mode, targetMessage: now.targetMessage };
 
       const transport = ensureTransport();
 
@@ -1924,11 +1937,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
                 : restored;
             draftsByAccount.set(activeAccountId, nextDrafts);
             return {
-              composer: {
-                mode: 'idle',
-                targetMessage: null,
-                draftByChat: nextDrafts,
-              },
+              composer: { ...afterwards(prev.composer), draftByChat: nextDrafts },
             };
           });
         } else {
@@ -1945,7 +1954,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         return edited;
       }
 
-      set((s) => ({ sentFrom: { chatId: activeChatId }, newFrom: s.newFrom?.chatId === activeChatId ? null : s.newFrom }));
+      if (get().activeAccountId === activeAccountId) set((s) => ({ sentFrom: { chatId: activeChatId }, newFrom: s.newFrom?.chatId === activeChatId ? null : s.newFrom }));
 
       const replyToMessageId =
         options?.replyToMessageId ??
@@ -1959,7 +1968,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
             const nextDrafts = { ...prev.composer.draftByChat };
             if (!options?.keepDraft) delete nextDrafts[activeChatId];
             draftsByAccount.set(activeAccountId, nextDrafts);
-            return { composer: { mode: 'idle', targetMessage: null, draftByChat: nextDrafts } };
+            return { composer: { ...afterwards(prev.composer), draftByChat: nextDrafts } };
           });
           return;
         }
@@ -1976,12 +1985,12 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const id = newMessageId();
       const inChat = get().messagesByChat[activeChatId];
       if (beginsTurn(inChat?.at(-1), true)) {
-        if (activeChatId === get().activeChatId && inChat) withBubble.set(id, 'sent');
+        if (isOpen && inChat) withBubble.set(id, 'sent');
         else sound('sent');
       }
       const early =
         (!options?.kind || options.media) && !options?.voiceNote && !options?.poll &&
-        account?.connectionState === 'connected' && Boolean(get().messagesByChat[activeChatId]);
+        account?.connectionState === 'connected' && get().activeAccountId === activeAccountId && Boolean(get().messagesByChat[activeChatId]);
       if (early) {
         const quoted = composer.targetMessage?.quoted;
         const message: MessageRecord = {
@@ -2464,25 +2473,34 @@ export const useLannerStore = create<LannerState>((set, get) => {
       ];
     },
 
-    sendToChats: async (to, messages) => {
+    sendToChats: async (to, messages, done = new Map()) => {
       const { activeAccountId: accountId } = get();
       if (!accountId) return;
       const transport = ensureTransport();
+      let failed: unknown;
       for (const { id, contactId } of to) {
-        const chatId = contactId ? (await transport.startChat({ accountId, contactId })).id : id;
-        for (const message of messages) {
-          await transport.sendMessage({ ...message, accountId, chatId, keepDraft: true });
+        try {
+          const chatId = contactId ? (await transport.startChat({ accountId, contactId })).id : id;
+          for (let i = done.get(id) ?? 0; i < messages.length; i += 1) {
+            await transport.sendMessage({ ...messages[i]!, accountId, chatId, keepDraft: true });
+            done.set(id, i + 1);
+          }
+          done.set(id, Infinity);
+          if (get().messagesByChat[chatId]) void refreshChatMetaAndMedia(transport, accountId, chatId);
+        } catch (error) {
+          failed ??= error; // the others still get theirs
         }
-        if (get().messagesByChat[chatId]) void refreshChatMetaAndMedia(transport, accountId, chatId);
       }
+      if (failed) throw failed;
     },
 
-    forwardMessages: (messages, to) =>
+    forwardMessages: (messages, to, done) =>
       get().sendToChats(
         to,
         messages
           .filter((m) => !m.deleted && m.kind !== 'system')
           .map((m) => ({ ...asOutgoing(m), forwarded: true })),
+        done,
       ),
 
     listContacts: async () => {

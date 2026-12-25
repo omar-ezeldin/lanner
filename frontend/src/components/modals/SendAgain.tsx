@@ -19,9 +19,9 @@ export function SendAgain() {
         open={forwarding !== null}
         title={forwarding && forwarding.length > 1 ? `Forward ${forwarding.length} messages` : 'Forward'}
         onClose={() => setForwarding(null)}
-        onSend={async (to) => {
+        onSend={async (to, _, done) => {
           if (!forwarding) return;
-          await forwardMessages(forwarding, to);
+          await forwardMessages(forwarding, to, done);
           setForwarding(null);
           useLannerStore.getState().setSelected(null);
           showNotice(sentTo(to));
@@ -94,7 +94,7 @@ function EditSent() {
         first={editing?.chatId}
         withText
         onClose={() => setMarks(null)}
-        onSend={async (to, text) => {
+        onSend={async (to, text, done) => {
           if (!ready || !marks) return;
           const file = marks.length > 0 ? await drawOnto({ type: ready.mimeType, name: ready.fileName }, ready.url, marks) : null;
           const fullUrl = file ? URL.createObjectURL(file) : ready.url;
@@ -114,7 +114,7 @@ function EditSent() {
                 fullUrl,
               },
             },
-          ]);
+          ], done);
           setMarks(null);
           setEditingPhoto(null);
           setLightboxMediaId(null);
