@@ -604,6 +604,8 @@ type SendMessageInput struct {
 	DisappearAfter uint32         `json:"-"`
 	// Progress hears how much of the file has gone out.
 	Progress func(sent, total int64) `json:"-"`
+	// Leaving is asked right before the message itself goes out. False: it was deleted meanwhile.
+	Leaving func() bool `json:"-"`
 }
 
 // SearchHit represents an FTS5 search result item.

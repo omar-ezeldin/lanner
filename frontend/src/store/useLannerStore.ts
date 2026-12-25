@@ -618,6 +618,8 @@ let filterSeq = 0;
 let chatLoadSeq = 0;
 const draftsByAccount = new Map<AccountId, Record<string, string>>();
 const savedDraftBeforeEdit = new Map<string, string | undefined>();
+/** Chats whose saved draft was put into the box, or written over: from then on the box is right. */
+const draftsTaken = new Set<string>();
 
 /**
  * Drafts are saved once typing pauses, not on every letter. Each save comes
@@ -1808,6 +1810,20 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const { activeAccountId, composer } = get();
       if (!activeAccountId) return;
 
+      // What was written before the program was closed
+      const saved = get().chats.find((c) => c.id === chatId);
+      if (saved && !draftsTaken.has(`${activeAccountId} ${chatId}`)) {
+        draftsTaken.add(`${activeAccountId} ${chatId}`);
+        const { draftText } = saved;
+        if (draftText && composer.draftByChat[chatId] === undefined) {
+          set((prev) => {
+            const draftByChat = { ...prev.composer.draftByChat, [chatId]: draftText };
+            draftsByAccount.set(activeAccountId, draftByChat);
+            return { composer: { ...prev.composer, draftByChat } };
+          });
+        }
+      }
+
       const transport = ensureTransport();
       const shouldResetTarget =
         composer.targetMessage !== null && composer.targetMessage.chatId !== chatId;
@@ -2783,6 +2799,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const { activeAccountId, composer } = get();
       const isEditingThisChat =
         composer.mode === 'edit' && composer.targetMessage?.chatId === chatId;
+      if (activeAccountId) draftsTaken.add(`${activeAccountId} ${chatId}`);
       // Whoever writes has found it
       if (text && get().found) set({ found: null });
 
@@ -3205,6 +3222,7 @@ export function resetStore(): void {
   }
   draftsByAccount.clear();
   savedDraftBeforeEdit.clear();
+  draftsTaken.clear();
   useLannerStore.setState(createInitialDataState());
   applyThemeToDocument('obsidian');
 }

@@ -481,6 +481,8 @@ export class WsTransport implements Transport {
       query?: Record<string, string | number | boolean | undefined>;
       body?: unknown;
       expectVoid?: boolean;
+      /** The engine ends it by itself. Giving up here would call something failed that still goes through. */
+      slow?: boolean;
     } = {},
   ): Promise<T> {
     this.assertAlive();
@@ -506,7 +508,7 @@ export class WsTransport implements Transport {
     this.inFlight.add(entry);
 
     const timeoutId =
-      this.requestTimeoutMs > 0
+      this.requestTimeoutMs > 0 && !options.slow
         ? setTimeout(() => {
             entry.abortedBy = 'timeout';
             entry.controller.abort();
@@ -820,7 +822,7 @@ export class WsTransport implements Transport {
 
   async postStatus(input: { accountId: AccountId; body: string; background?: string; media?: MediaAttachment }): Promise<void> {
     const { media } = await this.handOver({ accountId: input.accountId, chatId: '', body: '', media: input.media });
-    await this.request('POST', '/api/statuses', { body: { ...input, media } });
+    await this.request('POST', '/api/statuses', { body: { ...input, media }, slow: true });
   }
 
   async deleteStatus(input: { accountId: AccountId; id: string }): Promise<void> {

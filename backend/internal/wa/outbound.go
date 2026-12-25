@@ -81,6 +81,9 @@ func (a *WhatsmeowAdapter) SendMessage(ctx context.Context, input domain.SendMes
 	if id == "" || strings.HasPrefix(id, "msg-") {
 		id = a.NewMessageID()
 	}
+	if input.Leaving != nil && !input.Leaving() {
+		return SendReceipt{}, context.Canceled
+	}
 	resp, err := a.send(ctx, chat, msg, id)
 	if err != nil {
 		return SendReceipt{}, err

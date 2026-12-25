@@ -1091,7 +1091,8 @@ ON CONFLICT(id) DO UPDATE SET
 	deleted_scope   = excluded.deleted_scope,
 	extra           = excluded.extra,
 	sender_jid      = CASE WHEN excluded.sender_jid = '' THEN messages.sender_jid ELSE excluded.sender_jid END,
-	raw             = COALESCE(excluded.raw, messages.raw);`)
+	raw             = COALESCE(excluded.raw, messages.raw)
+WHERE messages.deleted_scope IS NULL;`) // deleted stays deleted
 	if err != nil {
 		return err
 	}
@@ -1169,14 +1170,18 @@ WHERE id = ?;`)
 
 		searchBody := computeSearchBody(msg)
 
-		if _, err := stmtMsg.Exec(
+		res, err := stmtMsg.Exec(
 			msg.ID, msg.ChatID, msg.AccountID, msg.SenderID, msg.SenderName, msg.SenderColor,
 			boolToInt(msg.FromMe), string(msg.Kind), msg.Body, searchBody, string(msg.Dir),
 			string(msg.Status), replyTo, mediaSHA, mediaJSON, voiceJSON,
 			boolToInt(msg.IsStarred), editedAt, deletedScope, msg.CreatedAt,
 			writeExtra(msg.MessageExtra), msg.SenderJID, msg.Raw,
-		); err != nil {
+		)
+		if err != nil {
 			return err
+		}
+		if n, err := res.RowsAffected(); err == nil && n == 0 {
+			continue
 		}
 
 		if msg.Reactions != nil {

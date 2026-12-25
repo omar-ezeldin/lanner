@@ -56,6 +56,20 @@ describe('sending', () => {
     expect(useLannerStore.getState().composer).toMatchObject({ mode: 'reply', targetMessage: { id: target.id } });
   });
 
+  it('puts a saved draft back into the box, once', async () => {
+    const accountId = useLannerStore.getState().activeAccountId!;
+    await engine.saveDraft({ accountId, chatId: 'chat-ziad', text: 'from yesterday' });
+    useLannerStore.setState({ chats: (await engine.listChats({ accountId, filter: 'all' })).items });
+    const box = () => useLannerStore.getState().composer.draftByChat['chat-ziad'];
+    await useLannerStore.getState().selectChat('chat-ziad');
+    expect(box()).toBe('from yesterday');
+    // Taken out by hand: the old text in the list doesn't bring it back
+    useLannerStore.getState().setDraft('chat-ziad', '');
+    await useLannerStore.getState().selectChat(CHAT);
+    await useLannerStore.getState().selectChat('chat-ziad');
+    expect(box()).toBeUndefined();
+  });
+
   const file = { kind: 'document' as const, mimeType: 'application/zip', fileName: 'a.zip', sizeBytes: 9, fullUrl: 'blob:here' };
   const OTHER = 'chat-ziad';
 

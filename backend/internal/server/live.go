@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/coder/websocket"
 
@@ -80,6 +81,8 @@ func (s *Server) registerLiveRoutes() {
 	s.mux.HandleFunc("POST /api/statuses", func(w http.ResponseWriter, r *http.Request) {
 		var in domain.PostStatusInput
 		if decodeJSON(w, r, &in) {
+			// A big file takes longer than an answer may otherwise
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 			done(w, s.mgr.PostStatus(r.Context(), in))
 		}
 	})

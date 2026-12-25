@@ -85,6 +85,7 @@ type live struct {
 	looking atomic.Bool
 	link    *linking
 	loads   sync.Map // what is being loaded now -> chan struct{}
+	jobs    sync.Map // what is on its way out: account and message -> *sending
 	avatars sync.Mutex
 }
 
@@ -831,9 +832,11 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 		if err := acc.store.UpsertMessage(msg); err != nil {
 			return msg, mapStoreErr(err)
 		}
-		if hash != "" {
-			_ = acc.store.SetFile(id, hash)
+		now, err := acc.store.GetMessage(id)
+		if err != nil || now.Deleted || hash == "" {
+			return now, err
 		}
+		_ = acc.store.SetFile(id, hash)
 		return acc.store.GetMessage(id)
 	}
 	tell := func(kind string, one domain.MessageRecord) {
@@ -855,15 +858,17 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	if err != nil {
 		return domain.MessageRecord{}, mapStoreErr(err)
 	}
+	// Its own time: a closed window doesn't stop a message on its way. Before anybody hears of it: it can be deleted at once
+	ctx, stop := context.WithTimeout(context.Background(), fileTime(int64(len(input.File))))
+	job, over := m.startSending(input.AccountID, id, stop)
+	input.Leaving = job.leave
 	if input.ResendID != "" {
 		tell("message.updated", stored)
 	} else {
 		tell("message.created", stored)
 	}
-	// Its own time: a closed window doesn't stop a message on its way
 	go func() {
-		ctx, stop := context.WithTimeout(context.Background(), fileTime(int64(len(input.File))))
-		defer stop()
+		defer over()
 		if len(input.File) > 0 {
 			input.Progress = percent(func(p int) {
 				m.Emit(domain.TransportEvent{Type: "message.progress", AccountID: input.AccountID, ChatID: input.ChatID, MessageID: id, Progress: &p})
@@ -882,6 +887,9 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 				tell("message.updated", out)
 				return
 			}
+		}
+		if job.stopped() {
+			return // deleted: whoever did that says so
 		}
 		_ = acc.store.Fail(id)
 		if out, err := acc.store.GetMessage(id); err == nil {

@@ -321,6 +321,24 @@ describe('WsTransport', () => {
     await expectation;
   });
 
+  it('waits for a status as long as it takes: tried again, it would be posted twice', async () => {
+    const transport = makeTransport({ requestTimeoutMs: 50 });
+    vi.useFakeTimers();
+    let signal: AbortSignal | null | undefined;
+    let answer: (r: Response) => void = () => {};
+    fetchMock.mockImplementationOnce((_url, init) => {
+      signal = init?.signal;
+      return new Promise<Response>((resolve) => {
+        answer = resolve;
+      });
+    });
+    const posting = transport.postStatus({ accountId: 'a', body: 'hello' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(signal?.aborted).toBe(false);
+    answer(new Response(null, { status: 204 }));
+    await posting;
+  });
+
   it('dispatches valid WebSocket TransportEvents to subscribers and ignores malformed frames', async () => {
     const transport = makeTransport({
       wsUrl: 'ws://127.0.0.1:8787/ws',

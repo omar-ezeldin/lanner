@@ -48,11 +48,12 @@ type SendReceipt struct {
 
 // ClientCallbacks receives inbound WhatsApp events from an AccountClient.
 type ClientCallbacks struct {
-	OnConnection     func(state domain.ConnectionState, reason string)
-	OnChat           func(chat domain.ChatSummary)
-	OnMessage        func(msg domain.MessageRecord)
-	OnMessageEdited  func(chatID, msgID, newText, editedAt string)
-	OnMessageDeleted func(chatID, msgID, scope string)
+	OnConnection func(state domain.ConnectionState, reason string)
+	OnChat       func(chat domain.ChatSummary)
+	OnMessage    func(msg domain.MessageRecord)
+	// by: every address of whoever did it. Empty: one of your own devices, which only cleans up for you
+	OnMessageEdited  func(chatID, msgID, newText, editedAt string, by []string)
+	OnMessageDeleted func(chatID, msgID, scope string, by []string)
 	OnReaction       func(chatID, msgID string, r domain.Reaction)
 	OnPollVote       func(chatID, pollMsgID, voterID string, selectedOptionHashes [][]byte)
 	OnReceipt        func(chatID string, msgIDs []string, status domain.MessageStatus)
@@ -530,9 +531,9 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				Account: &snap,
 			})
 		},
-		OnMessageEdited: func(chatID, msgID, newText, editedAt string) {
+		OnMessageEdited: func(chatID, msgID, newText, editedAt string, by []string) {
 			acc, err := m.getAccount(accountID)
-			if err != nil {
+			if err != nil || !acc.mayChange(chatID, msgID, by, false) {
 				return
 			}
 			updated, err := acc.store.EditMessage(chatID, msgID, newText)
@@ -557,9 +558,9 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				})
 			}
 		},
-		OnMessageDeleted: func(chatID, msgID, scope string) {
+		OnMessageDeleted: func(chatID, msgID, scope string, by []string) {
 			acc, err := m.getAccount(accountID)
-			if err != nil {
+			if err != nil || len(by) > 0 && !acc.mayChange(chatID, msgID, by, true) {
 				return
 			}
 			if scope == "" {
@@ -1217,7 +1218,8 @@ func (m *Manager) DeleteMessage(ctx context.Context, accountID, chatID, messageI
 	if scope != "me" && scope != "everyone" {
 		return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, fmt.Sprintf("invalid delete scope %q", scope), false)
 	}
-	if scope == "everyone" {
+	unsent := m.stopSending(ctx, accountID, messageID)
+	if scope == "everyone" && !unsent {
 		if cli := acc.getClient(); cli != nil {
 			if err := cli.DeleteMessage(ctx, chatID, messageID); err != nil {
 				return domain.MessageRecord{}, err

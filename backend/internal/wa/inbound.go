@@ -94,7 +94,7 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) {
 		}
 	case *events.DeleteForMe:
 		if a.callbacks.OnMessageDeleted != nil {
-			a.callbacks.OnMessageDeleted(a.known(ctx, evt.ChatJID, types.EmptyJID).String(), evt.MessageID, "me")
+			a.callbacks.OnMessageDeleted(a.known(ctx, evt.ChatJID, types.EmptyJID).String(), evt.MessageID, "me", nil)
 		}
 	case *events.MarkChatAsRead:
 		if a.callbacks.OnReadElsewhere != nil && !evt.FromFullSync {
@@ -171,10 +171,11 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 
 	if pm := msg.GetProtocolMessage(); pm != nil {
 		id := pm.GetKey().GetID()
+		by := []string{sender, evt.Info.Sender.ToNonAD().String(), evt.Info.SenderAlt.ToNonAD().String()}
 		switch pm.GetType() {
 		case waE2E.ProtocolMessage_REVOKE:
 			if id != "" && a.callbacks.OnMessageDeleted != nil {
-				a.callbacks.OnMessageDeleted(chat, id, "everyone")
+				a.callbacks.OnMessageDeleted(chat, id, "everyone", by)
 			}
 		case waE2E.ProtocolMessage_MESSAGE_EDIT:
 			if id != "" && a.callbacks.OnMessageEdited != nil {
@@ -183,7 +184,7 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 					at = time.UnixMilli(ms)
 				}
 				if rec, ok := a.record(ctx, evt, pm.GetEditedMessage()); ok && rec.Body != "" {
-					a.callbacks.OnMessageEdited(chat, id, rec.Body, domain.FormatTimestamp(at))
+					a.callbacks.OnMessageEdited(chat, id, rec.Body, domain.FormatTimestamp(at), by)
 				}
 			}
 		case waE2E.ProtocolMessage_EPHEMERAL_SETTING:
