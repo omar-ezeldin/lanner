@@ -160,7 +160,7 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 	if ignored(evt.Info.Chat) {
 		return
 	}
-	msg := evt.UnwrapRaw().Message
+	msg := a.unlocked(ctx, evt)
 	if msg == nil {
 		return
 	}
@@ -229,6 +229,25 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 	if rec, ok := a.record(ctx, evt, msg); ok && a.callbacks.OnMessage != nil {
 		a.callbacks.OnMessage(rec)
 	}
+}
+
+// unlocked is what a message says. Newer phones lock a change to a message with the key that came with the message itself.
+func (a *WhatsmeowAdapter) unlocked(ctx context.Context, evt *events.Message) *waE2E.Message {
+	msg := evt.UnwrapRaw().Message
+	locked := msg.GetSecretEncryptedMessage()
+	if locked.GetSecretEncType() != waE2E.SecretEncryptedMessage_MESSAGE_EDIT {
+		return msg
+	}
+	inside, err := a.cli.DecryptSecretEncryptedMessage(ctx, evt)
+	if err != nil {
+		return msg // Without the key it can't be read here
+	}
+	evt.RawMessage = inside
+	if msg = evt.UnwrapRaw().Message; msg.GetProtocolMessage() != nil {
+		return msg
+	}
+	return &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
+		Type: waE2E.ProtocolMessage_MESSAGE_EDIT.Enum(), Key: locked.GetTargetMessageKey(), EditedMessage: msg}}
 }
 
 func (a *WhatsmeowAdapter) reaction(chat, sender, name string, at time.Time, rm *waE2E.ReactionMessage) {

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MessageMenu } from '@/components/chat/MessageMenu';
 import { Poll } from '@/components/chat/Poll';
+import { FACE_ROOM, Face } from '@/components/chat/Face';
 import { Tail } from '@/components/chat/Tail';
 import { LinkCard } from './LinkCard';
 import { renderText } from '@/components/chat/text';
@@ -206,6 +207,8 @@ export const Bubble = memo(function Bubble({
   const tail = first && !wide;
   // What has a box in it: the same thin edge on every side
   const thin = Boolean(quote) || Boolean(link) || Boolean(file && !page);
+  // The names over such a box keep off it
+  const boxed = thin && 'mb-1';
   const quoteText = quote ? messagePreview(quote) : '';
   const quoteDir = getBidiProps(quoteText);
 
@@ -326,6 +329,7 @@ export const Bubble = memo(function Bubble({
         if (deleted || (e.target as HTMLElement).closest('button, a, [role="slider"], [data-text]')) return;
         if (canWriteIn(message.chatId)) setComposerMode('reply', message);
       }}
+      style={{ paddingLeft: isGroup && !fromMe ? FACE_ROOM : undefined }}
       className={cn('relative flex w-full rounded-lg outline-none focus-visible:bg-ink/5', leaving && 'message-leave', fromMe ? 'items-end justify-end' : 'justify-start')}
     >
       <div
@@ -348,6 +352,21 @@ export const Bubble = memo(function Bubble({
           }
         }}
       >
+        {isGroup && !fromMe && first && (
+          // The name over the message is the same thing to press, and is read out
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-hidden="true"
+            data-face
+            title={message.senderName}
+            onClick={() => useLannerStore.getState().setPersonCard({ id: message.senderId, name: message.senderName ?? '' })}
+            className="press absolute top-0 flex rounded-full"
+            style={{ left: -FACE_ROOM }}
+          >
+            <Face chatId={message.chatId} id={message.senderId} name={message.senderName ?? ''} />
+          </button>
+        )}
         <div
           ref={bubbleRef}
           style={
@@ -402,7 +421,7 @@ export const Bubble = memo(function Bubble({
             >
             {named && (
               <p
-                className={cn('truncate text-[14px] leading-5 font-semibold', (wide || thin) && 'px-1.5')}
+                className={cn('truncate text-[14px] leading-5 font-semibold', (wide || thin) && 'px-1.5', !message.forwarded && boxed)}
                 style={{ color: nameColour(colourGroup(message), message.senderId, dark) }}
               >
                 <button
@@ -416,7 +435,7 @@ export const Bubble = memo(function Bubble({
             )}
 
             {message.forwarded && !deleted && (
-              <p className={cn('flex items-center gap-1 text-[12px] leading-5 text-(--meta)', (wide || thin) && 'px-1.5')}>
+              <p className={cn('flex items-center gap-1 text-[12px] leading-5 text-(--meta)', (wide || thin) && 'px-1.5', boxed)}>
                 <Forward size={13} strokeWidth={2} aria-hidden="true" />
                 Forwarded
               </p>
@@ -432,7 +451,8 @@ export const Bubble = memo(function Bubble({
                 // Asks for 240 px at most, and fills what the answer itself is wide: a long message quoted must not stretch a short one
                 className="focus-ring-in mb-1 flex max-w-[240px] min-w-full items-center gap-2 overflow-hidden rounded-lg bg-inset text-start"
               >
-                <span className="min-w-0 flex-1 px-2.5 py-1.5">
+                {/* Starts where the name over it and the answer under it start */}
+                <span className="min-w-0 flex-1 px-1.5 py-1.5">
                   <span
                     className="block truncate text-[12px] font-semibold"
                     style={{
@@ -441,7 +461,7 @@ export const Bubble = memo(function Bubble({
                         : `color-mix(in srgb, ${nameColour(colourGroup(message), quote.senderId, dark)}, black var(--deeper, 0%))`,
                     }}
                   >
-                    {quote.fromMe ? 'You' : quote.senderName}
+                    <bdi>{quote.fromMe ? 'You' : quote.senderName}</bdi>
                     {quote.chatId === STATUS_CHAT && ' · Status'}
                   </span>
                   <bdi
@@ -453,7 +473,7 @@ export const Bubble = memo(function Bubble({
                   </bdi>
                 </span>
                 {!quote.deleted && quote.media && (quote.media.thumbUrl || (quote.media.kind !== 'document' && quote.media.fullUrl)) && (
-                  <span className="relative h-12 w-12 shrink-0 overflow-hidden">
+                  <span className="relative min-h-12 w-12 shrink-0 self-stretch overflow-hidden">
                     <Still
                       kind={quote.media.kind}
                       thumbUrl={quote.media.thumbUrl}

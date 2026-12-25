@@ -1,8 +1,8 @@
 import { Mic } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { FACE, FACE_ROOM, Face } from '@/components/chat/Face';
 import { Tail } from '@/components/chat/Tail';
-import { Avatar } from '@/components/ui/Avatar';
 import { cn } from '@/lib/cn';
 import { playOpenFrom } from '@/motion/growFrom';
 import { SLOW_MO_FACTOR, SPRING_SNAPPY } from '@/motion/springs';
@@ -66,16 +66,10 @@ export function TypingMarks({ state }: { state: Typist['state'] }) {
   );
 }
 
-const FACE = TYPING_BOX.height;
 const NEXT_FACE = 26;
 const MOST_FACES = 3;
 /** How far their pictures push the bubble in. */
-const roomFor = (count: number) => (count ? FACE + (Math.min(count, MOST_FACES + 1) - 1) * NEXT_FACE + 14 : 0);
-
-function Face({ chatId, person }: { chatId: string; person: Typist }) {
-  const url = useLannerStore((s) => s.chatDetailsById[chatId]?.participants.find((p) => p.id === person.id)?.avatarUrl);
-  return <Avatar name={person.name ?? ''} seed={person.id} url={url} size={FACE} />;
-}
+const roomFor = (count: number) => (count ? FACE_ROOM + (Math.min(count, MOST_FACES + 1) - 1) * NEXT_FACE : 0);
 
 interface TypingBubbleProps {
   chatId: string;
@@ -122,7 +116,7 @@ export function TypingBubble({ chatId, now, joined, faces }: TypingBubbleProps) 
             exit={{ scale: 0.4, opacity: 0 }}
             transition={SPRING_SNAPPY}
           >
-            <Face chatId={chatId} person={person} />
+            <Face chatId={chatId} id={person.id} name={person.name ?? ''} />
           </motion.span>
         ))}
         {faces && more > 0 && (

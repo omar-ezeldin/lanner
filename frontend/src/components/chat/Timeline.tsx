@@ -15,6 +15,7 @@ import { hasWidePicture } from './LinkCard';
 import { Bubble, type ClusterPosition, type GrownFrom } from '@/components/chat/Bubble';
 import { useDragSelect } from '@/components/chat/useDragSelect';
 import { useFoundWords } from '@/components/chat/useFoundWords';
+import { FACE_ROOM } from '@/components/chat/Face';
 import { TYPING_BOX, TypingBubble, useTypingNow } from '@/components/chat/TypingBubble';
 import { Count } from '@/components/ui/Count';
 import { cn } from '@/lib/cn';
@@ -177,6 +178,8 @@ interface TimelineProps {
 }
 
 const OLDER_FROM = 1400;
+/** Over the dots, as much as between them and the message box. */
+const TYPING_GAP = 14;
 
 /**
  * Mounted with `key={chatId}`: every chat gets a fresh list that starts at its
@@ -354,12 +357,11 @@ export const Timeline = memo(function Timeline({
     (!isGroup || lastMessage.senderId === typing.people[0]!.id) &&
     getDayKey(lastMessage.createdAt) === getDayKey(new Date().toISOString()) &&
     Date.now() - Date.parse(lastMessage.createdAt) <= CLUSTER_WINDOW_MS;
-  const typingGap = joined ? 3 : 12;
-  const typingRoom = showsTyping ? typingGap + TYPING_BOX.height : 0;
+  const typingRoom = showsTyping ? TYPING_GAP + TYPING_BOX.height : 0;
   const bottomInset = insetBelow + typingRoom;
   useLayoutEffect(() => {
     const box = typingRef.current?.querySelector<HTMLElement>('.bg-in');
-    if (box) typingSize.current = { width: box.offsetWidth, height: box.offsetHeight, x: Number(box.dataset.room) };
+    if (box) typingSize.current = { width: box.offsetWidth, height: box.offsetHeight, x: Number(box.dataset.room) - (isGroup ? FACE_ROOM : 0) };
   });
 
   // Read by callbacks that must stay the same function across new messages,
