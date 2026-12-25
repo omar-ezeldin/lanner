@@ -481,7 +481,9 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				msg.CreatedAt = nowISO()
 			}
 			// The server repeats what it isn't sure arrived
-			if acc.store.HasMessage(msg.ID) {
+			before, err := acc.store.GetMessage(msg.ID)
+			instead := err == nil && before.Kind == domain.MessageKindSystem && before.Body == waitingText && msg.Body != waitingText
+			if err == nil && !instead {
 				return
 			}
 			if phone := acc.phone(); phone != nil {
@@ -505,7 +507,10 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				return
 			}
 			if !msg.FromMe {
-				_ = acc.store.IncrementUnread(msg.ChatID)
+				// The line in its place was counted already
+				if !instead || before.Status == domain.MessageStatusRead {
+					_ = acc.store.IncrementUnread(msg.ChatID)
+				}
 			} else {
 				// Whoever answers on the phone has read it there
 				_ = acc.store.MarkRead(msg.ChatID, "")
@@ -521,6 +526,9 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				ChatID:    stored.ChatID,
 				Message:   &stored,
 			})
+			if instead {
+				m.Emit(domain.TransportEvent{Type: "message.updated", AccountID: accountID, ChatID: stored.ChatID, Message: &stored})
+			}
 			if details, err := acc.store.GetChat(stored.ChatID); err == nil {
 				cs := details.ChatSummary
 				m.Emit(domain.TransportEvent{

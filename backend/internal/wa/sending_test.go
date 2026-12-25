@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
@@ -94,6 +95,7 @@ type pretendPhone struct {
 	read []string
 	at   time.Time
 	fail bool
+	file []byte // of the last one
 }
 
 func (p *pretendPhone) IsConnected() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.on }
@@ -110,7 +112,7 @@ func (p *pretendPhone) SendMessage(_ context.Context, in domain.SendMessageInput
 	if p.fail {
 		return SendReceipt{}, errOffline
 	}
-	p.sent = append(p.sent, in.Body)
+	p.sent, p.file = append(p.sent, in.Body), in.File
 	return SendReceipt{MessageID: id, Timestamp: p.at, SenderJID: meJID.String()}, nil
 }
 
@@ -124,6 +126,10 @@ func (p *pretendPhone) MarkRead(_ context.Context, _ string, some []store.Unread
 		p.read = append(p.read, u.ID)
 	}
 	return nil
+}
+
+func (p *pretendPhone) Download(context.Context, domain.MessageRecord, []byte) ([]byte, error) {
+	return []byte("from WhatsApp"), nil
 }
 
 func (p *pretendPhone) got(list *[]string) []string {
@@ -281,4 +287,48 @@ func TestAPassedOnFileCanBeTriedAgain(t *testing.T) {
 		t.Fatalf("can't be tried again: %v", err)
 	}
 	until(t, "not sent", func() bool { got, _ := acc.store.GetMessage(sent.ID); return got.Status == domain.MessageStatusSent })
+	if string(p.file) != "from WhatsApp" {
+		t.Fatal("sent without its file")
+	}
+}
+
+func TestAnOldFileGoesUpAgain(t *testing.T) {
+	m, acc, p := pretend(t)
+	blob, err := acc.media.PutBytes([]byte("the photo"), "image/jpeg", "a.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	photo := &waE2E.Message{ImageMessage: &waE2E.ImageMessage{Mimetype: proto.String("image/jpeg"), DirectPath: proto.String("/old")}}
+	forward := func(id string, at time.Time) []byte {
+		t.Helper()
+		e := event(annaJID, annaJID, false, id, photo)
+		e.Info.Timestamp = at
+		p.handleEvent(e)
+		if err := acc.store.SetFile(id, blob.SHA256); err != nil {
+			t.Fatal(err)
+		}
+		pic, err := acc.store.GetMessage(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		media := *pic.Media
+		media.FullURL = "/api/file?accountId=acc&messageId=" + id
+		sent, err := m.SendMessage(context.Background(), domain.SendMessageInput{AccountID: "acc", ChatID: annaJID.String(), Kind: domain.MessageKindImage, Media: &media, Forwarded: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		until(t, "not sent", func() bool { got, _ := acc.store.GetMessage(sent.ID); return got.Status == domain.MessageStatusSent })
+		return p.file
+	}
+	if got := forward("NEW", time.Now()); got != nil {
+		t.Fatal("a new one needn't go up again")
+	}
+	if got := forward("OLD", time.Now().AddDate(0, -3, 0)); string(got) != "the photo" {
+		t.Fatal("only its old address went out")
+	}
+	msg := &waE2E.Message{ImageMessage: &waE2E.ImageMessage{Mimetype: proto.String("image/jpeg"), Width: proto.Uint32(7), DirectPath: proto.String("/old")}}
+	moveTo(msg, whatsmeow.UploadResponse{DirectPath: "/new", MediaKey: []byte("k")})
+	if i := msg.ImageMessage; i.GetDirectPath() != "/new" || string(i.MediaKey) != "k" || i.GetWidth() != 7 {
+		t.Fatalf("%v", i)
+	}
 }

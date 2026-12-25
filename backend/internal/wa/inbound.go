@@ -58,6 +58,8 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) {
 		if a.callbacks.OnChannels != nil {
 			a.callbacks.OnChannels()
 		}
+	case *events.UndecryptableMessage:
+		a.notYet(ctx, evt)
 	case *events.HistorySync:
 		a.handleHistory(ctx, evt.Data)
 	case *events.AppState:
@@ -162,12 +164,19 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 	if msg == nil {
 		return
 	}
+	shown := a.waiting.came(evt.Info.ID)
 	chatJID := a.chatOf(ctx, evt.Info.MessageSource)
 	chat := chatJID.String()
 	if from := evt.Info.Chat.ToNonAD(); from.Server == types.HiddenUserServer && from != chatJID && a.callbacks.OnSameChat != nil {
 		a.callbacks.OnSameChat(from.String(), a.chatWith(ctx, chatJID, evt.Info.PushName))
 	}
 	sender := a.personID(ctx, evt.Info.Sender, evt.Info.SenderAlt)
+	if shown {
+		// A reaction or a change after all: nothing to wait for
+		if _, ok := a.record(ctx, evt, msg); !ok && a.callbacks.OnMessageDeleted != nil {
+			a.callbacks.OnMessageDeleted(chat, evt.Info.ID, "me", nil)
+		}
+	}
 
 	if pm := msg.GetProtocolMessage(); pm != nil {
 		id := pm.GetKey().GetID()
@@ -425,7 +434,7 @@ func (a *WhatsmeowAdapter) record(ctx context.Context, evt *events.Message, msg 
 	rec := a.head(ctx, evt)
 	if evt.IsViewOnce {
 		// The phone alone may show it, and only once
-		rec.Kind, rec.Body = domain.MessageKindSystem, "A photo or video to be seen once. Open it on your phone."
+		rec.Kind, rec.Body = domain.MessageKindSystem, onceText
 		return rec, true
 	}
 	ci, ok := a.fill(&rec, msg)

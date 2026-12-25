@@ -214,6 +214,42 @@ func strip(msg *waE2E.Message, ci *waE2E.ContextInfo) {
 	msg.MessageContextInfo = nil
 }
 
+func mediaType(msg *waE2E.Message) whatsmeow.MediaType {
+	switch {
+	case msg.VideoMessage != nil:
+		return whatsmeow.MediaVideo
+	case msg.AudioMessage != nil:
+		return whatsmeow.MediaAudio
+	case msg.DocumentMessage != nil:
+		return whatsmeow.MediaDocument
+	}
+	return whatsmeow.MediaImage
+}
+
+// moveTo gives a message the new place of its file. Everything else about it stays.
+func moveTo(msg *waE2E.Message, r whatsmeow.UploadResponse) {
+	now := proto.Int64(time.Now().Unix())
+	switch {
+	case msg.ImageMessage != nil:
+		m := msg.ImageMessage
+		m.URL, m.DirectPath, m.MediaKey, m.FileEncSHA256, m.FileSHA256, m.FileLength, m.MediaKeyTimestamp = &r.URL, &r.DirectPath, r.MediaKey, r.FileEncSHA256, r.FileSHA256, &r.FileLength, now
+	case msg.VideoMessage != nil:
+		m := msg.VideoMessage
+		m.URL, m.DirectPath, m.MediaKey, m.FileEncSHA256, m.FileSHA256, m.FileLength, m.MediaKeyTimestamp = &r.URL, &r.DirectPath, r.MediaKey, r.FileEncSHA256, r.FileSHA256, &r.FileLength, now
+		m.StreamingSidecar = nil // belongs to the old key
+	case msg.AudioMessage != nil:
+		m := msg.AudioMessage
+		m.URL, m.DirectPath, m.MediaKey, m.FileEncSHA256, m.FileSHA256, m.FileLength, m.MediaKeyTimestamp = &r.URL, &r.DirectPath, r.MediaKey, r.FileEncSHA256, r.FileSHA256, &r.FileLength, now
+		m.StreamingSidecar = nil
+	case msg.DocumentMessage != nil:
+		m := msg.DocumentMessage
+		m.URL, m.DirectPath, m.MediaKey, m.FileEncSHA256, m.FileSHA256, m.FileLength, m.MediaKeyTimestamp = &r.URL, &r.DirectPath, r.MediaKey, r.FileEncSHA256, r.FileSHA256, &r.FileLength, now
+	case msg.StickerMessage != nil:
+		m := msg.StickerMessage
+		m.URL, m.DirectPath, m.MediaKey, m.FileEncSHA256, m.FileSHA256, m.FileLength, m.MediaKeyTimestamp = &r.URL, &r.DirectPath, r.MediaKey, r.FileEncSHA256, r.FileSHA256, &r.FileLength, now
+	}
+}
+
 func (a *WhatsmeowAdapter) build(ctx context.Context, input domain.SendMessageInput, body string, ci *waE2E.ContextInfo) (*waE2E.Message, error) {
 	if input.Poll != nil {
 		choices := 1
@@ -232,6 +268,13 @@ func (a *WhatsmeowAdapter) build(ctx context.Context, input domain.SendMessageIn
 			return nil, domain.NewTransportError(domain.ErrCodeStorage, "the file can't be read any more", false)
 		}
 		strip(msg, ci)
+		if len(input.File) > 0 {
+			r, err := a.cli.Upload(withProgress(ctx, input.Progress), input.File, mediaType(msg))
+			if err != nil {
+				return nil, domain.NewTransportError(domain.ErrCodeInternal, fmt.Sprintf("the file wasn't uploaded: %v", err), true)
+			}
+			moveTo(msg, r)
+		}
 		caption := optional(body)
 		switch {
 		case msg.ImageMessage != nil:

@@ -635,6 +635,12 @@ func (m *Manager) source(address string) (*managedAccount, string) {
 // ownID is how a message id looks that the window may choose: as WhatsApp's own.
 var ownID = regexp.MustCompile(`^3EB0[0-9A-F]{18}$`)
 
+// isOld says whether WhatsApp may have deleted the file of a message by now.
+func isOld(createdAt string) bool {
+	at, err := time.Parse(time.RFC3339, createdAt)
+	return err == nil && time.Since(at) > 14*24*time.Hour
+}
+
 // linkWait is how long a message waits for the preview of its link.
 const linkWait = 4 * time.Second
 
@@ -785,15 +791,29 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	}
 	hasFile := input.VoiceNote != nil || input.Media != nil
 	hash := ""
+	// WhatsApp deletes files after some weeks. An old one goes up again: its old address may lead nowhere
+	var again func(context.Context) (path string, err error)
+	load := func(from *managedAccount, message string) func(context.Context) (string, error) {
+		return func(ctx context.Context) (string, error) {
+			path, _, _, err := m.File(ctx, from.snapshot().ID, message)
+			if f, err := from.store.MessageFile(message); err == nil {
+				hash = f.SHA256
+			}
+			return path, err
+		}
+	}
 	if hasFile {
 		if len(input.Raw) > 0 {
-			hash = mediaID
+			hash, again = mediaID, load(acc, id)
 		} else if from, source := m.source(address); from != nil {
 			f, err := from.store.MessageFile(source)
 			if err != nil || len(f.Raw) == 0 {
 				return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeNotFound, "the file is no longer here", false)
 			}
 			input.Raw, hash = f.Raw, f.SHA256
+			if old, err := from.store.GetMessage(source); err == nil && isOld(old.CreatedAt) {
+				again = load(from, source)
+			}
 		} else {
 			blob, err := acc.media.FindByHash(mediaID)
 			if err != nil {
@@ -868,7 +888,11 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 		return domain.MessageRecord{}, mapStoreErr(err)
 	}
 	// Its own time: a closed window doesn't stop a message on its way. Before anybody hears of it: it can be deleted at once
-	ctx, stop := context.WithTimeout(context.Background(), fileTime(int64(len(input.File))))
+	size := int64(len(input.File))
+	if input.Media != nil {
+		size = max(size, input.Media.SizeBytes)
+	}
+	ctx, stop := context.WithTimeout(context.Background(), fileTime(size))
 	job, over := m.startSending(input.AccountID, input.ChatID, id, hasFile, stop)
 	input.Leaving = func() bool {
 		job.wait(ctx)
@@ -881,6 +905,13 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	}
 	go func() {
 		defer over()
+		var err error
+		if again != nil {
+			var path string
+			if path, err = again(ctx); err == nil {
+				input.File, err = os.ReadFile(path)
+			}
+		}
 		if len(input.File) > 0 {
 			input.Progress = percent(func(p int) {
 				m.Emit(domain.TransportEvent{Type: "message.progress", AccountID: input.AccountID, ChatID: input.ChatID, MessageID: id, Progress: &p})
@@ -893,7 +924,10 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 			msg.Link = input.Link
 			stop()
 		}
-		r, err := phone.SendMessage(ctx, input, id)
+		var r SendReceipt
+		if err == nil {
+			r, err = phone.SendMessage(ctx, input, id)
+		}
 		if err == nil {
 			if out, err := finish(r); err == nil {
 				tell("message.updated", out)
