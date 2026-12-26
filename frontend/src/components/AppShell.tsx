@@ -22,6 +22,7 @@ import { Reacted } from '@/components/modals/Reacted';
 import { PdfViewer } from '@/components/modals/PdfViewer';
 import { PhotoViewer } from '@/components/modals/PhotoViewer';
 import { SendAgain } from '@/components/modals/SendAgain';
+import { UpdateReady } from '@/components/notice/UpdateReady';
 import { Updates } from '@/components/modals/Updates';
 import { ChannelView } from '@/components/channels/ChannelView';
 import { JoinGroup } from '@/components/groups/JoinGroup';
@@ -385,6 +386,11 @@ export function AppShell() {
         onOpenMessage={openMessage}
         small
         className="absolute right-2 bottom-3 left-[72px] z-40 min-[760px]:hidden"
+      />
+      {/* At the foot of the list; without a list, over the message box */}
+      <UpdateReady
+        className="absolute left-[72px] z-30 w-[calc(var(--list)-24px)] max-w-[340px] min-w-[236px] max-[760px]:right-3 max-[760px]:w-auto"
+        style={{ bottom: listHidden ? dockHeight + 12 : playerShown && !chatInFront ? PLAYER_HEIGHT + 20 : 12 }}
       />
       <VoiceSound />
       <PhotoViewer onJumpToMessage={jump} />

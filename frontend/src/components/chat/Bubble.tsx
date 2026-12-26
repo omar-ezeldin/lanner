@@ -68,7 +68,7 @@ function Filling({ id, busy, failed, label }: { id: string; busy: boolean; faile
       aria-hidden={!busy}
       className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[inherit]"
     >
-      <span className="filling absolute inset-0 origin-right bg-bg" style={{ transform: `scaleX(${1 - done / 100})`, opacity: failed ? 0 : undefined }} />
+      <span className="filling absolute inset-y-0 right-0" style={{ transform: `translateX(${done}%)`, opacity: failed ? 0 : undefined }} />
     </span>
   );
 }

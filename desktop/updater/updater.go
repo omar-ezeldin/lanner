@@ -102,7 +102,7 @@ func New(cfg Config) *Updater {
 		cfg.Client = &http.Client{}
 	}
 	if cfg.Every == 0 {
-		cfg.Every = 4 * time.Hour
+		cfg.Every = time.Hour
 	}
 	return &Updater{cfg: cfg, state: State{CurrentVersion: cfg.Version, Channel: cfg.Channel, Phase: "idle"}}
 }
@@ -119,7 +119,7 @@ func (u *Updater) set(change func(*State)) {
 	change(&u.state)
 }
 
-// Run looks for a new version shortly after the start and then every few hours,
+// Run looks for a new version shortly after the start and then every hour,
 // and fetches it by itself. It is put in when the app is closed.
 func (u *Updater) Run(ctx context.Context) {
 	wait := 5 * time.Second

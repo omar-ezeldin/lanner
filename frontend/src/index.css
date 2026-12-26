@@ -445,8 +445,20 @@
   opacity: 0.7;
 }
 
-/* A file on its way: a veil over the bubble gives way to the right. */
+/* A file on its way: a veil over the bubble gives way to the right. Its left end fades out, so there is no
+   line between solid and pale. That end lies outside the bubble at 0, and the whole veil does at 100. */
 .filling {
+  --soft: 120px;
+  left: calc(var(--soft) * -1);
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in srgb, var(--c-bg) 10%, transparent) calc(var(--soft) * 0.2),
+    color-mix(in srgb, var(--c-bg) 35%, transparent) calc(var(--soft) * 0.4),
+    color-mix(in srgb, var(--c-bg) 65%, transparent) calc(var(--soft) * 0.6),
+    color-mix(in srgb, var(--c-bg) 90%, transparent) calc(var(--soft) * 0.8),
+    var(--c-bg) var(--soft)
+  );
   opacity: 0.55;
   transition:
     transform calc(240ms * var(--slow, 1)) linear,

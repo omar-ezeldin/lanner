@@ -76,10 +76,10 @@ Every release publishes:
 
 ## 4. How an update goes (Windows, built)
 
-1. **Look**: 5 seconds after the start, then every 4 hours, or when somebody presses Check again.
+1. **Look**: 5 seconds after the start, then every hour, or when somebody presses Check again.
 2. **Check**: the signature of `manifest.json`, the app, the channel, and that the version is strictly newer.
 3. **Download**: by itself, into `%LOCALAPPDATA%\<name>\update`. Size and SHA-256 must fit, and are checked again right before it runs.
-4. **Install**: quietly when Lanner is closed, or at once with "Restart to update". The installer waits up to 15 seconds for the program to end; after five it asks a Lanner without a window to end (`--quit`). "Quit" beside the clock installs too.
+4. **Install**: quietly when Lanner is closed, or at once with "Restart to update". A card at the foot of the chat list says when it is ready (`notice/UpdateReady.tsx`); put away, it is quiet for 24 hours, also for newer versions. The installer waits up to 15 seconds for the program to end; after five it asks a Lanner without a window to end (`--quit`). "Quit" beside the clock installs too.
 
 The code is `desktop/updater` (tests beside it) and `desktop/packaging/windows/installer.nsi`.
 macOS and Linux are not built yet. Before real accounts are wired in, closing must also finish the
