@@ -768,6 +768,9 @@ export type TransportEvent =
       chatId: ChatId;
       messageId: MessageId;
       progress: number;
+      /** It comes from WhatsApp: 0 when it begins, 100 when it is here, `error` when it didn't come. */
+      incoming?: boolean;
+      error?: string;
     }
   | {
       seq: number;

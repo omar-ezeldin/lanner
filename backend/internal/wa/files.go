@@ -69,10 +69,20 @@ func (m *Manager) File(ctx context.Context, accountID, msgID string) (path, mime
 			}
 			ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), fileTime(size))
 			defer stop()
-			ctx = withProgress(ctx, percent(func(p int) {
-				m.Emit(domain.TransportEvent{Type: "message.progress", AccountID: accountID, ChatID: msg.ChatID, MessageID: msgID, Progress: &p})
-			}))
-			data, err := phone.Download(ctx, msg, f.Raw)
+			tell := func(p int, wrong string) {
+				m.Emit(domain.TransportEvent{Type: "message.progress", AccountID: accountID, ChatID: msg.ChatID, MessageID: msgID, Incoming: true, Progress: &p, Error: wrong})
+			}
+			// Whoever began it, the window hears the end of it too
+			tell(0, "")
+			here := false
+			defer func() {
+				if here {
+					tell(100, "")
+				} else {
+					tell(0, "the file did not come")
+				}
+			}()
+			data, err := phone.Download(withProgress(ctx, percent(func(p int) { tell(p, "") })), msg, f.Raw)
 			if err != nil {
 				return err
 			}
@@ -80,7 +90,9 @@ func (m *Manager) File(ctx context.Context, accountID, msgID string) (path, mime
 			if err != nil {
 				return domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
 			}
-			return acc.store.SetFile(msgID, blob.SHA256)
+			err = acc.store.SetFile(msgID, blob.SHA256)
+			here = err == nil
+			return err
 		}()
 		if err != nil {
 			return "", "", "", err

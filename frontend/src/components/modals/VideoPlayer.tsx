@@ -6,7 +6,7 @@ import { useVideoRetry } from '@/lib/useVideoRetry';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
 import { prefersReducedMotion, SLOW_MO_FACTOR } from '@/motion/springs';
-import { soundDelayOf, useLannerStore, VOICE_SPEEDS, type VoiceSpeed } from '@/store/useLannerStore';
+import { comingWords, soundDelayOf, useLannerStore, VOICE_SPEEDS, type VoiceSpeed } from '@/store/useLannerStore';
 import { useLatePicture } from '@/lib/useLatePicture';
 import type { MediaItem } from '@/transport';
 
@@ -70,6 +70,7 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
   const [volume, setVolume] = useState(savedVolume);
   const [muted, setMuted] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  const far = useLannerStore((s) => comingWords(s, item.messageId));
   /** Paused by hand: loading it again doesn't start it. */
   const rests = useRef(false);
   const start = useCallback(() => {
@@ -321,7 +322,7 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
               // Only a wait that lasts is worth a word
               style={{ opacity: waiting && playing ? 1 : 0, transitionDelay: waiting ? '400ms' : '0ms' }}
             >
-              {waiting && 'Loading'}
+              {waiting && `Loading${far}`}
             </span>
           )}
         </>

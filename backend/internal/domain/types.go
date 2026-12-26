@@ -783,14 +783,16 @@ type TransportEvent struct {
 	JobID           string          `json:"jobId,omitempty"`
 	Phase           string          `json:"phase,omitempty"`
 	Progress        *int            `json:"progress,omitempty"`
-	Error           string          `json:"error,omitempty"`
-	Backup          *BackupInfo     `json:"backup,omitempty"`
-	Update          *UpdateInfo     `json:"update,omitempty"`
-	Version         string          `json:"version,omitempty"`
-	BytesDownloaded *int64          `json:"bytesDownloaded,omitempty"`
-	TotalBytes      *int64          `json:"totalBytes,omitempty"`
-	Info            *MessageInfo    `json:"info,omitempty"`
-	Link            *LinkState      `json:"link,omitempty"`
+	// Incoming: the file comes from WhatsApp. Without it, it goes there.
+	Incoming        bool         `json:"incoming,omitempty"`
+	Error           string       `json:"error,omitempty"`
+	Backup          *BackupInfo  `json:"backup,omitempty"`
+	Update          *UpdateInfo  `json:"update,omitempty"`
+	Version         string       `json:"version,omitempty"`
+	BytesDownloaded *int64       `json:"bytesDownloaded,omitempty"`
+	TotalBytes      *int64       `json:"totalBytes,omitempty"`
+	Info            *MessageInfo `json:"info,omitempty"`
+	Link            *LinkState   `json:"link,omitempty"`
 }
 
 // Sender is the address by which a message's sender is known to WhatsApp in its chat.

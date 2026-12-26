@@ -14,7 +14,7 @@ import { formatSidebarTime } from '@/lib/format';
 import { canOpen } from '@/lib/openable';
 import { WHOLE, within, zoomAt, type Places, type Zoom } from '@/lib/zoom';
 import { DRAG_FROM_PX, playGlide, prefersReducedMotion } from '@/motion/springs';
-import { photoToEdit, useLannerStore } from '@/store/useLannerStore';
+import { comingWords, photoToEdit, useLannerStore } from '@/store/useLannerStore';
 import type { MediaItem, MessageRecord } from '@/transport';
 
 const NOTHING: MediaItem[] = [];
@@ -69,6 +69,7 @@ function Picture({
   ...rest
 }: { photo: MediaItem; imgRef?: React.Ref<HTMLImageElement> } & React.ImgHTMLAttributes<HTMLImageElement>) {
   const [state, setState] = useState<'loading' | 'there' | 'gone'>('loading');
+  const far = useLannerStore((s) => comingWords(s, photo.messageId));
   const small = photo.thumbUrl && photo.thumbUrl !== photo.url ? photo.thumbUrl : undefined;
   return (
     <div className="relative flex h-full min-h-0 w-full items-center justify-center">
@@ -93,8 +94,8 @@ function Picture({
         style={state === 'gone' ? { visibility: 'hidden', position: 'absolute' } : undefined}
       />
       {state !== 'there' && (
-        <p role="status" className="content-in absolute flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-[14px]">
-          {state === 'loading' ? 'Getting the photo' : 'This photo couldn’t be loaded'}
+        <p role="status" className="content-in absolute flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-[14px] tabular-nums">
+          {state === 'loading' ? `Getting the photo${far}` : 'This photo couldn’t be loaded'}
         </p>
       )}
     </div>

@@ -445,32 +445,73 @@
   opacity: 0.7;
 }
 
-/* A file on its way: a veil over the bubble gives way to the right. Its left end fades out, so there is no
-   line between solid and pale. That end lies outside the bubble at 0, and the whole veil does at 100. */
-.filling {
-  --soft: 24px;
-  left: calc(var(--soft) * -1);
-  background: linear-gradient(
-    to right,
-    transparent,
-    color-mix(in srgb, var(--c-bg) 10%, transparent) calc(var(--soft) * 0.2),
-    color-mix(in srgb, var(--c-bg) 35%, transparent) calc(var(--soft) * 0.4),
-    color-mix(in srgb, var(--c-bg) 65%, transparent) calc(var(--soft) * 0.6),
-    color-mix(in srgb, var(--c-bg) 90%, transparent) calc(var(--soft) * 0.8),
-    var(--c-bg) var(--soft)
-  );
-  opacity: 0.55;
-  transition:
-    transform calc(240ms * var(--slow, 1)) linear,
-    opacity 200ms var(--ease);
+/* A file on its way. One number moves, and the two halves of the ring turn by it: only `transform`. */
+@property --done {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.far-ring {
+  --ring: var(--c-green);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--c-ink);
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--c-ink) 18%, transparent);
+  transition: --done calc(240ms * var(--slow, 1)) linear;
+}
+
+.far-light {
+  --ring: #fff;
+  color: #fff;
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.25);
+}
+
+.far-ring > i {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 50%);
+}
+
+.far-ring > i::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid var(--ring);
+  clip-path: inset(0 50% 0 0);
+  transform: rotate(calc(min(var(--done), 50) * 3.6deg));
+}
+
+.far-ring > i + i {
+  clip-path: inset(0 50% 0 0);
+}
+
+.far-ring > i + i::before {
+  clip-path: inset(0 0 0 50%);
+  transform: rotate(calc(max(var(--done) - 50, 0) * 3.6deg));
+}
+
+/* The blur itself never changes, only how much of it is seen. */
+.focus-far {
+  transition: opacity calc(240ms * var(--slow, 1)) linear;
+}
+
+/* A blurred copy; larger, or its edges would fade. */
+.focus-far > img {
+  filter: blur(14px);
+  transform: scale(1.12);
+}
+
+.focus-through {
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
 }
 
 .bubble-tail {
   transition: opacity 200ms var(--ease);
-}
-
-.bubble-filling > .bubble-tail {
-  opacity: 0.45;
 }
 
 /* A pale photo would run into the pale chat. */
@@ -481,6 +522,27 @@
 .bubble-tail path {
   transition:
     fill 200ms var(--ease);
+}
+
+/* Under a picture the colour for the letters goes: it would shine through round its edge. */
+.face {
+  transition:
+    background-color 0s 200ms,
+    color 0s 200ms;
+}
+
+.face-there {
+  background-color: transparent !important;
+  color: transparent;
+}
+
+/* An even line, so a white picture has an edge on white */
+[data-theme='alabaster'] .face-there::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1);
 }
 
 /* A press gives way at once. Unlayered, so it wins over `transition-colors`. */

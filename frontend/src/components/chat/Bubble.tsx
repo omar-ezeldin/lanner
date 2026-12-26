@@ -19,7 +19,8 @@ import { Once } from '@/components/ui/Once';
 import { cn } from '@/lib/cn';
 import { saveFile, openFile } from '@/lib/copy';
 import { focusMessageBox, focusNextMessage } from '@/lib/focus';
-import { fileFacts } from '@/lib/filePreview';
+import { Facts, Focus, Ring, type Way } from '@/components/chat/OnItsWay';
+import { Swap } from '@/components/ui/Swap';
 import { findWords } from '@/lib/findWords';
 import { fileTitle, formatMessageTime } from '@/lib/format';
 import { colourGroup, nameColour } from '@/lib/nameColours';
@@ -33,18 +34,24 @@ import { playGrowFrom } from '@/motion/growFrom';
 import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
 import { usePopPresence } from '@/motion/usePopPresence';
 import { Pop } from '@/motion/Pop';
-import { canWriteIn, takenBackKey, useLannerStore, voiceSpeedOf } from '@/store/useLannerStore';
+import { canWriteIn, comingOf, takenBackKey, useLannerStore, voiceSpeedOf } from '@/store/useLannerStore';
 import { STATUS_CHAT, type MessageRecord } from '@/transport';
 
 export type ClusterPosition = 'single' | 'first' | 'middle' | 'last';
 
-/** The arrow, or a turning ring while the file is on its way. */
-function SaveMark({ busy, label, className }: { busy: boolean; label?: boolean; className?: string }) {
+/** The arrow; a ring with the percent while the file is on its way, and one that turns while nobody knows how far it is. */
+function SaveMark({ id, way, busy, label, className }: { id: string; way: Way; busy: boolean; label?: boolean; className?: string }) {
   const words = label ? { 'aria-label': busy ? 'Getting the file' : 'Save' } : { 'aria-hidden': true as const };
-  return busy ? (
-    <LoaderCircle size={18} strokeWidth={2} {...words} className={cn('shrink-0 animate-spin motion-reduce:animate-none', className)} />
-  ) : (
-    <Download size={18} strokeWidth={1.75} {...words} className={cn('shrink-0', className)} />
+  return (
+    <Swap id={way ? 'ring' : busy ? 'turns' : 'arrow'} className={cn('shrink-0', className)}>
+      {way ? (
+        <Ring id={id} way={way} className={label ? '-my-2.5 -ms-2.5 -me-1' : '-m-2.5'} />
+      ) : busy ? (
+        <LoaderCircle size={18} strokeWidth={2} {...words} className="animate-spin motion-reduce:animate-none" />
+      ) : (
+        <Download size={18} strokeWidth={1.75} {...words} />
+      )}
+    </Swap>
   );
 }
 
@@ -55,22 +62,6 @@ export interface GrownFrom {
   state: 'typing' | 'recording';
   width: number;
   height: number;
-}
-
-/** Pale at first, solid from left to right as the file goes out or comes in. What is still pale lies under this veil. */
-function Filling({ id, busy, failed, label }: { id: string; busy: boolean; failed: boolean; label: string }) {
-  const done = useLannerStore((s) => (busy || failed ? (s.uploads[id] ?? 0) : 100));
-  return (
-    <span
-      role={busy ? 'progressbar' : undefined}
-      aria-label={busy ? label : undefined}
-      aria-valuenow={busy ? done : undefined}
-      aria-hidden={!busy}
-      className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[inherit]"
-    >
-      <span className="filling absolute inset-y-0 right-0" style={{ transform: `translateX(${done}%)`, opacity: failed ? 0 : undefined }} />
-    </span>
-  );
 }
 
 /** On a voice message: heard or not. Filled and blue when it was, so it doesn't rest on the colour. */
@@ -249,12 +240,13 @@ export const Bubble = memo(function Bubble({
 
   // The phone may have to send it first, or doesn't have it any more
   const saving = useLannerStore((s) => !!message.media?.fullUrl && s.savingFiles.includes(message.media.fullUrl));
-  // Seen on its way: the bubble fills as its file goes out, or comes in for the first time. A sticker has no box to fill
-  const comes = useLannerStore((s) => saving && s.uploads[message.id] !== undefined);
+  // Its file goes out, or comes in for the first time
   const goes = fromMe && message.status === 'sending';
-  const moved = useRef(false);
-  if (goes || comes) moved.current = true;
-  const fills = moved.current && !deleted && !sticker && Boolean(media || voice || once);
+  const coming = useLannerStore((s) => {
+    const at = goes ? undefined : comingOf(s, message.id);
+    return at === undefined || at === 100 ? undefined : at === null ? 'gone' : 'in';
+  });
+  const way: Way = !(media || once) || deleted || sticker ? undefined : goes ? 'out' : coming === 'in' ? 'in' : undefined;
   const save = (e: React.MouseEvent, url?: string, name?: string) => {
     e.preventDefault();
     if (url) saveFile(url, name ?? 'File');
@@ -282,7 +274,7 @@ export const Bubble = memo(function Bubble({
       title="Save"
       className="press focus-ring-in flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-(--meta) transition-colors hover:bg-hover hover:text-ink"
     >
-      <SaveMark busy={saving} />
+      <SaveMark id={message.id} way={way} busy={saving} />
     </button>
   );
 
@@ -380,8 +372,7 @@ export const Bubble = memo(function Bubble({
             'bubble relative max-w-full min-w-0 rounded-[10px] text-ink',
             fromMe && 'bubble-out',
             highlighted && 'bubble-lit',
-            goes && !fills && 'bubble-sending',
-            fills && (goes || comes) && 'bubble-filling',
+            (goes || (voice && coming === 'in')) && !(media && !sticker) && 'bubble-sending',
             tail && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
             wide
               ? 'p-0'
@@ -407,7 +398,6 @@ export const Bubble = memo(function Bubble({
             </span>
           )}
           {tail && !(sticker && !quote) && <Tail fromMe={fromMe} />}
-          {fills && <Filling id={message.id} busy={goes || comes} failed={fromMe && message.status === 'failed'} label={goes ? 'Sending the file' : 'Getting the file'} />}
           <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', (wide || link) && 'w-[340px] max-w-full')}>
             <div
               className={cn(
@@ -518,6 +508,7 @@ export const Bubble = memo(function Bubble({
                       {video && <VideoMark durationMs={image.durationMs} />}
                     </button>
                   )}
+                  <Focus id={message.id} way={way} picture={(image ?? gif)?.thumbUrl} />
                   {/* The bubble's own colour can't light up behind a photo */}
                   <span
                     aria-hidden="true"
@@ -584,7 +575,7 @@ export const Bubble = memo(function Bubble({
                   >
                     <bdi data-find className="line-clamp-2 text-[14px] leading-5 font-semibold break-words">{fileTitle(page.fileName, page.mimeType)}</bdi>
                     <span className={cn('block truncate text-[12px] leading-[18px] text-(--meta) tabular-nums', !text && 'pe-24')}>
-                      {fileFacts(page.fileName, page.sizeBytes, page.pageCount)}
+                      <Facts id={message.id} way={way} name={page.fileName} size={page.sizeBytes} pages={page.pageCount} />
                     </span>
                   </a>
                 </div>
@@ -603,12 +594,12 @@ export const Bubble = memo(function Bubble({
               >
                 <FileText size={26} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-(--meta)" />
                 <span className="min-w-0 flex-1">
-                  <bdi data-find className="block truncate text-[14px] font-semibold">{fileTitle(file.fileName, file.mimeType)}</bdi>
-                  <span className="text-[12px] text-(--meta) tabular-nums">{fileFacts(file.fileName, file.sizeBytes, file.pageCount)}</span>
+                  <bdi data-find className="line-clamp-2 text-[14px] leading-5 font-semibold break-words">{fileTitle(file.fileName, file.mimeType)}</bdi>
+                  <span className="text-[12px] text-(--meta) tabular-nums"><Facts id={message.id} way={way} name={file.fileName} size={file.sizeBytes} pages={file.pageCount} /></span>
                 </span>
-                {!opens && !reads && <SaveMark busy={saving} label className="text-(--meta)" />}
+                {!opens && !reads && <SaveMark id={message.id} way={way} busy={saving} label className="text-(--meta)" />}
               </a>
-              {(opens || reads) && <span className="flex pe-1.5">{saveButton(file.fullUrl, file.fileName)}</span>}
+              {(opens || reads) && <span className="flex pe-2">{saveButton(file.fullUrl, file.fileName)}</span>}
               </div>
             )}
 
@@ -622,7 +613,7 @@ export const Bubble = memo(function Bubble({
 
             {once ? (
               <div className="flex items-center gap-2.5 py-0.5 text-[14px] leading-5">
-                <Once size={24} className="shrink-0 text-(--meta)" />
+                {way ? <Ring id={message.id} way={way} /> : <Once size={24} className="shrink-0 text-(--meta)" />}
                 <span className="min-w-0 flex-1">
                   <span className="block">{onceWords(once)}</span>
                   {!fromMe && <span className="block text-[13px] leading-[18px] text-(--meta)">Open it on your phone</span>}

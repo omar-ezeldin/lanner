@@ -6,7 +6,7 @@ import { clickBeside } from '@/lib/clickBeside';
 import { openFile, saveFile } from '@/lib/copy';
 import { fetchPdf } from '@/lib/pdf';
 import { SPRING_FLUID } from '@/motion/springs';
-import { useLannerStore } from '@/store/useLannerStore';
+import { comingWords, useLannerStore } from '@/store/useLannerStore';
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 /** As wide as a page is at 100%, if the window has the room. */
@@ -29,6 +29,7 @@ function Viewer({ url, name }: { url: string; name: string }) {
   const close = () => useLannerStore.getState().setReading(null);
   const opens = useLannerStore((s) => s.opensFiles);
   const [state, setState] = useState<State>('loading');
+  const far = useLannerStore((s) => comingWords(s, new URLSearchParams(url.split('?')[1]).get('messageId')));
   const [zoom, setZoom] = useState(1);
   const [at, setAt] = useState(1);
   const room = useRef<HTMLDivElement>(null);
@@ -181,7 +182,7 @@ function Viewer({ url, name }: { url: string; name: string }) {
           </div>
         ) : (
           <div role="status" className="content-in absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center text-[15px]">
-            <p>{state === 'loading' ? 'Getting the file' : wrong[state as keyof typeof wrong]}</p>
+            <p>{state === 'loading' ? <span className="tabular-nums">Getting the file{far}</span> : wrong[state as keyof typeof wrong]}</p>
           </div>
         )}
       </motion.div>

@@ -78,7 +78,8 @@ export function Avatar({
         backgroundColor: toneFor(seed ?? name),
       }}
       className={cn(
-        'relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-semibold leading-none text-white',
+        'face relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-semibold leading-none text-white',
+        has && 'face-there',
         containsArabic(initials) && 'font-arabic',
         className,
       )}
