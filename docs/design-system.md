@@ -190,7 +190,7 @@ Lanner shows the computer's own emoji, unless the person chooses a font file in 
 
 ### A file on its way
 
-The bubble is there at once, pale. It turns solid from left to right as the file goes out: a veil in the chat's colour over it gives way (`.filling`, only `transform`). The veil's edge fades over 120 px, so no line runs through the bubble. What it shows is measured (`message.progress`), and the last bit waits for WhatsApp's answer. When it fails the veil fades: a full sweep would say that it was sent. A sticker has no box to fill and is only pale. A file that comes from WhatsApp for the first time, when it is opened or saved, fills in the same way; one that is here already doesn't.
+The bubble is there at once, pale. It turns solid from left to right as the file goes out: a veil in the chat's colour over it gives way (`.filling`, only `transform`). The veil's edge fades over 24 px: an edge that can be seen, but no hard line through the bubble. What it shows is measured (`message.progress`), and the last bit waits for WhatsApp's answer. When it fails the veil fades: a full sweep would say that it was sent. A sticker has no box to fill and is only pale. A file that comes from WhatsApp for the first time, when it is opened or saved, fills in the same way; one that is here already doesn't.
 
 ### Sounds
 

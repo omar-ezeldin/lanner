@@ -448,7 +448,7 @@
 /* A file on its way: a veil over the bubble gives way to the right. Its left end fades out, so there is no
    line between solid and pale. That end lies outside the bubble at 0, and the whole veil does at 100. */
 .filling {
-  --soft: 120px;
+  --soft: 24px;
   left: calc(var(--soft) * -1);
   background: linear-gradient(
     to right,
