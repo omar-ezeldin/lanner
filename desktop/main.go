@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 
 	"github.com/omar-ezeldin/lanner/backend/engine"
+	"github.com/omar-ezeldin/lanner/desktop/hush"
 	"github.com/omar-ezeldin/lanner/desktop/updater"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -54,7 +55,6 @@ func main() {
 	channel, name, id := "stable", "Lanner", "com.lanner.stable"
 	if strings.Contains(version, "-canary.") {
 		channel, name, id = "canary", "Lanner Canary", "com.lanner.canary"
-		trayIcon, trayIconNew = canaryTrayIcon, canaryTrayIconNew
 	}
 	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(publicKey))
 	if err != nil {
@@ -68,6 +68,7 @@ func main() {
 
 	var app *application.App
 	var window *application.WebviewWindow
+	var others *hush.Hush
 	back := &background{name: name, canary: channel == "canary", settings: openSettings(filepath.Join(data, "desktop.json")), toasts: notifications.New()}
 	up := updater.New(updater.Config{
 		Version: version, Channel: channel, AppID: id, Repo: repo, PublicKey: key,
@@ -111,6 +112,7 @@ func main() {
 					}
 					if r.Method == http.MethodPost && r.URL.Path == "/api/desktop/frame" {
 						back.cards.dark.Store(paintFrame(window, w, r))
+						back.match()
 						return
 					}
 					if r.Method == http.MethodPost && r.URL.Path == "/api/desktop/notice" {
@@ -121,6 +123,16 @@ func main() {
 						name, bluetooth := speaker()
 						w.Header().Set("Content-Type", "application/json")
 						_ = json.NewEncoder(w).Encode(map[string]any{"name": name, "bluetooth": bluetooth})
+						return
+					}
+					if r.Method == http.MethodPost && r.URL.Path == "/api/desktop/quiet" {
+						var ask struct{ On bool }
+						if json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&ask) != nil {
+							http.Error(w, "on or off", http.StatusBadRequest)
+							return
+						}
+						others.Want(ask.On && back.settings.get().QuietOthers)
+						w.WriteHeader(http.StatusNoContent)
 						return
 					}
 					if r.URL.Path == "/api/desktop/settings" {
@@ -197,7 +209,9 @@ func main() {
 	if slices.Contains(os.Args, quitArg) {
 		return
 	}
+	others = hush.New(filepath.Join(data, "volumes.json"), otherSounds)
 	err = app.Run()
+	others.Close()
 	start() // closed while they were opening: wait for that
 	if chats != nil {
 		chats.Close()

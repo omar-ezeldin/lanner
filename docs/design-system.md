@@ -118,7 +118,7 @@ In the message box, over 5,000 characters, the browser draws its own cursor.
 
 **Voice messages.** One plays at a time, whatever is on screen: the sound belongs to the app (`VoiceSound`), the bubble and the player on top only show it. A call, a photo or video in front, a sticker's sound and a recording pause it. At its end the next one plays if the same person sent it right after and it wasn't heard yet.
 Speed belongs to a message: its button changes that one alone, and it is remembered. The others take their chat's speed (details), or the one for all (settings).
-**Recording:** Space held records, let go pauses, held again goes on; a tap goes on without holding. While it is paused the microphone is off. Enter sends, Esc throws away.
+**Recording:** Space held records, let go pauses (at the end of the word that is being said, after a gap of 160 ms and never later than 1.2 s), held again goes on; a tap goes on without holding. While it is paused the microphone is off. Enter sends, Esc throws away.
 
 **Photos, videos and GIFs fill their bubble.** No frame: the bubble's rounded corners cut the picture, and it meets a caption in a straight line. These bubbles have no tail. A name, "Forwarded" or a quote stands above it on the bubble's colour. In the light theme a hair of shadow keeps a pale photo off the pale chat.
 

@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -21,19 +21,23 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
 
-//go:embed packaging/tray.png
-var trayIcon []byte
-
-//go:embed packaging/tray-new.png
-var trayIconNew []byte
-
-// Canary's feather is yellow, so that the two can be told apart side by side
+// The feather, on a dark tile and in "light" on a light one. Canary's is yellow, so that the two can be told apart side by side
 //
-//go:embed packaging/canary/tray.png
-var canaryTrayIcon []byte
+//go:embed packaging/*.png packaging/light packaging/canary/*.png packaging/canary/light
+var pictures embed.FS
 
-//go:embed packaging/canary/tray-new.png
-var canaryTrayIconNew []byte
+// icon is tray, tray-new or window, on the tile for a dark or a light Windows.
+func (b *background) icon(name string, dark bool) []byte {
+	folder := "packaging/"
+	if b.canary {
+		folder += "canary/"
+	}
+	if !dark {
+		folder += "light/"
+	}
+	raw, _ := pictures.ReadFile(folder + name + ".png")
+	return raw
+}
 
 // background is Lanner without its window: the icon beside the clock and the notifications.
 type background struct {
@@ -107,7 +111,10 @@ func (b *background) start() {
 	})
 
 	b.tray = b.app.SystemTray.New()
-	b.tray.SetIcon(trayIcon)
+	b.tray.SetIcon(b.icon("tray", false))
+	b.tray.SetDarkModeIcon(b.icon("tray", true))
+	b.match()
+	b.app.Event.OnApplicationEvent(events.Common.ThemeChanged, func(*application.ApplicationEvent) { b.match() })
 	b.tray.SetTooltip(b.name)
 	menu := b.app.NewMenu()
 	menu.Add("Open " + b.name).OnClick(func(*application.Context) { b.show() })
@@ -212,13 +219,21 @@ func (b *background) watch(chats *engine.Engine) {
 		})
 }
 
+// match gives the window in the taskbar the icon for the taskbar's colour. The tray does it by itself.
+func (b *background) match() {
+	if window := b.window.NativeWindow(); window != nil {
+		emblem(window, b.icon("window", false), b.icon("window", true))
+	}
+}
+
 func (b *background) count() {
 	total := b.unread.Load()
-	icon, words := trayIcon, b.name
+	icon, words := "tray", b.name
 	if total > 0 {
-		icon, words = trayIconNew, fmt.Sprintf("%s: %d unread", b.name, total)
+		icon, words = "tray-new", fmt.Sprintf("%s: %d unread", b.name, total)
 	}
-	b.tray.SetIcon(icon)
+	b.tray.SetIcon(b.icon(icon, false))
+	b.tray.SetDarkModeIcon(b.icon(icon, true))
 	b.tray.SetTooltip(words)
 }
 
@@ -252,16 +267,16 @@ func (b *background) opened() map[string]string {
 func (b *background) serveSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var ask struct {
-			KeepRunning, Notify, NotifyText, NotifySound, Alongside *bool
-			NotifyStyle, NotifyPlace, NotifyScreens                 *string
-			NotifySeconds                                           *int
+			KeepRunning, Notify, NotifyText, NotifySound, QuietOthers, Alongside *bool
+			NotifyStyle, NotifyPlace, NotifyScreens                              *string
+			NotifySeconds                                                        *int
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&ask); err != nil {
 			http.Error(w, "not settings", http.StatusBadRequest)
 			return
 		}
 		err := b.settings.change(func(s *settings) {
-			for _, c := range []struct{ to, from *bool }{{&s.KeepRunning, ask.KeepRunning}, {&s.Notify, ask.Notify}, {&s.NotifyText, ask.NotifyText}, {&s.NotifySound, ask.NotifySound}, {&s.Alongside, ask.Alongside}} {
+			for _, c := range []struct{ to, from *bool }{{&s.KeepRunning, ask.KeepRunning}, {&s.Notify, ask.Notify}, {&s.NotifyText, ask.NotifyText}, {&s.NotifySound, ask.NotifySound}, {&s.QuietOthers, ask.QuietOthers}, {&s.Alongside, ask.Alongside}} {
 				if c.from != nil {
 					*c.to = *c.from
 				}

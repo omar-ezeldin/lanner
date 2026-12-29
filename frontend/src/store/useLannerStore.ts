@@ -490,6 +490,8 @@ export interface LannerState {
   /** For all that have no speed of their own. */
   /** Looks where sound is played now; headphones come and go. */
   findSpeaker: () => void;
+  /** Turns other programs down, or gives them back. */
+  quietOthers: (on: boolean) => void;
   setSoundDelay: (ms: number) => void;
   setMicReady: (on: boolean) => void;
   setVoiceSpeedForAll: (speed: VoiceSpeed) => void;
@@ -3144,6 +3146,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
           if (now.name !== speaker.name || now.bluetooth !== speaker.bluetooth) set({ speaker });
         })
         .catch(() => {}),
+
+    quietOthers: (on) => void activeTransport?.quietOthers?.({ on }).catch(() => {}),
 
     setSoundDelay: (ms) => {
       const soundDelays = { ...get().soundDelays, [get().speaker.name]: ms };

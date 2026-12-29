@@ -53,7 +53,7 @@ type propVariant struct {
 //
 //go:uintptrescapes
 func call(it *ole.IUnknown, n int, args ...uintptr) bool {
-	methods := (*[8]uintptr)(unsafe.Pointer(it.RawVTable))
+	methods := (*[20]uintptr)(unsafe.Pointer(it.RawVTable))
 	hr, _, _ := syscall.SyscallN(methods[n], append([]uintptr{uintptr(unsafe.Pointer(it))}, args...)...)
 	return int32(hr) >= 0
 }

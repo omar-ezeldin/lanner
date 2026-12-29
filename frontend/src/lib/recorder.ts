@@ -19,8 +19,8 @@ export interface Recorder {
   /** Lets go of the microphone; `resume` goes on in the same recording. */
   pause: () => void;
   /**
-   * The key was let go: pauses, but not in the middle of a word. Whoever still talks gets a moment more, and the
-   * noise of the key in it is made dull. False when it went on instead.
+   * The key was let go: pauses, but not in the middle of a word. Whoever still talks is heard to the end of the
+   * word, and the noise of the key in it is made dull. False when it went on instead.
    */
   letGo: () => Promise<boolean>;
   /** Rejects when the microphone doesn't come back. The recording stays. */
@@ -107,7 +107,29 @@ const PRESS_MS = 150;
 const RELEASE_MS = 100;
 /** Louder than this just before letting go, somebody is still talking (`loudness`). */
 const TALKING = 0.25;
-const LAST_WORD_MS = 300;
+/** The key itself is heard this long after it was let go: that says nothing about the voice. */
+const KEY_MS = 120;
+/** A gap this long is the end. Inside a word there are shorter ones, before a "t" or a "k". */
+const GAP_MS = 160;
+/** Something else is loud, or somebody talks on: it ends all the same. */
+const LAST_WORD_MS = 1200;
+const LISTEN_MS = 20;
+
+/**
+ * Says when the last word is over. `loudest` is the voice before the key was let go; a room with a fan or music in it is
+ * never silent, so quiet means: far below that.
+ */
+export function lastWordEnds(loudest: number): (sinceLetGo: number, level: number) => boolean {
+  const quiet = Math.max(TALKING, loudest - 0.4);
+  let gapSince: number | null = null;
+  return (at, level) => {
+    if (at >= LAST_WORD_MS) return true;
+    if (at < KEY_MS) return false;
+    if (level > quiet) gapSince = null;
+    else gapSince ??= at;
+    return gapSince !== null && at - gapSince >= GAP_MS;
+  };
+}
 /** Waits until what arrives was said after the press. */
 const pressOver = async (pressed: number) => {
   const left = pressed + PRESS_MS + RELEASE_MS - performance.now();
@@ -238,7 +260,8 @@ export async function startRecording(dropped?: AbortSignal): Promise<Recorder> {
       new Promise<boolean>((done) => {
         const slot = Math.floor(time() / SLOT_MS);
         // Not the newest: the key may be in it
-        const talking = since !== null && Math.max(0, ...levels.slice(Math.max(0, slot - 2), slot)) > TALKING;
+        const before = levels.slice(Math.max(0, slot - 10), slot);
+        const talking = since !== null && Math.max(0, ...before.slice(-2)) > TALKING;
         if (!talking) {
           pause();
           return done(true);
@@ -249,9 +272,15 @@ export async function startRecording(dropped?: AbortSignal): Promise<Recorder> {
         soft.gain.setTargetAtTime(0.6, key - 0.02, 0.004);
         dull.frequency.setTargetAtTime(OPEN, key + 0.12, 0.015);
         soft.gain.setTargetAtTime(1, key + 0.12, 0.015);
-        const id = window.setTimeout(pause, LAST_WORD_MS + RELEASE_MS);
+        // The gap is longer than the sound is late, so the word is in the recording when this says so
+        const over = lastWordEnds(Math.max(...before));
+        const from = performance.now();
+        const id = window.setInterval(() => {
+          ear.getFloatTimeDomainData(samples);
+          if (over(performance.now() - from, loudness(samples))) pause();
+        }, LISTEN_MS);
         lastWord = (paused) => {
-          window.clearTimeout(id);
+          window.clearInterval(id);
           lastWord = null;
           done(paused);
         };

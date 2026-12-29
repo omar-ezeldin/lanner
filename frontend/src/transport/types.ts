@@ -637,6 +637,8 @@ export interface DesktopSettings {
   notifyText: boolean;
   /** A short sound with Lanner's own card or pill. Windows' notifications have theirs. */
   notifySound: boolean;
+  /** Other programs are turned down while a voice message plays. */
+  quietOthers: boolean;
   /** Lanner's own card or pill, or what Windows shows. */
   notifyStyle: 'card' | 'pill' | 'windows';
   /** Empty: where the style usually is. */
@@ -874,6 +876,8 @@ export interface Transport {
   getDesktopSettings(): Promise<DesktopSettings | null>;
   /** Only in the installed app; a browser doesn't know. */
   getSpeaker?(): Promise<Speaker>;
+  /** A voice message plays: said again every two seconds, or it counts as over after six. Only in the installed app. */
+  quietOthers?(input: { on: boolean }): Promise<void>;
   setDesktopSettings(change: Partial<DesktopSettings>): Promise<void>;
   /** Shows a made-up notification in the chosen style. */
   previewNotification(): Promise<void>;

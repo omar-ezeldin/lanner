@@ -80,14 +80,17 @@ export function withDesktop(engine: Transport): Transport {
 
   const own: Partial<Transport> = {
     getDesktopSettings: async () => {
-      const { keepRunning, notify, notifyText, notifySound, notifyStyle, notifyPlace, notifyScreens, notifySeconds, alongside, canary, screens } = await settings();
-      return { keepRunning, notify, notifyText, notifySound, notifyStyle, notifyPlace, notifyScreens, notifySeconds, screens, ...(canary && { alongside }) };
+      const { keepRunning, notify, notifyText, notifySound, quietOthers, notifyStyle, notifyPlace, notifyScreens, notifySeconds, alongside, canary, screens } = await settings();
+      return { keepRunning, notify, notifyText, notifySound, quietOthers, notifyStyle, notifyPlace, notifyScreens, notifySeconds, screens, ...(canary && { alongside }) };
     },
     setDesktopSettings: async (change) => void (await settings(change)),
     getSpeaker: async () => {
       const answer = await fetch('/api/desktop/sound');
       if (!answer.ok) throw new Error('no sound');
       return (await answer.json()) as Speaker;
+    },
+    quietOthers: async (input) => {
+      await fetch('/api/desktop/quiet', { method: 'POST', body: JSON.stringify(input), keepalive: true });
     },
     previewNotification: () => askNotice({ do: 'preview' }),
     openFile: async (input) => void (await file({ do: 'open', ...input })),

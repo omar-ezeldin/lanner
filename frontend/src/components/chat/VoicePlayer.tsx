@@ -7,6 +7,8 @@ import { soundDelayOf, soundOf, useLannerStore, voicePlace } from '@/store/useLa
 
 export const PLAYER_HEIGHT = 56;
 
+let givingBack = 0;
+
 /**
  * Plays what the store says, whatever is on screen. It draws nothing: the bubble
  * and the player are two views of the same place in the same message.
@@ -100,6 +102,20 @@ export function VoiceSound() {
     if (audio.paused || audio.readyState < 3) useLannerStore.getState().holdVoiceNote();
     if (audio.paused) audio.play()?.catch(() => {});
   }, [audio, isPlaying, moved, speed]);
+
+  useEffect(() => {
+    if (!audio || !isPlaying) return;
+    const { quietOthers } = useLannerStore.getState();
+    window.clearTimeout(givingBack);
+    quietOthers(true);
+    const id = window.setInterval(() => quietOthers(true), 2000);
+    return () => {
+      window.clearInterval(id);
+      // The next one may follow right away: the music must not jump up in between
+      window.clearTimeout(givingBack);
+      givingBack = window.setTimeout(() => quietOthers(false), 500);
+    };
+  }, [audio, isPlaying]);
 
   useEffect(() => {
     // Real sound says itself when it has ended

@@ -31,6 +31,7 @@ import {
   Send,
   MessageCircle,
   CircleAlert,
+  Volume1,
 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -287,6 +288,15 @@ function Sounds({ now, onChange }: { now: DesktopSettings | null; onChange: Chan
       <Row icon={<CircleAlert {...icon} />} title="One isn’t sent" on={sounds.failed} onClick={() => setSound('failed', !sounds.failed)} />
       {chimes(now) && <Row icon={<Bell {...icon} />} title="Notification" on={now.notifySound} onClick={() => void onChange({ notifySound: !now.notifySound })} />}
       <p className="px-3 pt-1 pb-3 text-[12px] leading-[18px] text-ink2">Several in a row are heard once, until somebody answers or five minutes pass. Muted chats make no sound.</p>
+      {now && (
+        <Row
+          icon={<Volume1 {...icon} />}
+          title="Quieter music for voice messages"
+          detail="Other apps are turned down while one plays"
+          on={now.quietOthers}
+          onClick={() => void onChange({ quietOthers: !now.quietOthers })}
+        />
+      )}
       <Row icon={<Headphones {...icon} />} title="Sound delay" value={`${soundDelay} ms`} onClick={() => setDelayOpen(true)} />
       <SoundDelay open={delayOpen} onClose={() => setDelayOpen(false)} />
     </>

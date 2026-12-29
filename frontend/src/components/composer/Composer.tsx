@@ -312,22 +312,20 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRecording, take === 'paused', chatId]);
 
+  const recorderRef = useRef(recorder);
+  useEffect(() => {
+    recorderRef.current = recorder;
+  });
   // Thrown away, another chat, or sent: the microphone is never left on
   useEffect(() => {
     if (isRecording) return;
     asked.current += 1;
     setTake('running');
     setVoiceOnce(false);
-    setRecorder((now) => {
-      if (now && !sentRecorder.current) now.cancel();
-      sentRecorder.current = false;
-      return null;
-    });
+    if (!sentRecorder.current) recorderRef.current?.cancel();
+    sentRecorder.current = false;
+    setRecorder(null);
   }, [isRecording]);
-  const recorderRef = useRef(recorder);
-  useEffect(() => {
-    recorderRef.current = recorder;
-  });
   useEffect(
     () => () => {
       asked.current += 1;
