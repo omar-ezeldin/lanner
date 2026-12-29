@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { fileFacts } from '@/lib/filePreview';
 import { formatBytes } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -8,7 +8,7 @@ import { comingOf, useLannerStore } from '@/store/useLannerStore';
 export type Way = 'out' | 'in' | undefined;
 
 /** In percent. Once it has ended it stays where it was: a file that didn't come isn't whole. */
-function useFar(id: string, way: Way): number {
+export function useFar(id: string, way: Way): number {
   const now = useLannerStore((s) => (way === 'out' ? (s.uploads[id] ?? 0) : way === 'in' ? comingOf(s, id) : undefined));
   const last = useRef(0);
   if (typeof now === 'number') last.current = now;
@@ -54,4 +54,30 @@ export function Facts({ id, way, name, size, pages }: { id: string; way: Way; na
   const done = useFar(id, way);
   if (!way || !size) return fileFacts(name, size, pages);
   return `${fileFacts(name, (size * done) / 100)} of ${formatBytes(size)}`;
+}
+
+/** Over a voice message's pale bars: the same bars in full colour, seen through a window that grows from left to right. */
+export function VoiceFar({ id, way, failed, children }: { id: string; way: Way; failed: boolean; children: ReactNode }) {
+  const far = useFar(id, way);
+  const was = useRef(false);
+  if (way) was.current = true;
+  if (!was.current) return null;
+  // It fills up to its end before it goes; one that didn't get there stays where it was
+  const left = way || failed ? 100 - far : 0;
+  return (
+    <span
+      role={way ? 'progressbar' : undefined}
+      aria-label={way ? (way === 'out' ? 'Sending the voice message' : 'Getting the voice message') : undefined}
+      aria-valuenow={way ? far : undefined}
+      aria-hidden={!way}
+      className="voice-far pointer-events-none absolute inset-0 overflow-hidden"
+      style={{ opacity: way ? 1 : 0 }}
+    >
+      <span className="absolute inset-0 overflow-hidden" style={{ transform: `translateX(-${left}%)` }}>
+        <span className="flex h-full w-full items-center gap-[3.5px]" style={{ transform: `translateX(${left}%)` }}>
+          {children}
+        </span>
+      </span>
+    </span>
+  );
 }

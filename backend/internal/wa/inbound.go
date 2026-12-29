@@ -587,7 +587,9 @@ func (a *WhatsmeowAdapter) fill(rec *domain.MessageRecord, msg *waE2E.Message) (
 			msg = inner
 		}
 	}
+	isRound := false
 	if round := msg.GetPtvMessage(); round != nil {
+		isRound = true
 		msg = &waE2E.Message{VideoMessage: round}
 	}
 	jpeg := func(b []byte) string { return media.DataURL("image/jpeg", b) }
@@ -623,6 +625,7 @@ func (a *WhatsmeowAdapter) fill(rec *domain.MessageRecord, msg *waE2E.Message) (
 		f.Width, f.Height, f.ThumbURL = int(m.GetWidth()), int(m.GetHeight()), jpeg(m.GetJPEGThumbnail())
 		f.PreviewURL = f.ThumbURL
 		f.DurationMs, f.Gif = int(m.GetSeconds())*1000, m.GetGifPlayback()
+		f.Round = isRound
 		return m.GetContextInfo(), true
 	case msg.GetAudioMessage() != nil:
 		m := msg.GetAudioMessage()

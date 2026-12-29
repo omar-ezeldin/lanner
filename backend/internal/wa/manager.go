@@ -1048,6 +1048,12 @@ func (m *Manager) SendMessage(ctx context.Context, input domain.SendMessageInput
 		return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeNotFound, fmt.Sprintf("chat %q not found", input.ChatID), false)
 	}
 
+	if input.Media != nil && input.Media.Round {
+		// A video note goes on as a video like any other: the library can't send one
+		plain := *input.Media
+		plain.Round = false
+		input.Media = &plain
+	}
 	kind := input.Kind
 	if kind == "" {
 		switch {

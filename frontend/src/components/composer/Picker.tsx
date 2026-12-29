@@ -1,5 +1,6 @@
 import { Heart, HeartOff, History, Info, Volume2 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { askForSticker } from '@/transport/stickerFile';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
 import { GifSearch } from '@/components/composer/GifSearch';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
@@ -41,6 +42,40 @@ function notRecent(accountId: string | null): Record<string, string> {
   } catch {
     return {};
   }
+}
+
+/** WhatsApp may have deleted an old one. The phone is asked for it then, which can take a while. */
+const ASK_AGAIN_MS = [3000, 6000, 12_000, 25_000];
+
+function Picture({ url, onGone }: { url: string; onGone: () => void }) {
+  const [asked, setAsked] = useState(0);
+  const [here, setHere] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const src = stickerPicture(url)!;
+  const failed = () => {
+    const wait = ASK_AGAIN_MS[asked];
+    if (wait === undefined || !url.startsWith('/api/')) return onGone();
+    void askForSticker(src).then((is) => {
+      if (is === 'gone') onGone();
+      else timer.current = window.setTimeout(() => setAsked(asked + 1), is === 'here' ? 0 : wait);
+    });
+  };
+  return (
+    <>
+      <span aria-hidden="true" className="fade absolute inset-1.5 rounded-xl bg-inset" style={{ opacity: here ? 0 : 1 }} />
+      <img
+        src={asked ? `${src}&asked=${asked}` : src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onLoad={() => setHere(true)}
+        onError={failed}
+        className={cn('fade relative h-full w-full object-contain', !here && 'opacity-0')}
+      />
+    </>
+  );
 }
 
 /** Emoji, stickers and GIFs lie side by side; the row slides from one to the next. */
@@ -165,16 +200,7 @@ export function Picker({
                         }}
                         className="press relative aspect-square rounded-xl p-1.5 outline-none hover:bg-hover focus-visible:bg-hover"
                       >
-                        <img
-                          src={stickerPicture(clip.url)}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                          draggable={false}
-                          // An old one may be gone from WhatsApp
-                          onError={() => setBroken((all) => new Set(all).add(clip.id))}
-                          className="h-full w-full object-contain"
-                        />
+                        <Picture url={clip.url} onGone={() => setBroken((all) => new Set(all).add(clip.id))} />
                         {clip.soundUrl && (
                           <span aria-hidden="true" className="absolute right-0.5 bottom-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white">
                             <Volume2 size={12} strokeWidth={2} />

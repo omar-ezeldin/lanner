@@ -23,7 +23,7 @@ export function messagePreview(message: MessageRecord): string {
   if (text) return withoutMarks(text);
   if (message.voiceNote) return `Voice message, ${formatDuration(message.voiceNote.durationMs)}`;
   if (message.media?.kind === 'image') return 'Photo';
-  if (message.media?.kind === 'video') return 'Video';
+  if (message.media?.kind === 'video') return message.media.round ? 'Video note' : 'Video';
   return message.media?.fileName ?? 'Attachment';
 }
 

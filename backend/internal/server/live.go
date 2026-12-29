@@ -344,7 +344,7 @@ func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSticker(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	path, err := s.mgr.StickerFile(r.Context(), q.Get("accountId"), q.Get("id"))
+	path, err := s.mgr.StickerSoon(r.Context(), q.Get("accountId"), q.Get("id"))
 	if err != nil {
 		writeTransportError(w, err)
 		return

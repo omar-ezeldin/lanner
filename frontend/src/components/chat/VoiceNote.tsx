@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useRef } from 'react';
+import { VoiceFar, type Way } from '@/components/chat/OnItsWay';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
 import { DRAG_FROM_PX, EXIT, SPRING_SNAPPY, scaleTransitionForSlowMo } from '@/motion/springs';
@@ -42,6 +43,10 @@ interface VoiceNoteProps {
   speed: VoiceSpeed;
   isRtl?: boolean;
   metadata?: React.ReactNode;
+  /** Its file goes out or comes in: the bars fill as it does. */
+  id?: string;
+  way?: Way;
+  failed?: boolean;
   onTogglePlay: () => void;
   onSeek: (ratio: number) => void;
   onCycleSpeed: () => void;
@@ -64,6 +69,9 @@ export function VoiceNote({
   speed,
   isRtl = false,
   metadata,
+  id = '',
+  way,
+  failed = false,
   onTogglePlay,
   onSeek,
   onCycleSpeed,
@@ -208,6 +216,11 @@ export function VoiceNote({
         </button>
   );
 
+  const drawBars = (colour: string) =>
+    waveformBars.map((amp, idx) => (
+      <span key={idx} className={cn('flex-1 rounded-full', colour)} style={{ height: `${Math.round(Math.max(20, Math.min(100, amp * 100)))}%` }} />
+    ));
+
   const track = (
         <div
           ref={trackRef}
@@ -238,27 +251,13 @@ export function VoiceNote({
           }}
           className="relative flex h-7 min-w-0 flex-1 cursor-pointer touch-none select-none items-center rounded-md focus-ring"
         >
-          {/* Base unplayed bars */}
-          <div
-            aria-hidden="true"
-            className="flex h-full w-full items-center gap-[3.5px]"
-          >
-            {waveformBars.map((amp, idx) => {
-              const heightPct = Math.round(
-                Math.max(20, Math.min(100, amp * 100)),
-              );
-              return (
-                <span
-                  key={idx}
-                  className={cn(
-                    'flex-1 rounded-full',
-                    fromMe ? 'bg-out-meta/40' : 'bg-ink3/45',
-                  )}
-                  style={{ height: `${heightPct}%` }}
-                />
-              );
-            })}
+          {/* Base unplayed bars; paler while the file is on its way */}
+          <div aria-hidden="true" className="fade flex h-full w-full items-center gap-[3.5px]" style={{ opacity: way ? 0.55 : 1 }}>
+            {drawBars(fromMe ? 'bg-out-meta/40' : 'bg-ink3/45')}
           </div>
+          <VoiceFar id={id} way={way} failed={failed}>
+            {drawBars(fromMe ? 'bg-green-text' : 'bg-ink')}
+          </VoiceFar>
 
           {/* Played bars, seen through a window that slides over them */}
           <div
@@ -270,21 +269,7 @@ export function VoiceNote({
             ref={barsRef}
             className="flex h-full w-full items-center gap-[3.5px]"
           >
-            {waveformBars.map((amp, idx) => {
-              const heightPct = Math.round(
-                Math.max(20, Math.min(100, amp * 100)),
-              );
-              return (
-                <span
-                  key={idx}
-                  className={cn(
-                    'flex-1 rounded-full',
-                    fromMe ? 'bg-green-text' : 'bg-ink',
-                  )}
-                  style={{ height: `${heightPct}%` }}
-                />
-              );
-            })}
+            {drawBars(fromMe ? 'bg-green-text' : 'bg-ink')}
           </div>
           </div>
 

@@ -2016,6 +2016,7 @@ export class MockEngine implements Transport {
             height: msg.media.height,
             durationMs: msg.media.durationMs,
             gif: msg.media.gif,
+            round: msg.media.round,
             senderName: msg.senderName,
             createdAt: msg.createdAt,
           });

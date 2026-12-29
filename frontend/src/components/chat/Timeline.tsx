@@ -141,6 +141,7 @@ function estimateRowSize(row: TimelineRow | undefined): number {
   if (row.type === 'date') return 50;
   if (row.type === 'new') return 46;
   const msg = row.message;
+  if (msg.media?.round) return 274;
   if (msg.media?.kind === 'image' || msg.media?.kind === 'video') return 340;
   if (msg.kind === 'sticker') return 190;
   if (msg.poll) return 224;
@@ -414,6 +415,12 @@ export const Timeline = memo(function Timeline({
   });
 
   const totalSize = virtualizer.getTotalSize();
+
+  // A long text grows downwards from where it is read, also at the end of the chat
+  const openUp = useCallback(() => {
+    stickToBottomRef.current = false;
+    window.setTimeout(() => scrollRef.current?.dispatchEvent(new Event('scroll')), 120);
+  }, []);
 
   // Older messages came in above: what is on the screen stays where it is
   const topRef = useRef<{ key: string; start: number } | null>(null);
@@ -1046,6 +1053,7 @@ export const Timeline = memo(function Timeline({
                         onEntranceComplete={handleEntranceComplete}
                         onJumpToMessage={onJump}
                         onOpenMessage={onOpenMessage}
+                        onOpenUp={openUp}
                       />
                     </div>
                   )}

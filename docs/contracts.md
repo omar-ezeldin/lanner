@@ -232,6 +232,8 @@ interface MediaAttachment {
   fullUrl?: string;
   /** A video that plays by itself, silent and in a loop. */
   gif?: boolean;
+  /** A video note: it is shown in a circle. */
+  round?: boolean;
   /** A sticker's sound. It is silent until the sticker is pressed. */
   soundUrl?: string;
 }
@@ -568,7 +570,10 @@ export interface Transport {
   /** Shows a made-up notification in the chosen style. */
   previewNotification(): Promise<void>;
 
-  /** Favorites first, then the ones sent lately, then those that came in chats; each once. */
+  /**
+   * Favorites first, then the ones sent lately, then those that came in chats; each once. A picture may have to come from
+   * the phone first: its address answers 503 then, and is asked again later (`askForSticker` in `transport/stickerFile.ts`).
+   */
   listStickers(input: { accountId: AccountId }): Promise<ClipChoice[]>;
   /** `id`: a sticker's, or that of a message with one. */
   getStickerInfo(input: { accountId: AccountId; id: string }): Promise<StickerInfo>;

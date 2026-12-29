@@ -775,6 +775,16 @@ const withDeletes = (items: MessageRecord[]): MessageRecord[] =>
 
 /** What is heard about a chat's messages while its list is being read: the answer may be older than that. */
 const readings = new Set<{ chatId: ChatId; heard: Map<MessageId, MessageRecord>; status: Map<MessageId, MessageRecord['status']> }>();
+/** Reactions on their way to WhatsApp: what is wanted, and what it knows. Null is none. */
+const reacting = new Map<string, { want: string | null; known: string | null }>();
+const withMine = (m: MessageRecord, emoji: string | null): MessageRecord => ({
+  ...m,
+  reactions: [
+    ...m.reactions.filter((r) => !r.fromMe),
+    ...(emoji ? [m.reactions.find((r) => r.fromMe && r.emoji === emoji) ?? { emoji, senderId: 'me', fromMe: true, updatedAt: new Date().toISOString() }] : []),
+  ],
+});
+
 const heardOf = (chatId: ChatId, m: MessageRecord) => readings.forEach((r) => r.chatId === chatId && r.heard.set(m.id, m));
 
 /** Reads a chat's messages, and gives a way to put them together with what is on screen by then. */
@@ -1274,8 +1284,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (event.accountId !== state.activeAccountId) {
           return;
         }
-        heardOf(event.chatId, event.message);
-        const before = state.messagesByChat[event.chatId]?.find((m) => m.id === event.message.id);
+        const wish = reacting.get(`${event.accountId} ${event.message.id}`);
+        const message = wish ? withMine(event.message, wish.want) : event.message;
+        heardOf(event.chatId, message);
+        const before = state.messagesByChat[event.chatId]?.find((m) => m.id === message.id);
         set((prev) => {
           const current = prev.messagesByChat[event.chatId];
           if (!current) {
@@ -1285,14 +1297,14 @@ export const useLannerStore = create<LannerState>((set, get) => {
             messagesByChat: {
               ...prev.messagesByChat,
               [event.chatId]: current.map((m) =>
-                m.id === event.message.id ? event.message : m,
+                m.id === message.id ? message : m,
               ),
             },
           };
         });
-        if (event.message.status === 'failed' && before && before.status !== 'failed') sound('failed');
+        if (message.status === 'failed' && before && before.status !== 'failed') sound('failed');
         // Another file, or the same with another caption
-        const { media } = event.message;
+        const { media } = message;
         if (activeTransport && media && (before?.media?.mediaId !== media.mediaId || before?.media?.caption !== media.caption)) {
           void refreshChatMetaAndMedia(activeTransport, event.accountId, event.chatId);
         }
@@ -2333,15 +2345,39 @@ export const useLannerStore = create<LannerState>((set, get) => {
     },
 
     toggleReaction: async (chatId, messageId, emoji) => {
-      const { activeAccountId } = get();
-      if (!activeAccountId) return;
+      const accountId = get().activeAccountId;
+      if (!accountId) return;
       const transport = ensureTransport();
-      await transport.toggleReaction({
-        accountId: activeAccountId,
-        chatId,
-        messageId,
-        emoji,
-      });
+      const message = get().messagesByChat[chatId]?.find((m) => m.id === messageId);
+      if (!message) return void (await transport.toggleReaction({ accountId, chatId, messageId, emoji }));
+      // Shown with the press; WhatsApp hears of it after that, and only of the last one when there are many
+      const show = (to: string | null) => {
+        if (get().activeAccountId !== accountId) return;
+        set((prev) => ({
+          messagesByChat: { ...prev.messagesByChat, [chatId]: (prev.messagesByChat[chatId] ?? []).map((m) => (m.id === messageId ? withMine(m, to) : m)) },
+        }));
+      };
+      const mine = message.reactions.find((r) => r.fromMe)?.emoji ?? null;
+      const want = mine === emoji ? null : emoji;
+      const key = `${accountId} ${messageId}`;
+      show(want);
+      const busy = reacting.get(key);
+      if (busy) return void (busy.want = want);
+      const wish = { want, known: mine };
+      reacting.set(key, wish);
+      try {
+        while (wish.want !== wish.known) {
+          const next: string | null = wish.want;
+          // The one that is there again takes it away
+          await transport.toggleReaction({ accountId, chatId, messageId, emoji: next ?? wish.known! });
+          wish.known = next;
+        }
+      } catch {
+        show(wish.known);
+        get().showNotice('Your reaction wasn’t sent. Check your connection and try again.');
+      } finally {
+        reacting.delete(key);
+      }
     },
 
     starMessage: async (chatId, messageId, starred) => {

@@ -21,7 +21,7 @@ import (
 	"github.com/omar-ezeldin/lanner/backend/internal/text"
 )
 
-const currentSchemaVersion = 3
+const currentSchemaVersion = 4
 
 var (
 	// ErrInvalidAccountID indicates an empty or unsafe account ID.
@@ -292,6 +292,18 @@ END;
 		if _, err := tx.Exec(`UPDATE chats SET is_new = 1 WHERE is_group = 0 AND is_self_chat = 0 AND last_message_id IS NULL
 			AND last_activity_at = created_at AND is_pinned = 0 AND is_archived = 0 AND draft_text = '';`); err != nil {
 			return fmt.Errorf("store: put empty chats away: %w", err)
+		}
+	}
+	if version < 4 {
+		// Up to canary 48 a video note was kept as any other video. They are square, short and have no text
+		if _, err := tx.Exec(`UPDATE messages SET media_json = json_set(media_json, '$.round', json('true'))
+			WHERE kind = 'video' AND body = '' AND media_json IS NOT NULL
+			AND json_extract(media_json, '$.width') = json_extract(media_json, '$.height')
+			AND json_extract(media_json, '$.width') > 0
+			AND COALESCE(json_extract(media_json, '$.caption'), '') = ''
+			AND json_extract(media_json, '$.durationMs') BETWEEN 1 AND 60000
+			AND COALESCE(json_extract(media_json, '$.gif'), 0) = 0;`); err != nil {
+			return fmt.Errorf("store: find the video notes: %w", err)
 		}
 	}
 	if _, err := tx.Exec(laterIndexes + schemaStatus + schemaChannels); err != nil {
@@ -1800,6 +1812,7 @@ ORDER BY created_at, rowid;`, chatID)
 						Height:     m.Height,
 						DurationMs: m.DurationMs,
 						Gif:        m.Gif,
+						Round:      m.Round,
 						SenderName: senderName,
 						CreatedAt:  createdAt,
 					})

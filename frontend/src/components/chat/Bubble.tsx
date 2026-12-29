@@ -8,7 +8,7 @@ import { Tail } from '@/components/chat/Tail';
 import { LinkCard } from './LinkCard';
 import { renderText } from '@/components/chat/text';
 import { TYPING_BOX, TypingMarks } from '@/components/chat/TypingBubble';
-import { Gif, Sticker, VideoMark } from '@/components/chat/Clip';
+import { Gif, RoundVideo, Sticker, VideoMark } from '@/components/chat/Clip';
 import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
 import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { TICK_WORDS, Ticks } from '@/components/ui/Ticks';
@@ -22,7 +22,7 @@ import { focusMessageBox, focusNextMessage } from '@/lib/focus';
 import { Facts, Focus, Ring, type Way } from '@/components/chat/OnItsWay';
 import { Swap } from '@/components/ui/Swap';
 import { findWords } from '@/lib/findWords';
-import { fileTitle, formatMessageTime } from '@/lib/format';
+import { fileTitle, formatDuration, formatMessageTime } from '@/lib/format';
 import { colourGroup, nameColour } from '@/lib/nameColours';
 import { canOpen } from '@/lib/openable';
 import { isPdf } from '@/lib/pdf';
@@ -90,6 +90,8 @@ interface BubbleProps {
   onEntranceComplete?: (messageId: string) => void;
   onJumpToMessage?: (messageId: string) => void;
   onOpenMessage?: (chatId: string, messageId: string) => void;
+  /** More of a long text is shown: what is read stays where it is. */
+  onOpenUp?: (messageId: string) => void;
   /** It takes the place of the typing bubble, which was this large. */
   grownFrom?: GrownFrom | null;
   /** On its way out: deleted for me, or the chat was cleared. */
@@ -106,6 +108,7 @@ export const Bubble = memo(function Bubble({
   onEntranceComplete,
   onJumpToMessage,
   onOpenMessage,
+  onOpenUp,
   leaving = false,
   grownFrom = null,
 }: BubbleProps) {
@@ -164,9 +167,12 @@ export const Bubble = memo(function Bubble({
   const sticker = media?.kind === 'sticker' ? media : null;
   const gif = media?.kind === 'video' && media.gif ? media : null;
   // A photo, or a video's first picture: both open the viewer
-  const image = media?.kind === 'image' || (media?.kind === 'video' && !gif) ? media : null;
+  const round = media?.kind === 'video' && media.round ? media : null;
+  const image = media?.kind === 'image' || (media?.kind === 'video' && !gif && !round) ? media : null;
   const video = image?.kind === 'video';
-  const file = media && !image && !gif && !sticker ? media : null;
+  // These lie on the chat by themselves, without a bubble
+  const loose = sticker ?? round;
+  const file = media && !image && !gif && !loose ? media : null;
   // A file that shows its first page looks like a photo, with its name under it
   const page = file?.thumbUrl ? file : null;
   const photo = Boolean(image || gif);
@@ -185,6 +191,7 @@ export const Bubble = memo(function Bubble({
   const readMore = cut === null ? undefined : () => {
     readOn.set(message.id, more + 1);
     setMore(more + 1);
+    onOpenUp?.(message.id);
   };
   const dir = getBidiProps(message.body);
   // Not after the address was edited away
@@ -365,18 +372,18 @@ export const Bubble = memo(function Bubble({
             {
               '--meta': fromMe ? 'var(--c-out-meta)' : 'var(--c-ink2)',
               // A sticker with nothing else has no bubble
-              backgroundColor: sticker || (photo && !above && !text) ? 'transparent' : fromMe ? 'var(--c-out)' : 'var(--c-in)',
+              backgroundColor: loose || (photo && !above && !text) ? 'transparent' : fromMe ? 'var(--c-out)' : 'var(--c-in)',
             } as React.CSSProperties
           }
           className={cn(
             'bubble relative max-w-full min-w-0 rounded-[10px] text-ink',
             fromMe && 'bubble-out',
             highlighted && 'bubble-lit',
-            (goes || (voice && coming === 'in')) && !(media && !sticker) && 'bubble-sending',
+            goes && !voice && (!media || sticker) && 'bubble-sending',
             tail && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
             wide
               ? 'p-0'
-              : sticker
+              : loose
               ? 'p-0'
               : thin
               ? 'p-1'
@@ -397,16 +404,16 @@ export const Bubble = memo(function Bubble({
               </span>
             </span>
           )}
-          {tail && !(sticker && !quote) && <Tail fromMe={fromMe} />}
+          {tail && !(loose && !quote) && <Tail fromMe={fromMe} />}
           <div key={deleted ? 'gone' : 'here'} className={cn(changed.current && 'content-in', (wide || link) && 'w-[340px] max-w-full')}>
             <div
               className={cn(
                 wide && above && 'px-1 pt-1',
                 wide && above && !quote && 'pb-1',
                 // What it answers has a small bubble of its own: a long message must not make the sticker's wide
-                sticker && quote && 'mb-1 w-[240px] max-w-full rounded-[10px] px-1 pt-1 pb-px',
-                sticker && quote && (fromMe ? 'ms-auto bg-out' : 'bg-in'),
-                sticker && quote && tail && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
+                loose && quote && 'mb-1 w-[240px] max-w-full rounded-[10px] px-1 pt-1 pb-px',
+                loose && quote && (fromMe ? 'ms-auto bg-out' : 'bg-in'),
+                loose && quote && tail && (fromMe ? 'rounded-tr-none' : 'rounded-tl-none'),
               )}
             >
             {named && (
@@ -439,7 +446,7 @@ export const Bubble = memo(function Bubble({
                 }
                 aria-label={`Go to the message this answers: ${quoteText}`}
                 // Asks for 240 px at most, and fills what the answer itself is wide: a long message quoted must not stretch a short one
-                className="focus-ring-in mb-1 flex max-w-[240px] min-w-full items-center gap-2 overflow-hidden rounded-lg bg-inset text-start"
+                className={cn('focus-ring-in mb-1 flex min-w-full items-center gap-2 overflow-hidden rounded-lg bg-inset text-start', loose ? 'max-w-full' : 'max-w-[240px]')}
               >
                 {/* Starts where the name over it and the answer under it start */}
                 <span className="min-w-0 flex-1 px-1.5 py-1.5">
@@ -527,12 +534,13 @@ export const Bubble = memo(function Bubble({
               </div>
             )}
 
-            {sticker && (
+            {loose && (
               <div className={cn('flex flex-col', fromMe ? 'items-end' : 'items-start')}>
-                <Sticker message={message} media={sticker} />
+                {round ? <RoundVideo message={message} media={round} way={way} /> : <Sticker message={message} media={loose} />}
                 <span
-                  className={cn('mt-0.5 flex rounded-full px-1.5 py-[3px]', fromMe ? 'bg-out' : 'bg-in')}
+                  className={cn('mt-0.5 flex items-center rounded-full px-1.5 py-[3px]', fromMe ? 'bg-out' : 'bg-in')}
                 >
+                  {round?.durationMs ? <span className="me-1.5 text-[11px] leading-none text-(--meta) tabular-nums">{formatDuration(round.durationMs)}</span> : null}
                   {meta}
                 </span>
               </div>
@@ -959,6 +967,9 @@ export function Voice({ message, meta }: { message: MessageRecord; meta?: React.
   // While it plays its real length is known
   const lasts = useLannerStore((s) => (s.voicePlayback.activeMessageId === message.id ? s.voicePlayback.note?.voiceNote?.durationMs : undefined)) ?? voice.durationMs;
   const bars = useMemo(() => resampleWaveform(voice.waveform, 34), [voice.waveform]);
+  const coming = useLannerStore((s) => comingOf(s, message.id));
+  const way: Way = message.fromMe && message.status === 'sending' ? 'out' : typeof coming === 'number' && coming < 100 ? 'in' : undefined;
+  const failed = message.status === 'failed' || coming === null;
   return (
     <div ref={ref}>
       <VoiceNote
@@ -971,6 +982,9 @@ export function Voice({ message, meta }: { message: MessageRecord; meta?: React.
         since={since}
         speed={speed}
         metadata={meta}
+        id={message.id}
+        way={way}
+        failed={failed}
         onTogglePlay={() => toggleVoicePlayback(message.id)}
         onSeek={(ratio) => {
           if (!active) playVoiceNote(message.id);

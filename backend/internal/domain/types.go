@@ -471,6 +471,7 @@ type MediaAttachment struct {
 	PreviewURL string `json:"previewUrl,omitempty"`
 	PageCount  int    `json:"pageCount,omitempty"`
 	Gif        bool   `json:"gif,omitempty"`
+	Round      bool   `json:"round,omitempty"`    // a video note, shown in a circle
 	SoundURL   string `json:"soundUrl,omitempty"` // a sticker's
 }
 
@@ -643,6 +644,7 @@ type MediaItem struct {
 	Height     int    `json:"height,omitempty"`
 	DurationMs int    `json:"durationMs,omitempty"`
 	Gif        bool   `json:"gif,omitempty"`
+	Round      bool   `json:"round,omitempty"` // a video note, shown in a circle
 	SenderName string `json:"senderName,omitempty"`
 	CreatedAt  string `json:"createdAt"`
 }

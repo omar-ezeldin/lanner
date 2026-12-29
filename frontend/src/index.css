@@ -494,6 +494,34 @@
   transform: rotate(calc(max(var(--done) - 50, 0) * 3.6deg));
 }
 
+/* A line round it, over the picture. */
+.sticker-round {
+  position: relative;
+}
+
+.sticker-round::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--c-ink) 28%, transparent);
+}
+
+/* Round a video note: the video says every frame where it is. */
+.round-ring {
+  display: block;
+  transition: none;
+}
+
+/* Goes a little after its last step, so a short one is seen full. */
+.voice-far {
+  transition: opacity calc(200ms * var(--slow, 1)) ease calc(280ms * var(--slow, 1));
+}
+
+.voice-far span {
+  transition: transform calc(240ms * var(--slow, 1)) linear;
+}
+
 /* The blur itself never changes, only how much of it is seen. */
 .focus-far {
   transition: opacity calc(240ms * var(--slow, 1)) linear;

@@ -2,8 +2,13 @@ import { ImageOff, Play, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Swap } from '@/components/ui/Swap';
 import { soundDelayOf, useLannerStore } from '@/store/useLannerStore';
+import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
 import { pictureFromStart, stickerPicture } from '@/lib/stickerPicture';
+import { Focus, type Way } from '@/components/chat/OnItsWay';
+import { fillsItsSquare } from '@/lib/wholePicture';
+import { Still } from '@/components/ui/Still';
+import { useLatePicture } from '@/lib/useLatePicture';
 import { useVideoRetry } from '@/lib/useVideoRetry';
 import { prefersReducedMotion } from '@/motion/springs';
 import type { MediaAttachment, MessageRecord, StickerShown } from '@/transport';
@@ -88,6 +93,8 @@ export const stickerShown = (message: MessageRecord): StickerShown => ({
 export function Sticker({ message, media }: { message: MessageRecord; media: MediaAttachment }) {
   const [playing, setPlaying] = useState(false);
   const [missing, setMissing] = useState(false);
+  // Made from a video: WhatsApp shows it in a circle, without the corners
+  const [round, setRound] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
   const [again, setAgain] = useState<string | null>(null);
   useEffect(() => () => void (again && URL.revokeObjectURL(again)), [again]);
@@ -107,7 +114,8 @@ export function Sticker({ message, media }: { message: MessageRecord; media: Med
       type="button"
       onClick={() => useLannerStore.getState().setStickerCard(stickerShown(message))}
       aria-label={`${name}. Show its name, or save it`}
-      className="press focus-ring-in block rounded-xl"
+      data-circle={round || undefined}
+      className={cn('press focus-ring-in block', round ? 'sticker-round overflow-hidden rounded-full' : 'rounded-xl')}
     >
       {missing ? (
         <span className="flex h-40 w-40 flex-col items-center justify-center gap-2 rounded-xl bg-inset text-[12px] text-ink2">
@@ -122,6 +130,7 @@ export function Sticker({ message, media }: { message: MessageRecord; media: Med
           height={160}
           draggable={false}
           onError={() => setMissing(true)}
+          onLoad={(e) => media.soundUrl && !again && setRound(fillsItsSquare(e.currentTarget))}
           className="travel h-40 w-40 object-contain"
           style={{ transform: playing ? 'scale(1.08)' : 'none' }}
         />
@@ -196,5 +205,126 @@ export function VideoMark({ durationMs }: { durationMs?: number }) {
         </span>
       )}
     </>
+  );
+}
+
+/**
+ * A video note: a circle that plays right here, with its sound. The ring round it says how far it is, and a second
+ * press lets it stand. Nothing is loaded before the first press.
+ */
+export function RoundVideo({ message, media, way }: { message: MessageRecord; media: MediaAttachment; way: Way }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const late = useRef<HTMLCanvasElement>(null);
+  const ring = useRef<HTMLSpanElement>(null);
+  const [opened, setOpened] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  // It has moved from its first picture
+  const [begun, setBegun] = useState(false);
+  const wanted = useRef(false);
+  const voicePlays = useLannerStore((s) => s.voicePlayback.isPlaying);
+  useLatePicture(ref, late, useLannerStore(soundDelayOf));
+
+  const stop = useCallback(() => {
+    wanted.current = false;
+    ref.current?.pause();
+    if (quiet === stop) quiet = null;
+    setPlaying(false);
+  }, []);
+  const start = useCallback(() => {
+    const video = ref.current;
+    if (!video || !wanted.current) return;
+    video.play().catch((e: DOMException) => e.name === 'NotAllowedError' && stop());
+  }, [stop]);
+  const { failed, onError, onLoaded, retry } = useVideoRetry(ref, media.mimeType, start);
+
+  useEffect(() => stop, [stop]);
+  // One thing is heard at a time
+  useEffect(() => {
+    if (voicePlays) stop();
+  }, [voicePlays, stop]);
+  useEffect(() => {
+    if (!failed) return;
+    stop();
+    useLannerStore.getState().showNotice(failed === 'type' ? 'Lanner can’t play this kind of video' : 'The video couldn’t be loaded. Press it to try again.');
+  }, [failed, stop]);
+  // The first press put the video there
+  useEffect(() => {
+    if (opened) start();
+  }, [opened, start]);
+
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    const tick = () => {
+      const video = ref.current;
+      if (video?.duration) ring.current?.style.setProperty('--done', String((video.currentTime / video.duration) * 100));
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
+
+  const press = () => {
+    if (wanted.current) return stop();
+    if (quiet !== stop) quiet?.();
+    const { pauseVoiceNote, findSpeaker } = useLannerStore.getState();
+    pauseVoiceNote();
+    findSpeaker();
+    quiet = stop;
+    wanted.current = true;
+    setPlaying(true);
+    if (failed) retry();
+    else if (opened) start();
+    else setOpened(true);
+  };
+  const ended = () => {
+    stop();
+    setBegun(false);
+    if (ref.current) ref.current.currentTime = 0;
+    if (late.current) late.current.hidden = true;
+    ring.current?.style.setProperty('--done', '0');
+  };
+
+  return (
+    <button
+      type="button"
+      data-round=""
+      onClick={press}
+      aria-label={`${playing ? 'Pause' : 'Play'} the video note${media.durationMs ? `, ${formatDuration(media.durationMs)}` : ''}`}
+      className="press focus-ring relative block h-60 w-60 max-w-full rounded-full"
+    >
+      <span ref={ring} aria-hidden="true" className="far-ring round-ring pointer-events-none !absolute inset-0">
+        <i />
+        <i />
+      </span>
+      {/* Some phones paint the corners black, up to the very edge of the circle */}
+      <span className="absolute inset-[6px] overflow-hidden rounded-full bg-inset">
+        <span className="absolute inset-0 scale-[1.03]">
+          <Still kind="video" thumbUrl={media.thumbUrl} url={media.fullUrl} previewUrl={media.previewUrl} sizeBytes={media.sizeBytes} />
+          {opened && (
+            <video
+              ref={ref}
+              src={media.fullUrl}
+              playsInline
+              preload="auto"
+              onError={onError}
+              onCanPlay={onLoaded}
+              onPlaying={() => setBegun(true)}
+              onEnded={ended}
+              className={cn('fade absolute inset-0 h-full w-full object-cover', !begun && 'opacity-0')}
+            />
+          )}
+          <canvas ref={late} hidden aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />
+        </span>
+        <span
+          aria-hidden="true"
+          className="travel absolute inset-0 m-auto flex h-13 w-13 items-center justify-center rounded-full bg-black/60 text-white"
+          style={{ opacity: playing ? 0 : 1, transform: playing ? 'scale(0.7)' : 'none' }}
+        >
+          <Play size={24} fill="currentColor" strokeWidth={1.5} className="translate-x-[2px]" />
+        </span>
+        <Focus id={message.id} way={way} picture={media.thumbUrl} />
+      </span>
+    </button>
   );
 }

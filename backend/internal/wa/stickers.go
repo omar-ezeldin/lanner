@@ -31,6 +31,9 @@ import (
 // How many stickers from chats the picker shows, beside the kept ones. They are loaded one by one, as they come into view.
 const stickersShown = 200
 
+// The phone may take long to send one again, and the window has six connections for everything.
+var stickerPatience = 1500 * time.Millisecond
+
 // keptSticker is one of the favorites, or one the phone used lately. Its picture is in
 // the folder "stickers" once it was seen, so that it outlives the message it came with.
 type keptSticker struct {
@@ -191,6 +194,16 @@ func (m *Manager) Stickers(accountID string) ([]domain.ClipChoice, error) {
 // is asked to send a favorite up again when WhatsApp has deleted it, all that are missed in one request; never for
 // those of messages.
 func (m *Manager) StickerFile(ctx context.Context, accountID, id string) (string, error) {
+	return m.stickerFile(ctx, accountID, id, time.Minute)
+}
+
+// StickerSoon is StickerFile for a list that shows many: it waits a moment only. What takes longer goes on by itself,
+// and the error says that it can be asked for again.
+func (m *Manager) StickerSoon(ctx context.Context, accountID, id string) (string, error) {
+	return m.stickerFile(ctx, accountID, id, stickerPatience)
+}
+
+func (m *Manager) stickerFile(ctx context.Context, accountID, id string, patience time.Duration) (string, error) {
 	acc, err := m.getAccount(accountID)
 	if err != nil {
 		return "", err
@@ -225,7 +238,10 @@ func (m *Manager) StickerFile(ctx context.Context, accountID, id string) (string
 	if phone == nil || len(raw) == 0 {
 		return "", none
 	}
-	first, done := m.once(ctx, "sticker "+accountID+id)
+	coming := domain.NewTransportError(domain.ErrCodeDisconnected, "the sticker is on its way", true)
+	soon, stopWaiting := context.WithTimeout(ctx, patience)
+	defer stopWaiting()
+	first, done := m.once(soon, "sticker "+accountID+id)
 	if !first {
 		if !isKept {
 			if f, err := acc.store.MessageFile(id); err == nil {
@@ -235,11 +251,32 @@ func (m *Manager) StickerFile(ctx context.Context, accountID, id string) (string
 		if p := have(); p != "" {
 			return p, nil
 		}
+		if soon.Err() != nil {
+			return "", coming
+		}
 		return "", none
 	}
-	defer done()
-	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-	defer stop()
+	type result struct {
+		path string
+		err  error
+	}
+	came := make(chan result, 1)
+	go func() {
+		defer done()
+		ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer stop()
+		p, err := m.fetchSticker(ctx, acc, phone, id, kept, isKept, raw)
+		came <- result{p, err}
+	}()
+	select {
+	case r := <-came:
+		return r.path, r.err
+	case <-soon.Done():
+		return "", coming
+	}
+}
+
+func (m *Manager) fetchSticker(ctx context.Context, acc *managedAccount, phone Phone, id string, kept keptSticker, isKept bool, raw []byte) (string, error) {
 	data, err := phone.Sticker(ctx, raw)
 	if isKept && noLonger(err) {
 		sum, _ := hex.DecodeString(kept.SHA)
@@ -267,7 +304,7 @@ func (m *Manager) StickerFile(ctx context.Context, accountID, id string) (string
 	}
 	sum := sha256.Sum256(data)
 	acc.keep(map[string]func(*keptSticker){id: func(k *keptSticker) { k.SHA = hex.EncodeToString(sum[:]) }})
-	return path, nil
+	return acc.stickerPath(id), nil
 }
 
 func (a *managedAccount) putSticker(id string, data []byte) error {

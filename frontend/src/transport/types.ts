@@ -279,6 +279,8 @@ export interface MediaAttachment {
   fullUrl?: string;
   /** A video that plays by itself, silent and in a loop. */
   gif?: boolean;
+  /** A video note: it is shown in a circle. */
+  round?: boolean;
   /** A sticker's sound. It is silent until the sticker is pressed. */
   soundUrl?: string;
 }
@@ -523,6 +525,8 @@ export interface MediaItem {
   height?: number;
   durationMs?: number;
   gif?: boolean;
+  /** A video note: it is shown in a circle. */
+  round?: boolean;
   senderName?: string;
   createdAt: string;
 }
