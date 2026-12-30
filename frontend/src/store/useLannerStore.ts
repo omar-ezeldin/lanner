@@ -1366,9 +1366,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
           };
         });
         if (message.status === 'failed' && before && before.status !== 'failed') sound('failed');
-        // Another file, or the same with another caption
+        // Another file, a sharper one, or the same with another caption
         const { media } = message;
-        if (activeTransport && media && (before?.media?.mediaId !== media.mediaId || before?.media?.caption !== media.caption)) {
+        if (activeTransport && media && (before?.media?.mediaId !== media.mediaId || before?.media?.sizeBytes !== media.sizeBytes || before?.media?.caption !== media.caption)) {
           void refreshChatMetaAndMedia(activeTransport, event.accountId, event.chatId);
         }
         return;

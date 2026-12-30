@@ -218,3 +218,9 @@ Users can export any single chat from the right slide-out drawer without exposin
 
 - **JSON (`export.json`):** Clean, self-contained schema containing chat metadata, participants, ordered messages (with `dir`, `replyToId`, reactions, poll results, voice durations), and relative media file paths if `includeMedia` is enabled.
 - **HTML (`export.html`):** Standalone readable archive styled with Warm Alabaster / Warm Obsidian CSS variables, automatic per-message RTL/LTR rendering, embedded date dividers, and clickable relative links to bundled media in `./media/`.
+
+## Photos and videos in HD
+
+A photo in HD reaches a linked device twice: first a smaller one as an ordinary message, a moment later the sharp one, which names the first as
+its message (`messageAssociation`). Lanner puts the sharp file into the first message (`wa/sharp.go`), so there is one bubble with one id for
+words, reactions and answers. A sharp copy whose message isn't here is shown alone until that message comes, so that nothing is lost.

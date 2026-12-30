@@ -43,7 +43,7 @@ func (a *WhatsmeowAdapter) status(ctx context.Context, evt *events.Message, msg 
 	default:
 		return domain.StatusPost{}, false // nothing that can be shown
 	}
-	if !ok || evt.IsViewOnce {
+	if !ok || evt.IsViewOnce || rec.CopyOf != "" {
 		return domain.StatusPost{}, false
 	}
 	rec.ChatID, rec.Quoted, rec.ReplyToMessageID = store.StatusChat, nil, ""

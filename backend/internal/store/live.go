@@ -644,6 +644,21 @@ func (s *AccountStore) Raw(messageID string) []byte {
 	return raw
 }
 
+// SetMedia gives a message another file, which has to be loaded first. The old one goes.
+func (s *AccountStore) SetMedia(messageID string, media domain.MediaAttachment, raw []byte) error {
+	about, err := json.Marshal(media)
+	if err != nil {
+		return err
+	}
+	return s.write(func(tx *sql.Tx) error {
+		if err := leaving(tx, "id = ?", messageID); err != nil {
+			return err
+		}
+		_, err := tx.Exec("UPDATE messages SET media_json = ?, raw = ?, media_sha256 = NULL WHERE id = ? AND deleted_scope IS NULL;", string(about), raw, messageID)
+		return err
+	})
+}
+
 // SetRaw keeps a message as it went out.
 func (s *AccountStore) SetRaw(messageID string, raw []byte) error {
 	return s.write(func(tx *sql.Tx) error {

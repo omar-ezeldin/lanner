@@ -140,7 +140,28 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 			do()
 		}
 	}
+	// A copy that came before its message stands alone until that is here
+	var alone func(copied domain.MessageRecord)
+	alone = func(copied domain.MessageRecord) {
+		wait(false, copied.CopyOf, false, func(acc *managedAccount) {
+			copied.ChatID, copied.SenderID = acc.now(copied.ChatID), acc.now(copied.SenderID)
+			if done, _ := m.takeCopy(acc, copied); done {
+				deleted(copied.ChatID, copied.ID, "me", nil)
+			} else if of, err := acc.store.GetMessage(copied.CopyOf); err == nil && isLine(of) {
+				alone(copied)
+			}
+		})
+	}
 	c.OnMessage = func(msg domain.MessageRecord) error {
+		if msg.CopyOf != "" {
+			if acc, err := m.getAccount(accountID); err == nil {
+				msg.AccountID = accountID
+				if done, err := m.takeCopy(acc, msg); done || err != nil {
+					return err
+				}
+				defer alone(msg)
+			}
+		}
 		if err := came(msg); err != nil {
 			return err
 		}
@@ -158,8 +179,21 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 		return nil
 	}
 	c.OnHistory = func(h store.History, progress int) {
+		var copies, gone []domain.MessageRecord
+		if acc, err := m.getAccount(accountID); err == nil {
+			h.Messages, copies, gone = m.takeCopies(acc, h.Messages)
+		}
 		history(h, progress)
 		if acc, err := m.getAccount(accountID); err == nil {
+			for _, one := range gone {
+				// From before Lanner knew that it is a copy
+				if was, err := acc.store.GetMessage(one.ID); err == nil && !was.Deleted {
+					deleted(was.ChatID, one.ID, "me", nil)
+				}
+			}
+			for _, one := range copies {
+				alone(one)
+			}
 			for _, msg := range h.Messages {
 				follow(acc, msg.ID)
 			}

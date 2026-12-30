@@ -506,6 +506,9 @@ type MessageRecord struct {
 	SenderJID string `json:"-"`
 	// Raw is the message as WhatsApp sent it, kept for what has a file: to load, quote and forward it.
 	Raw []byte `json:"-"`
+	// CopyOf is the message this is only another copy of. Sharper: the better one of the two.
+	CopyOf  string `json:"-"`
+	Sharper bool   `json:"-"`
 }
 
 // MessageExtra is what is kept as one JSON value beside a message's own columns.

@@ -393,7 +393,7 @@ func (a *WhatsmeowAdapter) handleHistory(ctx context.Context, data *waHistorySyn
 			}
 			if !rec.FromMe {
 				rec.Status = domain.MessageStatusRead
-				if unread > 0 {
+				if unread > 0 && rec.CopyOf == "" {
 					rec.Status = domain.MessageStatusDelivered
 					unread--
 				}
@@ -527,6 +527,9 @@ func (a *WhatsmeowAdapter) record(ctx context.Context, evt *events.Message, msg 
 	ci, ok := a.fill(&rec, msg)
 	if !ok {
 		return rec, false
+	}
+	if rec.Media != nil {
+		rec.CopyOf, rec.Sharper = copyOf(msg, msg.GetAssociatedChildMessage().GetMessage())
 	}
 	if ci != nil {
 		if rec.ViewOnce == "" {

@@ -1,6 +1,7 @@
 package wa
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -41,7 +42,7 @@ func (m *Manager) File(ctx context.Context, accountID, msgID string) (path, mime
 	if err != nil {
 		return "", "", "", err
 	}
-	for range 2 {
+	for range 3 {
 		f, err := acc.store.MessageFile(msgID)
 		if err != nil {
 			return "", "", "", mapStoreErr(err)
@@ -86,6 +87,11 @@ func (m *Manager) File(ctx context.Context, accountID, msgID string) (path, mime
 			data, err := phone.Download(withProgress(ctx, percent(func(p int) { tell(p, "") })), msg, f.Raw)
 			if err != nil {
 				return err
+			}
+			// The sharp copy came meanwhile: that is its file now
+			if acc.store.HasMessage(msgID) && !bytes.Equal(acc.store.Raw(msgID), f.Raw) {
+				here = true
+				return nil
 			}
 			_, err = acc.putFile(msgID, data, f.Mime, f.Name)
 			here = err == nil
