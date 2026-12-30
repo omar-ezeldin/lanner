@@ -136,6 +136,23 @@ func (s *AccountStore) HasMessage(id string) bool {
 	return s.db.QueryRow("SELECT 1 FROM messages WHERE id = ?;", id).Scan(&one) == nil
 }
 
+// Lines are the messages of the program itself that say this.
+func (s *AccountStore) Lines(body string) map[string]bool {
+	out := map[string]bool{}
+	rows, err := s.db.Query("SELECT id FROM messages WHERE kind = 'system' AND body = ?;", body)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 // AddChat makes a chat that nothing is written in yet; one that exists stays as it is.
 func (s *AccountStore) AddChat(c domain.ChatSummary, listed bool) error {
 	return s.write(func(tx *sql.Tx) error {
@@ -595,6 +612,10 @@ func (s *AccountStore) MoveChat(from string, to domain.ChatSummary) error {
 		return err
 	}
 	to.LastActivityAt = old.LastActivityAt
+	archived := "chats.is_archived AND o.is_archived"
+	if !s.HasChat(to.ID) {
+		archived = "o.is_archived" // it has no word of its own yet
+	}
 	if err := s.AddChat(to, !old.IsNew); err != nil {
 		return err
 	}
@@ -612,10 +633,14 @@ func (s *AccountStore) MoveChat(from string, to domain.ChatSummary) error {
 			// Its own word comes first, what it doesn't know comes from the old one
 			`UPDATE chats SET (draft_text, is_pinned, is_archived, is_muted, muted_until) =
 				(SELECT iif(chats.draft_text = '', o.draft_text, chats.draft_text), max(chats.is_pinned, o.is_pinned),
-					iif(chats.is_new, o.is_archived, chats.is_archived AND o.is_archived), max(chats.is_muted, o.is_muted), coalesce(chats.muted_until, o.muted_until)
+					iif(chats.is_new, o.is_archived, ` + archived + `), max(chats.is_muted, o.is_muted),
+					iif((chats.is_muted AND chats.muted_until IS NULL) OR (o.is_muted AND o.muted_until IS NULL), NULL,
+						nullif(max(iif(chats.is_muted, chats.muted_until, ''), iif(o.is_muted, o.muted_until, '')), ''))
 				FROM chats o WHERE o.id = ?1)
 				WHERE id = ?2 AND EXISTS (SELECT 1 FROM chats WHERE id = ?1);`,
 			"UPDATE messages SET sender_id = ?2 WHERE sender_id = ?1;",
+			"UPDATE OR REPLACE message_reactions SET sender_id = ?2 WHERE sender_id = ?1;",
+			"UPDATE OR REPLACE receipts SET person_id = ?2 WHERE person_id = ?1;",
 			`UPDATE chats SET unread_count = unread_count + COALESCE((SELECT unread_count FROM chats WHERE id = ?1), 0) WHERE id = ?2;`,
 			`UPDATE chats SET (last_message_id, last_activity_at) =
 				(SELECT id, created_at FROM messages WHERE chat_id = ?2 ORDER BY created_at DESC, rowid DESC LIMIT 1)

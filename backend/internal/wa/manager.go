@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -140,6 +141,10 @@ type managedAccount struct {
 	syncTimer *time.Timer
 	readsMu   sync.Mutex // the senders are told once
 	later     later
+	// Ticks, reads and "deleted for me": there are many of them, and they must not push a take-back out
+	small  later
+	readTo sync.Map // chat -> how far it was read on the phone
+	moves  sync.Map // the address a chat had -> the one it has
 
 	channelsAt     atomic.Int64 // when WhatsApp was last asked which ones are followed
 	channelsFilled atomic.Bool
@@ -515,6 +520,7 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 			} else {
 				// Whoever answers on the phone has read it there
 				_ = acc.store.MarkReadUntil(msg.ChatID, msg.CreatedAt)
+				_ = acc.store.ChangeExtra(msg.ChatID, func(e *domain.ChatExtra) { e.MarkedUnread = false })
 			}
 			stored, err := acc.store.GetMessage(msg.ID)
 			if err != nil {
@@ -549,12 +555,13 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 			if err != nil || !acc.mayChange(chatID, msgID, by, false) {
 				return
 			}
-			updated, err := acc.store.EditMessage(chatID, msgID, newText)
-			if err != nil {
+			// The newest one counts, not the one that came last
+			if now, err := acc.store.GetMessage(msgID); err == nil && editedAt != "" && now.EditedAt > editedAt {
 				return
 			}
-			if editedAt != "" {
-				updated.EditedAt = editedAt
+			updated, err := acc.store.EditMessageAt(chatID, msgID, newText, editedAt)
+			if err != nil {
+				return
 			}
 			m.Emit(domain.TransportEvent{
 				Type:      "message.updated",
@@ -578,6 +585,9 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 			}
 			if scope == "" {
 				scope = "everyone"
+			}
+			if scope == "me" {
+				_ = acc.store.ReadOne(chatID, msgID) // nothing left to read
 			}
 			updated, err := acc.store.DeleteMessage(chatID, msgID, scope)
 			if err != nil {
@@ -952,6 +962,9 @@ func (m *Manager) MarkRead(accountID, chatID, upToMessageID string) error {
 		return mapStoreErr(err)
 	}
 	_ = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) { e.MarkedUnread = false })
+	// Only of what was read: not of the newer ones
+	still, _ := acc.store.UnreadIncoming(chatID)
+	unread = slices.DeleteFunc(unread, func(u store.Unread) bool { return slices.Contains(still, u) })
 	// Kept until the senders know: there may be no connection now
 	if !m.Quiet() {
 		_ = acc.store.KeepReads(chatID, unread)

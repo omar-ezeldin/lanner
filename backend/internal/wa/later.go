@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
+	"github.com/omar-ezeldin/lanner/backend/internal/store"
 )
 
 // mostLater is for how many messages changes are kept. Of old ones that never come, the oldest give way.
@@ -45,47 +46,140 @@ func (l *later) take(id string) []func() {
 	return do
 }
 
-// letChangesWait has edits, reactions and take-backs wait for their message.
+func isLine(msg domain.MessageRecord) bool {
+	return msg.Kind == domain.MessageKindSystem && msg.Body == waitingText && !msg.Deleted
+}
+
+// now is the address a chat has by now.
+func (a *managedAccount) now(chatID string) string {
+	if to, ok := a.moves.Load(chatID); ok {
+		return to.(string)
+	}
+	return chatID
+}
+
+// readLater is for a message that was read on the phone and isn't here yet, or can't be read here yet.
+func (m *Manager) readLater(acc *managedAccount, id string) {
+	acc.small.keep(id, func() {
+		msg, err := acc.store.GetMessage(id)
+		if err != nil {
+			return
+		}
+		_ = acc.store.MarkReadUntil(msg.ChatID, msg.CreatedAt)
+		m.emitChat(acc, msg.ChatID)
+		m.emitAccount(acc)
+		if isLine(msg) {
+			m.readLater(acc, id)
+		}
+	})
+}
+
+// letChangesWait has edits, reactions, pins, ticks and take-backs wait for their message.
 func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
-	came, edited, deleted, reacted := c.OnMessage, c.OnMessageEdited, c.OnMessageDeleted, c.OnReaction
+	came, history := c.OnMessage, c.OnHistory
+	edited, deleted, reacted, pinned, got := c.OnMessageEdited, c.OnMessageDeleted, c.OnReaction, c.OnPin, c.OnPersonReceipt
 	// A line in its place can be taken back, but not be changed
-	wait := func(id string, lineWillDo bool, do func()) bool {
+	wait := func(small bool, id string, lineWillDo bool, do func(acc *managedAccount)) bool {
 		acc, err := m.getAccount(accountID)
 		if err != nil {
 			return false
 		}
-		msg, err := acc.store.GetMessage(id)
-		if err == nil && (lineWillDo || msg.Kind != domain.MessageKindSystem || msg.Body != waitingText || msg.Deleted) {
+		missing := func() bool {
+			msg, err := acc.store.GetMessage(id)
+			return err != nil || !lineWillDo && isLine(msg)
+		}
+		if !missing() {
 			return false
 		}
-		acc.later.keep(id, do)
-		return true
-	}
-	c.OnMessage = func(msg domain.MessageRecord) {
-		came(msg)
-		if acc, err := m.getAccount(accountID); err == nil {
-			for _, do := range acc.later.take(msg.ID) {
+		in := &acc.later
+		if small {
+			in = &acc.small
+		}
+		in.keep(id, func() { do(acc) })
+		// It may have come between the look and the note
+		if !missing() {
+			for _, do := range in.take(id) {
 				do()
 			}
 		}
+		return true
+	}
+	follow := func(acc *managedAccount, id string) {
+		for _, do := range append(acc.later.take(id), acc.small.take(id)...) {
+			do()
+		}
+	}
+	c.OnMessage = func(msg domain.MessageRecord) {
+		came(msg)
+		acc, err := m.getAccount(accountID)
+		if err != nil {
+			return
+		}
+		// Read on the phone before it came here
+		if to, ok := acc.readTo.Load(msg.ChatID); ok && !msg.FromMe && msg.CreatedAt <= to.(string) {
+			_ = acc.store.MarkReadUntil(msg.ChatID, to.(string))
+			m.emitChat(acc, msg.ChatID)
+			m.emitAccount(acc)
+		}
+		follow(acc, msg.ID)
+	}
+	c.OnHistory = func(h store.History, progress int) {
+		history(h, progress)
+		if acc, err := m.getAccount(accountID); err == nil {
+			for _, msg := range h.Messages {
+				follow(acc, msg.ID)
+			}
+		}
+	}
+	// Whoever wrote it may have another address by then too
+	same := func(acc *managedAccount, by []string) []string {
+		all := slices.Clone(by)
+		for _, one := range by {
+			all = append(all, acc.now(one))
+		}
+		return all
 	}
 	var edit func(chatID, msgID, text, at string, by []string)
 	edit = func(chatID, msgID, text, at string, by []string) {
-		if !wait(msgID, false, func() { edit(chatID, msgID, text, at, by) }) {
+		if !wait(false, msgID, false, func(acc *managedAccount) { edit(acc.now(chatID), msgID, text, at, same(acc, by)) }) {
 			edited(chatID, msgID, text, at, by)
 		}
 	}
 	var gone func(chatID, msgID, scope string, by []string)
 	gone = func(chatID, msgID, scope string, by []string) {
-		if !wait(msgID, true, func() { gone(chatID, msgID, scope, by) }) {
+		if !wait(scope == "me", msgID, true, func(acc *managedAccount) { gone(acc.now(chatID), msgID, scope, same(acc, by)) }) {
 			deleted(chatID, msgID, scope, by)
 		}
 	}
 	var react func(chatID, msgID string, r domain.Reaction)
 	react = func(chatID, msgID string, r domain.Reaction) {
-		if !wait(msgID, false, func() { react(chatID, msgID, r) }) {
-			reacted(chatID, msgID, r)
+		if wait(false, msgID, false, func(acc *managedAccount) {
+			r.SenderID = acc.now(r.SenderID)
+			react(acc.now(chatID), msgID, r)
+		}) {
+			return
+		}
+		if acc, err := m.getAccount(accountID); err == nil {
+			if msg, err := acc.store.GetMessage(msgID); err == nil && msg.Deleted {
+				return
+			}
+		}
+		reacted(chatID, msgID, r)
+	}
+	var pin func(chatID, msgID string, on bool)
+	pin = func(chatID, msgID string, on bool) {
+		if !wait(false, msgID, false, func(acc *managedAccount) { pin(acc.now(chatID), msgID, on) }) {
+			pinned(chatID, msgID, on)
 		}
 	}
-	c.OnMessageEdited, c.OnMessageDeleted, c.OnReaction = edit, gone, react
+	var tick func(chatID string, r store.Receipt)
+	tick = func(chatID string, r store.Receipt) {
+		if !wait(true, r.MessageID, true, func(acc *managedAccount) {
+			r.PersonID = acc.now(r.PersonID)
+			tick(acc.now(chatID), r)
+		}) {
+			got(chatID, r)
+		}
+	}
+	c.OnMessageEdited, c.OnMessageDeleted, c.OnReaction, c.OnPin, c.OnPersonReceipt = edit, gone, react, pin, tick
 }

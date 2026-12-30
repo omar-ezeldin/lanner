@@ -99,19 +99,19 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) {
 		}
 	case *events.DeleteForMe:
 		if a.callbacks.OnMessageDeleted != nil {
-			a.callbacks.OnMessageDeleted(a.known(ctx, evt.ChatJID, types.EmptyJID).String(), evt.MessageID, "me", nil)
+			a.callbacks.OnMessageDeleted(a.here(ctx, evt.ChatJID, types.EmptyJID).String(), evt.MessageID, "me", nil)
 		}
 	case *events.MarkChatAsRead:
 		if a.callbacks.OnReadElsewhere != nil && !evt.FromFullSync {
-			a.callbacks.OnReadElsewhere(a.known(ctx, evt.JID, types.EmptyJID).String(), evt.Action.GetRead(), wentTo(evt.Action.GetMessageRange(), evt.Timestamp), nil)
+			a.callbacks.OnReadElsewhere(a.here(ctx, evt.JID, types.EmptyJID).String(), evt.Action.GetRead(), wentTo(evt.Action.GetMessageRange(), evt.Timestamp), nil)
 		}
 	case *events.ClearChat:
 		if a.callbacks.OnChatGone != nil && !evt.FromFullSync {
-			a.callbacks.OnChatGone(a.known(ctx, evt.JID, types.EmptyJID).String(), false, wentTo(evt.Action.GetMessageRange(), evt.Timestamp))
+			a.callbacks.OnChatGone(a.here(ctx, evt.JID, types.EmptyJID).String(), false, wentTo(evt.Action.GetMessageRange(), evt.Timestamp))
 		}
 	case *events.DeleteChat:
 		if a.callbacks.OnChatGone != nil && !evt.FromFullSync {
-			a.callbacks.OnChatGone(a.known(ctx, evt.JID, types.EmptyJID).String(), true, wentTo(evt.Action.GetMessageRange(), evt.Timestamp))
+			a.callbacks.OnChatGone(a.here(ctx, evt.JID, types.EmptyJID).String(), true, wentTo(evt.Action.GetMessageRange(), evt.Timestamp))
 		}
 	case *events.MediaRetry:
 		if ch, ok := a.retries.LoadAndDelete(evt.MessageID); ok {
@@ -137,7 +137,7 @@ func wentTo(r *waSyncAction.SyncActionMessageRange, at time.Time) string {
 
 func (a *WhatsmeowAdapter) moved(ctx context.Context, jid types.JID, full bool) {
 	if !full && a.callbacks.OnPlace != nil {
-		a.callbacks.OnPlace(a.known(ctx, jid, types.EmptyJID).String())
+		a.callbacks.OnPlace(a.here(ctx, jid, types.EmptyJID).String())
 	}
 }
 
@@ -161,6 +161,19 @@ func (a *WhatsmeowAdapter) sameChat(ctx context.Context, was, now types.JID, nam
 	if from := was.ToNonAD(); from.Server == types.HiddenUserServer && from != now && a.callbacks.OnSameChat != nil {
 		a.callbacks.OnSameChat(from.String(), a.chatWith(ctx, now, name))
 	}
+}
+
+// here is the address Lanner uses for a chat. What still stands under the hidden one is brought there first: the number
+// may have become known long after the last message.
+func (a *WhatsmeowAdapter) here(ctx context.Context, jid, alt types.JID) types.JID {
+	now := a.known(ctx, jid, alt)
+	a.sameChat(ctx, jid, now, "")
+	for _, other := range a.addresses(ctx, now) {
+		if other != jid {
+			a.sameChat(ctx, other, now, "")
+		}
+	}
+	return now
 }
 
 func ignored(chat types.JID) bool {
@@ -212,7 +225,7 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 				if ms := pm.GetTimestampMS(); ms > 0 {
 					at = time.UnixMilli(ms)
 				}
-				if rec, ok := a.record(ctx, evt, pm.GetEditedMessage()); ok && rec.Body != "" {
+				if rec, ok := a.record(ctx, evt, inside(pm.GetEditedMessage())); ok && rec.Body != "" {
 					a.callbacks.OnMessageEdited(chat, id, rec.Body, domain.FormatTimestamp(at), by)
 				}
 			}
@@ -249,6 +262,14 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 	if rec, ok := a.line(ctx, evt, msg); ok && a.callbacks.OnMessage != nil {
 		a.callbacks.OnMessage(rec)
 	}
+}
+
+// inside is a document with a caption without its cover.
+func inside(msg *waE2E.Message) *waE2E.Message {
+	if doc := msg.GetDocumentWithCaptionMessage().GetMessage(); doc != nil {
+		return doc
+	}
+	return msg
 }
 
 // unlocked is what a message says. Newer phones lock a change to a message with the key that came with the message itself.
@@ -340,7 +361,7 @@ func (a *WhatsmeowAdapter) handleHistory(ctx context.Context, data *waHistorySyn
 			continue
 		}
 		alt, _ := types.ParseJID(conv.GetPnJID())
-		at := a.known(ctx, jid, alt)
+		at := a.here(ctx, jid, alt)
 		if name := conv.GetUsername(); name != "" {
 			a.usernames.put(at, name)
 		}
@@ -394,14 +415,21 @@ func (a *WhatsmeowAdapter) oldMessage(ctx context.Context, jid, chat types.JID, 
 	ok := false
 	if evt.Message != nil {
 		// Not unwrapped once more: of an edited one that would give the change, not what it says now
-		rec, ok = a.line(ctx, evt, evt.Message)
+		rec, ok = a.line(ctx, evt, inside(evt.Message))
 	}
 	if wm.GetMessageStubType() == waWeb.WebMessageInfo_REVOKE {
 		rec, ok = a.head(ctx, evt), true
 		rec.Deleted, rec.DeletedScope = true, "everyone"
 	}
-	if !ok {
+	// One without an id would take the whole piece with it
+	if !ok || rec.ID == "" {
 		return none, nil, false
+	}
+	if change := wm.GetMessage().GetEditedMessage().GetMessage().GetProtocolMessage(); change != nil && !rec.Deleted {
+		rec.EditedAt = rec.CreatedAt
+		if ms := change.GetTimestampMS(); ms > 0 {
+			rec.EditedAt = domain.FormatTimestamp(time.UnixMilli(ms))
+		}
 	}
 	rec.ChatID = chat.String()
 	rec.IsStarred = wm.GetStarred()

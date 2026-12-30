@@ -37,6 +37,7 @@ func (a *WhatsmeowAdapter) notYet(ctx context.Context, evt *events.Undecryptable
 	if evt.DecryptFailMode == events.DecryptFailHide || ignored(evt.Info.Chat) || evt.Info.ID == "" || a.callbacks.OnMessage == nil {
 		return
 	}
+	a.sameChat(ctx, evt.Info.Chat, a.chatOf(ctx, evt.Info.MessageSource), evt.Info.PushName)
 	rec := a.head(ctx, &events.Message{Info: evt.Info})
 	rec.Kind, rec.Body = domain.MessageKindSystem, waitingText
 	if evt.UnavailableType == events.UnavailableTypeViewOnce {

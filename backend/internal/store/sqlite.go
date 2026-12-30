@@ -1057,6 +1057,21 @@ func (s *AccountStore) MarkReadUntil(chatID, at string) error {
 	})
 }
 
+// ReadOne takes one message out of what is unread.
+func (s *AccountStore) ReadOne(chatID, messageID string) error {
+	return s.write(func(tx *sql.Tx) error {
+		res, err := tx.Exec("UPDATE messages SET status = 'read' WHERE id = ? AND chat_id = ? AND from_me = 0 AND status != 'read';", messageID, chatID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		_, err = tx.Exec("UPDATE chats SET unread_count = max(0, unread_count - 1) WHERE id = ?;", chatID)
+		return err
+	})
+}
+
 // stillUnread is a chat's number after some of its messages were read or taken away.
 const stillUnread = "min(unread_count, (SELECT COUNT(*) FROM messages m WHERE m.chat_id = chats.id AND m.from_me = 0 AND m.status != 'read'))"
 
@@ -1450,6 +1465,11 @@ ORDER BY created_at ASC, rowid ASC;`, chatID)
 
 // EditMessage updates a message's body, bidi dir, search_body, and edited_at timestamp.
 func (s *AccountStore) EditMessage(chatID, messageID, newText string) (domain.MessageRecord, error) {
+	return s.EditMessageAt(chatID, messageID, newText, "")
+}
+
+// EditMessageAt is for a change made elsewhere; "" is now.
+func (s *AccountStore) EditMessageAt(chatID, messageID, newText, editedAt string) (domain.MessageRecord, error) {
 	trimmed := strings.TrimSpace(newText)
 	if trimmed == "" {
 		return domain.MessageRecord{}, fmt.Errorf("%w: edited text cannot be empty", ErrValidation)
@@ -1485,7 +1505,9 @@ func (s *AccountStore) EditMessage(chatID, messageID, newText string) (domain.Me
 	}
 	dir := text.DetectDirection(trimmed)
 	searchBody := text.NormalizeSearchText(strings.Join(searchParts, " "))
-	editedAt := nowISO()
+	if editedAt == "" {
+		editedAt = nowISO()
+	}
 
 	_, err := s.db.Exec(`
 UPDATE messages

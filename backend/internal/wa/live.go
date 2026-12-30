@@ -298,8 +298,14 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 	}
 	c.OnHistory = func(h store.History, progress int) {
 		with(func(acc *managedAccount) {
+			lines := acc.store.Lines(waitingText)
 			if err := acc.store.AddHistory(h); err != nil {
 				return
+			}
+			for _, msg := range h.Messages {
+				if lines[msg.ID] {
+					_ = acc.store.UpsertMessage(msg) // the line in its place gives way
+				}
 			}
 			progress = max(0, min(progress, 100))
 			acc.mu.Lock()
@@ -427,13 +433,25 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 	}
 	c.OnReadElsewhere = func(chatID string, read bool, until string, msgIDs []string) {
 		with(func(acc *managedAccount) {
-			for i, id := range msgIDs {
-				if msg, err := acc.store.GetMessage(id); err == nil && (i == 0 || msg.CreatedAt > until) {
-					until = msg.CreatedAt
+			// By the messages, as far as they are here: the time of a receipt is later than theirs
+			last := ""
+			for _, id := range msgIDs {
+				msg, err := acc.store.GetMessage(id)
+				if err == nil {
+					last = max(last, msg.CreatedAt)
 				}
+				if err != nil || isLine(msg) {
+					m.readLater(acc, id)
+				}
+			}
+			if last != "" {
+				until = last
 			}
 			if read {
 				_ = acc.store.MarkReadUntil(chatID, until)
+				if to, _ := acc.readTo.Load(chatID); (last != "" || len(msgIDs) == 0) && (to == nil || to.(string) < until) {
+					acc.readTo.Store(chatID, until)
+				}
 			}
 			_ = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) { e.MarkedUnread = !read })
 			m.emitChat(acc, chatID)
@@ -460,6 +478,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 	}
 	c.OnSameChat = func(oldID string, chat domain.ChatSummary) {
 		with(func(acc *managedAccount) {
+			acc.moves.Store(oldID, chat.ID)
 			if !acc.store.HasChat(oldID) {
 				return
 			}
@@ -897,8 +916,8 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 			one = now
 		}
 		one = acc.withQuotes([]domain.MessageRecord{one})[0]
-		m.Emit(domain.TransportEvent{Type: kind, AccountID: input.AccountID, ChatID: input.ChatID, ClientTempID: input.ClientTempID, Message: &one})
-		m.emitChat(acc, input.ChatID)
+		m.Emit(domain.TransportEvent{Type: kind, AccountID: input.AccountID, ChatID: one.ChatID, ClientTempID: input.ClientTempID, Message: &one})
+		m.emitChat(acc, one.ChatID)
 	}
 
 	if !phone.IsConnected() {
