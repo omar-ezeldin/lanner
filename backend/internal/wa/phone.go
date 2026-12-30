@@ -289,6 +289,11 @@ func (a *WhatsmeowAdapter) handleConnection(raw any) {
 		go a.loadGroups(context.Background())
 	case *events.Disconnected:
 		a.connected.Store(false)
+		// Only being linked: nobody tries again by itself, so the way to link it has to stay
+		if !a.IsLoggedIn() {
+			a.say(domain.ConnectionStateQRRequired, "")
+			return
+		}
 		a.say(domain.ConnectionStateReconnecting, "")
 	case *events.LoggedOut:
 		a.connected.Store(false)

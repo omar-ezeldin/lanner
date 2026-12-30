@@ -212,6 +212,10 @@ func (m *Manager) paired(accountID, number string) {
 	}
 	zero := 0
 	acc := m.accounts[accountID]
+	if acc == nil && l.fresh == nil {
+		m.mu.Unlock() // taken away meanwhile
+		return
+	}
 	if acc == nil {
 		acc = l.fresh
 		acc.client = l.cli
