@@ -300,6 +300,13 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 		with(func(acc *managedAccount) {
 			lines := acc.store.Lines(waitingText)
 			if err := acc.store.AddHistory(h); err != nil {
+				if store.MayPass(err) {
+					// The library has it deleted at WhatsApp in any case, so it waits here for room
+					acc.mu.Lock()
+					acc.pieces = append(acc.pieces, func() { c.OnHistory(h, progress) })
+					acc.mu.Unlock()
+					c.OnHeldBack(true)
+				}
 				return
 			}
 			for _, msg := range h.Messages {

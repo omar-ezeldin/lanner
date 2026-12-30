@@ -166,6 +166,29 @@ func (m *Manager) tellReads(acc *managedAccount) {
 	}
 }
 
+// historyAgain stores the old chats there was no room for. What still doesn't fit waits on.
+func (m *Manager) historyAgain(acc *managedAccount) {
+	acc.mu.Lock()
+	all := acc.pieces
+	acc.pieces = nil
+	acc.mu.Unlock()
+	if len(all) == 0 {
+		return
+	}
+	for _, again := range all {
+		again()
+	}
+	acc.mu.Lock()
+	done := len(acc.pieces) == 0
+	if done {
+		acc.summary.HeldBack = false
+	}
+	acc.mu.Unlock()
+	if done {
+		m.emitAccount(acc)
+	}
+}
+
 // endPins takes down what was pinned for a day, a week or a month: WhatsApp says nothing when that is over.
 func (m *Manager) endPins(acc *managedAccount) {
 	over, _ := acc.store.EndPins()
@@ -193,6 +216,7 @@ func (m *Manager) endMutes() {
 			}
 			over, _ := acc.store.EndMutes()
 			m.endPins(acc)
+			m.historyAgain(acc)
 			acc.work.Done()
 			m.dropFiles(acc)
 			if again, ok := acc.getClient().(interface{ AskAgain(context.Context) }); ok {

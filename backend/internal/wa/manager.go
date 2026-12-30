@@ -131,6 +131,7 @@ type accountRegistry struct {
 }
 
 type managedAccount struct {
+	pieces   []func() // of the history, that couldn't be stored yet; under mu
 	handed   sync.Map // file -> when it was handed over for a message that isn't written down yet
 	dropping sync.Mutex
 	uploads  atomic.Int32
