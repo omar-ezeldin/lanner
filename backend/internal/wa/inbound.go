@@ -424,7 +424,12 @@ func (a *WhatsmeowAdapter) oldMessage(ctx context.Context, jid, chat types.JID, 
 	if change := wm.GetMessage().GetEditedMessage().GetMessage().GetProtocolMessage(); change != nil && !rec.Deleted {
 		rec.EditedAt = rec.CreatedAt
 		if ms := change.GetTimestampMS(); ms > 0 {
-			rec.EditedAt = domain.FormatTimestamp(time.UnixMilli(ms))
+			// The phone's clock may be ahead, and then the next change would look older than this one
+			at, now := time.UnixMilli(ms), time.Now().Truncate(time.Second)
+			if at.After(now) {
+				at = now
+			}
+			rec.EditedAt = domain.FormatTimestamp(at)
 		}
 	}
 	rec.ChatID = chat.String()

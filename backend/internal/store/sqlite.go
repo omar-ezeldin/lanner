@@ -43,6 +43,9 @@ type AccountStore struct {
 	dbPath     string
 	db         *sql.DB
 	writeMu    sync.Mutex
+
+	historyMu sync.Mutex
+	oldest    map[string]string // chat -> how far back its history has come since the start
 }
 
 // Open opens (and migrates if needed) the per-account SQLite database in WAL mode.

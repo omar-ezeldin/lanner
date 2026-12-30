@@ -95,13 +95,19 @@ ON CONFLICT(id) DO NOTHING;`)
 	}
 
 	fresh := make([]domain.MessageRecord, 0, len(h.Messages))
-	room := map[string]int{}
+	room, back := map[string]int{}, map[string]string{}
+	s.historyMu.Lock()
+	defer s.historyMu.Unlock()
 	for _, m := range h.Messages {
 		if s.HasMessage(m.ID) {
 			continue
 		}
-		// Every piece says how many are unread in all: only as many as aren't here yet can be among these
-		if !m.FromMe && m.Status != domain.MessageStatusRead {
+		if at := back[m.ChatID]; at == "" || m.CreatedAt < at {
+			back[m.ChatID] = m.CreatedAt
+		}
+		// Every piece says how many are unread in all, and counts them from its own newest. Of one that goes further
+		// back than an earlier piece, only as many can be unread as aren't here yet.
+		if at := s.oldest[m.ChatID]; !m.FromMe && m.Status != domain.MessageStatusRead && m.CreatedAt < at {
 			n, known := room[m.ChatID]
 			if !known {
 				if err := s.db.QueryRow(`SELECT unread_count - (SELECT COUNT(*) FROM messages m
@@ -124,6 +130,14 @@ ON CONFLICT(id) DO NOTHING;`)
 			return err
 		}
 		fresh = fresh[n:]
+	}
+	if s.oldest == nil {
+		s.oldest = map[string]string{}
+	}
+	for chat, at := range back {
+		if was := s.oldest[chat]; was == "" || at < was {
+			s.oldest[chat] = at
+		}
 	}
 
 	return s.write(func(tx *sql.Tx) error {
