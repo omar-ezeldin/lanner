@@ -470,6 +470,34 @@ describe('AppShell', () => {
     });
   });
 
+  it('says that a message is missing only in the chat it was looked for in', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const store = useLannerStore.getState;
+    const look = async () => {
+      const box = screen.getByRole('searchbox', { name: /search chats and messages/i });
+      await user.clear(box);
+      await user.type(box, 'old monitor');
+      await user.click(await screen.findByRole('button', { name: /youssef.*old monitor/i }));
+    };
+    const { loadUntil } = store();
+    const asked: ((there: boolean) => void)[] = [];
+    useLannerStore.setState({ loadUntil: () => new Promise<boolean>((r) => void asked.push(r)) });
+    await look();
+    const found = 'chat-youssef';
+    await waitFor(() => expect(asked).toHaveLength(1));
+    const other = store().chats.find((c) => c.id !== found)!.id;
+    await act(async () => store().selectChat(other));
+    await act(async () => asked[0]!(false));
+    expect(store().notice).toBeNull();
+    await look();
+    await waitFor(() => expect(asked).toHaveLength(2));
+    expect(store().activeChatId).toBe(found);
+    await act(async () => asked[1]!(false));
+    expect(store().notice?.text).toMatch(/isn’t here/);
+    useLannerStore.setState({ loadUntil });
+  });
+
   it('opens the right-click context menu on a message bubble and closes on Escape', async () => {
     const user = userEvent.setup();
     renderShell();
