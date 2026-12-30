@@ -94,6 +94,8 @@ interface ComposerProps {
 }
 
 /** Files and text that didn't go out while another chat was open: they wait for theirs. */
+/** As many as go out in one go. */
+const MOST_FILES = 10;
 const notSent = new Map<string, { files: Attached[]; text: string; change?: MessageRecord }>();
 
 export function Composer({ chatId, away = false, onHeightChange, onShowMessage, dropped, onDroppedTaken }: ComposerProps) {
@@ -109,6 +111,11 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const [plusAt, setPlusAt] = useState<MenuPoint | null>(null);
   const [emojiAt, setEmojiAt] = useState<MenuPoint | null>(null);
   const [attached, setAttached] = useState<Attached[]>([]);
+  /** How many there are, also between two pictures of the box. */
+  const attachedNow = useRef(0);
+  useEffect(() => {
+    attachedNow.current = attached.length;
+  }, [attached]);
   /** The attached photo that is being drawn on. */
   const [editing, setEditing] = useState<number | null>(null);
   const [recordingMs, setRecordingMs] = useState(0);
@@ -118,7 +125,9 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const [voiceOnce, setVoiceOnce] = useState(false);
   const recordingRef = useRef<HTMLDivElement>(null);
   const sendingVoice = useRef(false);
-  const sendingFrom = useRef(new Set<string>());
+  /** The chats something is just leaving from. */
+  const sendingText = useRef(new Set<string>());
+  const sendingFiles = useRef(new Set<string>());
   const previews = useRef(new Map<number, Promise<FilePreview | null>>());
   /** Empty while the browser asks for the microphone. */
   const [recorder, setRecorder] = useState<Recorder | null>(null);
@@ -508,13 +517,21 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       // Another chat was opened while they were read
       if (useLannerStore.getState().activeChatId !== chatId) return;
       // One more beside those that can be opened once is meant the same way
+      const room = Math.max(0, MOST_FILES - attachedNow.current);
+      const over = read.slice(room);
+      if (over.length > 0) {
+        over.forEach(release);
+        showNotice(`${MOST_FILES} files at once: ${over.length} ${over.length === 1 ? 'was' : 'were'} left out`);
+      }
+      const added = read.slice(0, room);
+      attachedNow.current += added.length;
       setAttached((now) => {
         const once = now.some((f) => f.once);
-        return [...now, ...read.map((f) => ({ ...f, once: once && canBeOnce(f) }))].slice(0, 10);
+        return [...now, ...added.map((f) => ({ ...f, once: once && canBeOnce(f) }))];
       });
       focusMessageBox();
       // The file is there at once, its first page follows
-      for (const one of read) {
+      for (const one of added) {
         if (one.kind !== 'document') continue;
         const drawn = previewOf(one).then((preview) => {
           if (preview) setAttached((now) => now.map((f) => (f.id === one.id ? { ...f, ...preview } : f)));
@@ -563,7 +580,9 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     const inBox = () => useLannerStore.getState().composer.draftByChat[chatId] ?? '';
     const text = withoutEmptyItem(inBox()).trim();
     if (!text && attached.length === 0) return;
-    if (!canSend || (isEditing && !text) || sendingFrom.current.has(chatId)) return;
+    if (!canSend || (isEditing && !text) || sendingText.current.has(chatId)) return;
+    // The same thing never twice, but words needn't wait for a large file that is handed over
+    if (sendingFiles.current.has(chatId) && (attached.length > 0 || isEditing)) return;
     emitPaused(chatId);
     focusMessageBox();
     let files = attached;
@@ -579,7 +598,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         const sent = sendMessage(text, { mentions: names, ...linked });
         setPlainLink(null);
         // A change to an old message stays in the box until it is made: once is enough
-        if (withoutEmptyItem(inBox()).trim() === text) sendingFrom.current.add(chatId);
+        if (withoutEmptyItem(inBox()).trim() === text) sendingText.current.add(chatId);
         await sent;
         return;
       }
@@ -590,7 +609,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       useLannerStore.getState().hideNotice();
       // The text goes with the first one, as its caption
       // Sent before the first page was drawn: a moment for it, then without
-      sendingFrom.current.add(chatId);
+      sendingFiles.current.add(chatId);
       files = await Promise.all(
         files.map(async (f) => {
           const drawn = previews.current.get(f.id);
@@ -657,7 +676,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       takeBack(left, words);
       showNotice('Couldn’t send it. Your message is still in the box.');
     } finally {
-      sendingFrom.current.delete(chatId);
+      (files.length > 0 ? sendingFiles : sendingText).current.delete(chatId);
     }
   };
 
