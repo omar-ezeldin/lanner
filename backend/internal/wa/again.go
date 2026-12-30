@@ -26,6 +26,7 @@ const (
 type heldBack struct {
 	mu     sync.Mutex
 	missed bool
+	last   time.Time // the newest miss
 	due    time.Time
 	pause  time.Duration
 }
@@ -33,29 +34,31 @@ type heldBack struct {
 func (g *heldBack) miss(now time.Time) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	quiet := now.Sub(g.last)
+	g.last = now
 	if g.missed {
 		return
 	}
 	g.missed = true
-	// Longer each time, so that a disk that stays full doesn't mean one connection after the other
+	// Longer each time, so that a disk that stays full doesn't mean one connection after the other. A short one again
+	// only when nothing was missed for a good while.
+	if quiet > 2*lastAgain {
+		g.pause = 0
+	}
 	g.pause = min(max(firstAgain, g.pause*2), lastAgain)
 	g.due = now.Add(g.pause)
 }
 
-// stored is for a message that could be written: the next pause is a short one again.
-func (g *heldBack) stored() {
+// connected is for a new connection that began then: what was missed before it comes with it. Messages may be here
+// before the library says that it is connected.
+func (g *heldBack) connected(since time.Time) (all bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if !g.missed {
-		g.pause = 0
+	if g.missed && !since.IsZero() && g.last.After(since) {
+		return false
 	}
-}
-
-// connected is for a new connection: what was missed comes with it.
-func (g *heldBack) connected() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	g.missed = false
+	return true
 }
 
 func (g *heldBack) isDue(now time.Time) bool {
@@ -69,7 +72,7 @@ func (a *WhatsmeowAdapter) AskAgain(ctx context.Context) {
 	if !a.held.isDue(time.Now()) || !a.IsConnected() || !canWrite(a.dir) {
 		return
 	}
-	a.held.connected()
+	a.held.connected(time.Now())
 	a.connected.Store(false)
 	a.cli.Disconnect()
 	if !a.isClosed() {
@@ -120,6 +123,15 @@ func (n noting) DoDecryptionTxn(ctx context.Context, do func(context.Context) er
 		return fmt.Errorf("%w: %w", whatsmeow.ErrEventBufferDB, err)
 	}
 	return err
+}
+
+// GetBufferedEvent looks whether a message was unlocked before. The library stops there on any error.
+func (n noting) GetBufferedEvent(ctx context.Context, hash [32]byte) (*wastore.BufferedEvent, error) {
+	was, err := n.EventBuffer.GetBufferedEvent(ctx, hash)
+	if err != nil {
+		n.miss()
+	}
+	return was, err
 }
 
 // noteMisses has to be called again after linking: the library puts its stores in place then.

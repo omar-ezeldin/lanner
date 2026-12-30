@@ -227,15 +227,17 @@ func TestThePausesGetLonger(t *testing.T) {
 		if g.isDue(now.Add(want*time.Minute-time.Second)) || !g.isDue(now.Add(want*time.Minute)) {
 			t.Fatalf("not after %d minutes", want)
 		}
-		g.connected()
+		g.connected(now.Add(time.Minute))
 		if g.isDue(now.Add(time.Hour)) {
 			t.Fatal("a new connection brings them")
 		}
 	}
-	g.stored()
-	g.miss(now)
-	if !g.isDue(now.Add(time.Minute)) {
-		t.Fatal("after one was stored it is a minute again")
+	g.miss(now.Add(time.Hour))
+	if !g.isDue(now.Add(time.Hour + time.Minute)) {
+		t.Fatal("after a quiet hour it is a minute again")
+	}
+	if g.connected(now.Add(time.Hour-time.Second)) || !g.isDue(now.Add(2*time.Hour)) {
+		t.Fatal("missed in this very connection")
 	}
 	if dir := t.TempDir(); !canWrite(dir) || canWrite(filepath.Join(dir, "nowhere")) {
 		t.Error("room")

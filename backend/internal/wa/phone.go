@@ -280,8 +280,9 @@ func (a *WhatsmeowAdapter) handleConnection(raw any) {
 		}
 	case *events.Connected:
 		a.connected.Store(true)
-		a.held.connected()
-		a.sayHeld(false) // what is still too much for the disk says so again
+		if a.held.connected(a.cli.LastSuccessfulConnect) {
+			a.sayHeld(false) // what is still too much for the disk says so again
+		}
 		a.say(domain.ConnectionStateConnected, "")
 		a.sayMe()
 		a.ShowOnline(context.Background())

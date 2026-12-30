@@ -33,7 +33,6 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) bool {
 			a.miss()
 			return false
 		}
-		a.held.stored()
 	case *events.Receipt:
 		a.handleReceipt(ctx, evt)
 	case *events.ChatPresence:

@@ -526,15 +526,15 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 					return err
 				}
 			}
-			if err := acc.store.UpsertMessage(msg); err != nil {
+			put := acc.store.UpsertMessage
+			// The line in its place was counted already
+			if !msg.FromMe && (!instead || before.Status == domain.MessageStatusRead) {
+				put = acc.store.AddUnread
+			}
+			if err := put(msg); err != nil {
 				return comeAgain(err)
 			}
-			if !msg.FromMe {
-				// The line in its place was counted already
-				if !instead || before.Status == domain.MessageStatusRead {
-					_ = acc.store.IncrementUnread(msg.ChatID)
-				}
-			} else {
+			if msg.FromMe {
 				// Whoever answers on the phone has read it there
 				_ = acc.store.MarkReadUntil(msg.ChatID, msg.CreatedAt)
 				_ = acc.store.ChangeExtra(msg.ChatID, func(e *domain.ChatExtra) { e.MarkedUnread = false })

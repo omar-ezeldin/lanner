@@ -1122,6 +1122,15 @@ func (s *AccountStore) UpsertMessage(msg domain.MessageRecord) error {
 
 // UpsertMessagesBatch inserts or updates multiple messages in a single transaction.
 func (s *AccountStore) UpsertMessagesBatch(msgs []domain.MessageRecord) error {
+	return s.upsert(msgs, false)
+}
+
+// AddUnread stores a message that is new in its chat and counts it there: both, or neither.
+func (s *AccountStore) AddUnread(msg domain.MessageRecord) error {
+	return s.upsert([]domain.MessageRecord{msg}, true)
+}
+
+func (s *AccountStore) upsert(msgs []domain.MessageRecord, unread bool) error {
 	if len(msgs) == 0 {
 		return nil
 	}
@@ -1310,6 +1319,13 @@ ON CONFLICT(message_id) DO UPDATE SET
 		}
 	}
 
+	if unread {
+		for _, msg := range msgs {
+			if _, err := tx.Exec("UPDATE chats SET unread_count = unread_count + 1 WHERE id = ?;", msg.ChatID); err != nil {
+				return err
+			}
+		}
+	}
 	return tx.Commit()
 }
 
