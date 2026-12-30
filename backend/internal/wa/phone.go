@@ -59,6 +59,8 @@ type WhatsmeowAdapter struct {
 	places  sync.Map // "pin" or "archive", chat ID -> the newest placeWord
 	lost    lostStickers
 	waiting waiting
+	held    heldBack
+	dir     string
 	mended  sync.Map // parts of the phone's settings asked for again since the start
 
 	mu     sync.Mutex
@@ -108,12 +110,15 @@ func NewWhatsmeowAdapter(ctx context.Context, accountID, accountDir string, call
 		_ = db.Close()
 		return nil, fmt.Errorf("whatsmeow: get first device: %w", err)
 	}
-	a := &WhatsmeowAdapter{accountID: accountID, db: db, container: container, callbacks: callbacks, options: options}
+	a := &WhatsmeowAdapter{accountID: accountID, db: db, container: container, callbacks: callbacks, options: options, dir: accountDir}
 	a.usernames.load(filepath.Join(accountDir, "usernames.json"))
 	a.cli = whatsmeow.NewClient(device, waLog.Noop)
 	a.cli.SetMediaHTTPClient(&http.Client{Transport: counting{http.DefaultTransport.(*http.Transport).Clone()}})
 	a.cli.InitialAutoReconnect = true
-	a.cli.AddEventHandler(a.handleEvent)
+	// Only what is stored is confirmed. What comes again was read once already, so its text has to be kept until then.
+	a.cli.EnableDecryptedEventBuffer = true
+	a.noteMisses()
+	a.cli.AddEventHandlerWithSuccessStatus(a.handleEvent)
 	return a, nil
 }
 
@@ -269,11 +274,14 @@ func (a *WhatsmeowAdapter) Close() error {
 func (a *WhatsmeowAdapter) handleConnection(raw any) {
 	switch evt := raw.(type) {
 	case *events.PairSuccess:
+		a.noteMisses()
 		if a.callbacks.OnPaired != nil {
 			a.callbacks.OnPaired("+" + evt.ID.User)
 		}
 	case *events.Connected:
 		a.connected.Store(true)
+		a.held.connected()
+		a.sayHeld(false) // what is still too much for the disk says so again
 		a.say(domain.ConnectionStateConnected, "")
 		a.sayMe()
 		a.ShowOnline(context.Background())

@@ -75,6 +75,8 @@ export interface AccountSummary {
   syncProgress?: number;
   /** Why there is no connection, when waiting doesn't help. */
   problem?: ConnectionProblem;
+  /** New messages couldn't be stored, on a full disk for example: they stay with WhatsApp until there is room. */
+  heldBack?: boolean;
 }
 
 /**

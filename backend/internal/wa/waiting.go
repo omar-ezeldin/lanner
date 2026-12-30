@@ -42,7 +42,7 @@ func (a *WhatsmeowAdapter) notYet(ctx context.Context, evt *events.Undecryptable
 	rec.Kind, rec.Body = domain.MessageKindSystem, waitingText
 	if evt.UnavailableType == events.UnavailableTypeViewOnce {
 		markOnce(&rec, "message") // never comes to a computer
-		a.callbacks.OnMessage(rec)
+		_ = a.callbacks.OnMessage(rec)
 		return
 	}
 	a.waiting.mu.Lock()
@@ -59,7 +59,7 @@ func (a *WhatsmeowAdapter) notYet(ctx context.Context, evt *events.Undecryptable
 		defer a.waiting.mu.Unlock()
 		if _, still := a.waiting.all[rec.ID]; still {
 			a.waiting.all[rec.ID] = true
-			a.callbacks.OnMessage(rec)
+			_ = a.callbacks.OnMessage(rec)
 		}
 	})
 }

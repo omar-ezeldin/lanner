@@ -45,7 +45,7 @@ func TestNewsIsOnlyWhatIsNew(t *testing.T) {
 		if change != nil {
 			change(&msg)
 		}
-		a.callbacks.OnMessage(msg)
+		_ = a.callbacks.OnMessage(msg)
 	}
 	for i := range 200 {
 		put("old"+string(rune('a'+i%26))+string(rune('a'+i/26)), time.Now().Add(-time.Hour), nil)

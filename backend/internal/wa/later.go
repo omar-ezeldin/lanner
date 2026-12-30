@@ -140,11 +140,13 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 			do()
 		}
 	}
-	c.OnMessage = func(msg domain.MessageRecord) {
-		came(msg)
+	c.OnMessage = func(msg domain.MessageRecord) error {
+		if err := came(msg); err != nil {
+			return err
+		}
 		acc, err := m.getAccount(accountID)
 		if err != nil {
-			return
+			return nil
 		}
 		// Read on the phone before it came here
 		if to, ok := acc.readTo.Load(msg.ChatID); ok && !msg.FromMe && msg.CreatedAt <= to.(string) {
@@ -153,6 +155,7 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 			m.emitAccount(acc)
 		}
 		follow(acc, msg.ID)
+		return nil
 	}
 	c.OnHistory = func(h store.History, progress int) {
 		history(h, progress)

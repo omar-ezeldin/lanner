@@ -69,6 +69,7 @@ func linkedPhone(t *testing.T) (*Manager, *managedAccount, *WhatsmeowAdapter) {
 	if err := a.cli.Store.LIDs.PutLIDMapping(context.Background(), annaLID, annaJID); err != nil {
 		t.Fatal(err)
 	}
+	a.noteMisses() // as after linking
 	acc, _ := m.getAccount("acc")
 	return m, acc, a
 }

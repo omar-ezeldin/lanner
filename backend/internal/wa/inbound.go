@@ -24,11 +24,16 @@ import (
 	"github.com/omar-ezeldin/lanner/backend/internal/text"
 )
 
-func (a *WhatsmeowAdapter) handleEvent(raw any) {
+// handleEvent says whether WhatsApp can forget the event: false only for a message that should be stored and isn't.
+func (a *WhatsmeowAdapter) handleEvent(raw any) bool {
 	ctx := context.Background()
 	switch evt := raw.(type) {
 	case *events.Message:
-		a.handleMessage(ctx, evt)
+		if err := a.handleMessage(ctx, evt); err != nil {
+			a.miss()
+			return false
+		}
+		a.held.stored()
 	case *events.Receipt:
 		a.handleReceipt(ctx, evt)
 	case *events.ChatPresence:
@@ -121,6 +126,7 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) {
 		a.handleConnection(raw)
 		a.handlePeople(ctx, raw)
 	}
+	return true
 }
 
 // wentTo is how far a word from the phone about a whole chat goes. What was written later often comes before it.
@@ -180,24 +186,25 @@ func ignored(chat types.JID) bool {
 	return chat == types.StatusBroadcastJID || chat.Server == types.NewsletterServer || chat.Server == types.BotServer
 }
 
-func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Message) {
+// handleMessage gives back an error only when a message wasn't stored for a reason that can pass.
+func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Message) error {
 	if evt == nil || evt.Message == nil || a.stickersAgain(evt) {
-		return
+		return nil
 	}
 	if evt.Info.Chat == types.StatusBroadcastJID {
 		a.handleStatus(ctx, evt)
-		return
+		return nil
 	}
 	if evt.Info.Chat.Server == types.NewsletterServer {
 		a.handleChannel(ctx, evt)
-		return
+		return nil
 	}
 	if ignored(evt.Info.Chat) {
-		return
+		return nil
 	}
 	msg := a.unlocked(ctx, evt)
 	if msg == nil {
-		return
+		return nil
 	}
 	shown := a.waiting.came(evt.Info.ID)
 	chatJID := a.chatOf(ctx, evt.Info.MessageSource)
@@ -230,34 +237,35 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 				a.callbacks.OnDisappear(chat, pm.GetEphemeralExpiration())
 			}
 		}
-		return
+		return nil
 	}
 	if rm := msg.GetReactionMessage(); rm != nil {
 		a.reaction(chat, sender, a.name(ctx, a.known(ctx, evt.Info.Sender, evt.Info.SenderAlt), evt.Info.PushName), evt.Info.Timestamp, rm)
-		return
+		return nil
 	}
 	if msg.GetEncReactionMessage() != nil {
 		if rm, err := a.cli.DecryptReaction(ctx, evt); err == nil {
 			a.reaction(chat, sender, a.name(ctx, a.known(ctx, evt.Info.Sender, evt.Info.SenderAlt), evt.Info.PushName), evt.Info.Timestamp, rm)
 		}
-		return
+		return nil
 	}
 	if pin := msg.GetPinInChatMessage(); pin != nil {
 		if a.callbacks.OnPin != nil {
 			a.callbacks.OnPin(chat, pin.GetKey().GetID(), pin.GetType() == waE2E.PinInChatMessage_PIN_FOR_ALL)
 		}
-		return
+		return nil
 	}
 	if up := msg.GetPollUpdateMessage(); up != nil {
 		vote, err := a.cli.DecryptPollVote(ctx, evt)
 		if err == nil && a.callbacks.OnPollVote != nil {
 			a.callbacks.OnPollVote(chat, up.GetPollCreationMessageKey().GetID(), sender, vote.GetSelectedOptions())
 		}
-		return
+		return nil
 	}
 	if rec, ok := a.line(ctx, evt, msg); ok && a.callbacks.OnMessage != nil {
-		a.callbacks.OnMessage(rec)
+		return a.callbacks.OnMessage(rec)
 	}
+	return nil
 }
 
 // inside is a document with a caption without its cover.

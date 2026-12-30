@@ -35,6 +35,14 @@ Under the platform app data directory (channel-scoped — e.g. `com.lanner.stabl
 
 ---
 
+### Received means stored
+
+- WhatsApp is told that a message has arrived only after `messages.db` has it. What isn't confirmed is sent again with the next connection.
+- Held back is only what can be stored later: a full disk, a busy or closed database (`store.MayPass`). What would fail every time is confirmed, or it would come back for ever.
+- The library keeps the text of a message it has unlocked until it is stored (`EnableDecryptedEventBuffer`): it can't be unlocked twice.
+- After a miss Lanner connects anew once 4 MB can be written, after a minute at the earliest, then after 2, 4, 8 and at most 15 minutes. `heldBack` on the account says so over the chat list.
+- Not covered: old chats that the phone hands over after linking. The library doesn't wait for those.
+
 ## 2. SQLite Configuration (`messages.db`)
 
 Applied on every connection open:

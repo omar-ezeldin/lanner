@@ -168,6 +168,8 @@ type AccountSummary struct {
 	SyncProgress *int `json:"syncProgress,omitempty"`
 	// Problem says why there is no connection, when waiting doesn't help.
 	Problem string `json:"problem,omitempty"`
+	// HeldBack says that new messages couldn't be stored and stay with WhatsApp until there is room.
+	HeldBack bool `json:"heldBack,omitempty"`
 }
 
 // OfficialID is the address WhatsApp itself writes from. It has no number.

@@ -96,6 +96,7 @@ interface AccountSummary {
   lastSyncedAt?: string;
   syncProgress?: number;   // 0 to 100 while the phone hands over old chats
   problem?: ConnectionProblem; // Why there is no connection, when waiting doesn't help
+  heldBack?: boolean;      // New messages couldn't be stored (full disk): they stay with WhatsApp until there is room
 }
 
 interface ChatCommunity {

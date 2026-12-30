@@ -16,7 +16,11 @@ function problemOf(account: AccountSummary): Said | null {
   if (account.connectionState === 'qr_required') {
     return { text: 'This phone took Lanner off its linked devices.', action: 'link', label: 'Link again' };
   }
-  if (account.connectionState === 'connected') return null;
+  if (account.connectionState === 'connected') {
+    return account.heldBack
+      ? { text: 'New messages can’t be saved. The disk may be full. They come once there is room again.' }
+      : null;
+  }
   switch (account.problem) {
     case 'replaced':
       return { text: 'Lanner is open for this phone somewhere else.', action: 'connect', label: 'Use it here' };

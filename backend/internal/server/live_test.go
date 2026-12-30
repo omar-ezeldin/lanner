@@ -69,7 +69,7 @@ func TestSentPagesDontRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.CallbacksFor("acc").OnMessage(domain.MessageRecord{ID: "M", ChatID: "x@s.whatsapp.net", AccountID: "acc", Kind: domain.MessageKindDocument, CreatedAt: domain.NowISO(),
+	_ = m.CallbacksFor("acc").OnMessage(domain.MessageRecord{ID: "M", ChatID: "x@s.whatsapp.net", AccountID: "acc", Kind: domain.MessageKindDocument, CreatedAt: domain.NowISO(),
 		Media: &domain.MediaAttachment{MediaID: blob.SHA256, Kind: "document", MimeType: "text/html", FileName: "a.html"}})
 	w := httptest.NewRecorder()
 	s.Inside().ServeHTTP(w, httptest.NewRequest("GET", "/api/file?accountId=acc&messageId=M", nil))

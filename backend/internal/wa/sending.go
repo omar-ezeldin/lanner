@@ -186,6 +186,9 @@ func (m *Manager) endMutes() {
 			over, _ := acc.store.EndMutes()
 			acc.work.Done()
 			m.dropFiles(acc)
+			if again, ok := acc.getClient().(interface{ AskAgain(context.Context) }); ok {
+				again.AskAgain(context.Background())
+			}
 			for _, id := range over {
 				m.emitChat(acc, id)
 			}

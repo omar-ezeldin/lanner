@@ -334,6 +334,17 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			m.changed(acc)
 		})
 	}
+	c.OnHeldBack = func(on bool) {
+		with(func(acc *managedAccount) {
+			acc.mu.Lock()
+			same := acc.summary.HeldBack == on
+			acc.summary.HeldBack = on
+			acc.mu.Unlock()
+			if !same {
+				m.emitAccount(acc)
+			}
+		})
+	}
 	c.OnSettled = func() { with(func(acc *managedAccount) { m.settle(acc) }) }
 	c.OnNames = func(names map[string]string) {
 		with(func(acc *managedAccount) {

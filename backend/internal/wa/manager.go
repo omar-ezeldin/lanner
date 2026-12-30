@@ -51,7 +51,7 @@ type SendReceipt struct {
 type ClientCallbacks struct {
 	OnConnection func(state domain.ConnectionState, reason string)
 	OnChat       func(chat domain.ChatSummary)
-	OnMessage    func(msg domain.MessageRecord)
+	OnMessage    func(msg domain.MessageRecord) error // an error only when it has to come again
 	// by: every address of whoever did it. Empty: one of your own devices, which only cleans up for you
 	OnMessageEdited  func(chatID, msgID, newText, editedAt string, by []string)
 	OnMessageDeleted func(chatID, msgID, scope string, by []string)
@@ -63,7 +63,8 @@ type ClientCallbacks struct {
 	OnPaired          func(phone string)
 	OnMe              func(name string)
 	OnHistory         func(h store.History, progress int)
-	OnSettled         func() // names, pins and mutes from the phone are there
+	OnHeldBack        func(on bool) // new messages can't be stored now, or can again
+	OnSettled         func()        // names, pins and mutes from the phone are there
 	OnNames           func(names map[string]string)
 	OnGroups          func(groups []domain.ChatDetails, all bool)
 	OnLeft            func(chatID string)
@@ -416,6 +417,14 @@ func (m *Manager) AttachClient(accountID string, client AccountClient) error {
 	return nil
 }
 
+// comeAgain keeps an error only if the same message can be stored later.
+func comeAgain(err error) error {
+	if store.MayPass(err) {
+		return err
+	}
+	return nil
+}
+
 // CallbacksFor returns the inbound ClientCallbacks wired to accountID's store and event bus.
 func (m *Manager) CallbacksFor(accountID string) ClientCallbacks {
 	c := m.messageCallbacks(accountID)
@@ -467,10 +476,10 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				})
 			}
 		},
-		OnMessage: func(msg domain.MessageRecord) {
+		OnMessage: func(msg domain.MessageRecord) error {
 			acc, err := m.getAccount(accountID)
 			if err != nil {
-				return
+				return nil
 			}
 			msg.AccountID = accountID
 			if msg.Reactions == nil {
@@ -493,7 +502,10 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 			before, err := acc.store.GetMessage(msg.ID)
 			instead := err == nil && before.Kind == domain.MessageKindSystem && before.Body == waitingText && msg.Body != waitingText
 			if err == nil && !instead {
-				return
+				return nil
+			}
+			if store.MayPass(err) {
+				return err
 			}
 			if phone := acc.phone(); phone != nil {
 				m.ensureChat(acc, phone, msg)
@@ -503,17 +515,19 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				if title == "" {
 					title = msg.ChatID
 				}
-				_ = acc.store.UpsertChat(domain.ChatSummary{
+				if err := acc.store.UpsertChat(domain.ChatSummary{
 					ID:             msg.ChatID,
 					AccountID:      accountID,
 					Title:          title,
 					IsGroup:        strings.HasSuffix(msg.ChatID, "@g.us"),
 					AvatarColor:    "#1F2E28",
 					LastActivityAt: msg.CreatedAt,
-				})
+				}); store.MayPass(err) {
+					return err
+				}
 			}
 			if err := acc.store.UpsertMessage(msg); err != nil {
-				return
+				return comeAgain(err)
 			}
 			if !msg.FromMe {
 				// The line in its place was counted already
@@ -552,6 +566,7 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				Type:    "account.updated",
 				Account: &snap,
 			})
+			return nil
 		},
 		OnMessageEdited: func(chatID, msgID, newText, editedAt string, by []string) {
 			acc, err := m.getAccount(accountID)
