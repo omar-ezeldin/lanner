@@ -452,6 +452,8 @@ export interface LannerState {
   setComposerMode: (mode: ComposerMode, targetMessage?: MessageRecord | null) => void;
   clearComposerTarget: () => void;
   setDraft: (chatId: ChatId, text: string) => void;
+  /** Words that didn't go out, beside what was written since. A change that is being made isn't touched: they wait under it. */
+  wordsBack: (chatId: ChatId, text: string) => void;
   sendPresence: (chatId: ChatId, state: OutboundPresenceState) => Promise<void>;
   /** Once more, for one that wasn't sent. */
   resendMessage: (chatId: ChatId, messageId: MessageId) => Promise<void>;
@@ -808,7 +810,7 @@ async function readMessages(transport: Transport, input: { accountId: AccountId;
       done: () => readings.delete(reading),
       /** The new list, and where the older ones go on. */
       onto: (now: MessageRecord[] = [], older?: string): { list: MessageRecord[]; older?: string } => {
-        const last = items.at(-1)?.createdAt ?? '';
+        const first = items[0]?.createdAt ?? '';
         const fresh = items.map((m) => {
           const one = reading.heard.get(m.id) ?? m;
           const status = reading.status.get(m.id);
@@ -816,10 +818,12 @@ async function readMessages(transport: Transport, input: { accountId: AccountId;
         });
         const there = new Set(items.map((m) => m.id));
         for (const m of now) if (!there.has(m.id) && m.fromMe && m.status === 'sending') reading.heard.set(m.id, m);
-        for (const m of reading.heard.values()) if (!there.has(m.id) && (m.status === 'sending' || m.createdAt >= last)) fresh.push(m);
+        // Older than all of the page, it stands further up, with those that aren't loaded
+        let list = fresh;
+        for (const m of reading.heard.values()) if (!there.has(m.id) && (m.status === 'sending' || !prevCursor || m.createdAt >= first)) list = byTime(list, m);
         // Loaded further up: that stays, as long as the two pieces meet
         const meet = items.length ? now.findIndex((m) => m.id === items[0]!.id) : -1;
-        return meet > 0 ? { list: withDeletes([...now.slice(0, meet), ...fresh]), older } : { list: withDeletes(fresh), older: prevCursor };
+        return meet > 0 ? { list: withDeletes([...now.slice(0, meet), ...list]), older } : { list: withDeletes(list), older: prevCursor };
       },
     };
   } catch (error) {
@@ -829,21 +833,27 @@ async function readMessages(transport: Transport, input: { accountId: AccountId;
 }
 
 /** What is heard about chats while a list of them is being read, by the same rule. Null: it is gone. */
-const chatReadings = new Set<{ accountId: AccountId; heard: Map<ChatId, ChatSummary | null> }>();
+const chatReadings = new Set<{ accountId: AccountId; heard: Map<ChatId, ChatSummary | null>; status: Map<MessageId, MessageRecord['status']> }>();
+/** Counts the chats that went away. */
+let removals = 0;
 const heardOfChat = (accountId: AccountId, id: ChatId, chat: ChatSummary | null) =>
   chatReadings.forEach((r) => r.accountId === accountId && r.heard.set(id, chat));
 
 async function readChats(transport: Transport, input: { accountId: AccountId; filter: ChatFilter }): Promise<ChatSummary[]> {
-  const reading = { accountId: input.accountId, heard: new Map<ChatId, ChatSummary | null>() };
+  const reading = { accountId: input.accountId, heard: new Map<ChatId, ChatSummary | null>(), status: new Map<MessageId, MessageRecord['status']>() };
+  const ticks = (c: ChatSummary): ChatSummary => {
+    const status = c.lastMessage && reading.status.get(c.lastMessage.id);
+    return status ? { ...c, lastMessage: { ...c.lastMessage!, status } } : c;
+  };
   chatReadings.add(reading);
   try {
     const { items } = await transport.listChats(input);
-    if (reading.heard.size === 0) return items;
+    if (reading.heard.size === 0) return reading.status.size === 0 ? items : items.map(ticks);
     const there = new Set(items.map((c) => c.id));
     const news = [...reading.heard.values()].filter(
       (c): c is ChatSummary => c !== null && matchesChatFilter(c, input.filter) && (!c.isNew || there.has(c.id)),
     );
-    return sortChats([...items.filter((c) => !reading.heard.has(c.id)), ...news]);
+    return sortChats([...items.filter((c) => !reading.heard.has(c.id)), ...news].map(ticks));
   } finally {
     chatReadings.delete(reading);
   }
@@ -1205,6 +1215,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
       case 'chat.removed': {
         heardOfChat(event.accountId, event.chatId, null);
+        removals += 1;
         if (event.accountId !== state.activeAccountId) return;
         set((prev) => {
           const without = <T>(map: Record<ChatId, T>) => {
@@ -1293,14 +1304,14 @@ export const useLannerStore = create<LannerState>((set, get) => {
           }
           const behind = !fromMe && event.message.kind !== 'system' && event.chatId === prev.activeChatId && !isLooking();
           const line = prev.newFrom?.chatId === event.chatId && !prev.newFrom.seen ? prev.newFrom : null;
+          const list = byTime(current, event.message);
+          // It may be older than the one the line stands above
+          const above = line && list.findIndex((m) => m.id === event.message.id) < list.findIndex((m) => m.id === line.id);
           return {
             typingByChat,
-            messagesByChat: {
-              ...prev.messagesByChat,
-              [event.chatId]: byTime(current, event.message),
-            },
+            messagesByChat: { ...prev.messagesByChat, [event.chatId]: list },
             ...(behind && {
-              newFrom: line ? { ...line, count: line.count + 1 } : { chatId: event.chatId, id: event.message.id, count: 1, seen: false },
+              newFrom: line ? { ...line, id: above ? event.message.id : line.id, count: line.count + 1 } : { chatId: event.chatId, id: event.message.id, count: 1, seen: false },
             }),
           };
         });
@@ -1403,6 +1414,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           return;
         }
         readings.forEach((r) => r.chatId === event.chatId && r.status.set(event.messageId, event.status));
+        chatReadings.forEach((r) => r.accountId === event.accountId && r.status.set(event.messageId, event.status));
         set((prev) => {
           const current = prev.messagesByChat[event.chatId];
           const nextMessagesByChat = current
@@ -1579,6 +1591,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
     chatId: ChatId,
   ): Promise<void> => {
     const reqAccountSeq = accountSwitchSeq;
+    const removed = removals;
     try {
       const [details, mediaRes] = await Promise.all([
         transport.getChat({ accountId, chatId }),
@@ -1586,7 +1599,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
       ]);
       if (
         reqAccountSeq !== accountSwitchSeq ||
-        get().activeAccountId !== accountId
+        get().activeAccountId !== accountId ||
+        // Asked for before it went away
+        (removed !== removals && !chatOf(get(), chatId))
       ) {
         return;
       }
@@ -1603,6 +1618,20 @@ export const useLannerStore = create<LannerState>((set, get) => {
     } catch {
       // Ignore refresh errors if transport was destroyed or chat is unavailable
     }
+  };
+
+  /** What was written before the program was closed. */
+  const takeSavedDraft = (accountId: AccountId, saved: ChatSummary | undefined) => {
+    if (!saved || draftsTaken.has(`${accountId} ${saved.id}`)) return;
+    const { id, draftText } = saved;
+    if (!draftText) return;
+    draftsTaken.add(`${accountId} ${id}`);
+    if (get().composer.draftByChat[id] !== undefined) return;
+    set((prev) => {
+      const draftByChat = { ...prev.composer.draftByChat, [id]: draftText };
+      draftsByAccount.set(accountId, draftByChat);
+      return { composer: { ...prev.composer, draftByChat } };
+    });
   };
 
   const loadChatData = async (
@@ -1632,6 +1661,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
       return;
     }
 
+    // Left out of the list by its filter, it is only known now
+    takeSavedDraft(accountId, details);
     const { list, older } = messagesRes.onto(get().messagesByChat[chatId], get().olderByChat[chatId]);
     set((prev) => ({
       messagesByChat: { ...prev.messagesByChat, [chatId]: list },
@@ -1912,36 +1943,27 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
     loadUntil: async (chatId, messageId) => {
       const there = () => Boolean(get().messagesByChat[chatId]?.some((m) => m.id === messageId));
+      let still = 0;
       for (let i = 0; i < 60 && !there() && get().olderByChat[chatId]; i += 1) {
         const before = get().olderByChat[chatId];
         await get().loadOlder(chatId).catch(() => {});
-        if (get().olderByChat[chatId] === before) break;
+        // Once can be somebody else's loading, begun before the list was read anew
+        still = get().olderByChat[chatId] === before ? still + 1 : 0;
+        if (still === 2) break;
       }
       return there();
     },
 
     selectChat: async (chatId: ChatId) => {
       flushDraftSave();
-      const { activeAccountId, composer } = get();
+      const { activeAccountId } = get();
       if (!activeAccountId) return;
 
-      // What was written before the program was closed
-      const saved = get().chats.find((c) => c.id === chatId);
-      if (saved && !draftsTaken.has(`${activeAccountId} ${chatId}`)) {
-        draftsTaken.add(`${activeAccountId} ${chatId}`);
-        const { draftText } = saved;
-        if (draftText && composer.draftByChat[chatId] === undefined) {
-          set((prev) => {
-            const draftByChat = { ...prev.composer.draftByChat, [chatId]: draftText };
-            draftsByAccount.set(activeAccountId, draftByChat);
-            return { composer: { ...prev.composer, draftByChat } };
-          });
-        }
-      }
+      takeSavedDraft(activeAccountId, chatOf(get(), chatId));
 
       const transport = ensureTransport();
       const shouldResetTarget =
-        composer.targetMessage !== null && composer.targetMessage.chatId !== chatId;
+        get().composer.targetMessage !== null && get().composer.targetMessage!.chatId !== chatId;
 
       // Somebody's profile belongs to the chat it was opened from
       if (get().activeChatId !== chatId && get().personCard) {
@@ -2046,6 +2068,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
       // If composer is in edit mode, editing the target message updates in place
       if (composer.mode === 'edit' && composer.targetMessage) {
+        const wrote = get().composer.draftByChat[activeChatId];
         const edited = await transport.editMessage({
           accountId: activeAccountId,
           chatId: activeChatId,
@@ -2055,8 +2078,19 @@ export const useLannerStore = create<LannerState>((set, get) => {
         });
 
         // Whoever left, or began something else, has their draft back already
-        const { mode, targetMessage } = get().composer;
-        if (get().activeAccountId === activeAccountId && mode === 'edit' && targetMessage?.id === composer.targetMessage.id) {
+        const { mode, targetMessage, draftByChat } = get().composer;
+        const same = get().activeAccountId === activeAccountId && mode === 'edit' && targetMessage?.id === composer.targetMessage.id;
+        if (same && draftByChat[activeChatId] !== wrote) {
+          // Written on since, or begun again: that is the next change. What nobody touched shows the new text
+          const untouched = draftByChat[activeChatId] === targetMessage.body;
+          set((prev) => ({
+            composer: {
+              ...prev.composer,
+              targetMessage: edited,
+              draftByChat: untouched ? { ...prev.composer.draftByChat, [activeChatId]: edited.body } : prev.composer.draftByChat,
+            },
+          }));
+        } else if (same) {
           set((prev) => {
             const restored = restoreSavedEditDraft(
               activeAccountId,
@@ -2934,6 +2968,17 @@ export const useLannerStore = create<LannerState>((set, get) => {
           },
         };
       });
+    },
+
+    wordsBack: (chatId, text) => {
+      const { activeAccountId, composer, setDraft } = get();
+      const editing = activeAccountId && composer.mode === 'edit' && composer.targetMessage?.chatId === chatId;
+      const key = editing ? editDraftKey(activeAccountId, chatId) : '';
+      const since = (editing ? savedDraftBeforeEdit.get(key) : composer.draftByChat[chatId]) ?? '';
+      if (since.trim() === text) return;
+      const both = since.trim() ? `${text}\n${since}` : text;
+      if (editing) savedDraftBeforeEdit.set(key, both);
+      else setDraft(chatId, both);
     },
 
     setDraft: (chatId, text) => {

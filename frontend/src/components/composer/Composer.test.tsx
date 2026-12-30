@@ -166,4 +166,194 @@ describe('the message box', () => {
     await settle();
     expect(send.mock.calls[0]![0].mentions).toEqual([expect.objectContaining({ id: 'all' })]);
   });
+
+  /** Every sending waits for its own word: `no[0]()` refuses the first. */
+  const refusing = () => {
+    const no: (() => void)[] = [];
+    engine.sendMessage = () => new Promise((_, reject) => no.push(() => reject(new Error('offline'))));
+    return no;
+  };
+  const go = async (id: string) => {
+    await act(() => s().selectChat(id));
+    await settle();
+  };
+
+  it('words that failed never get into a change that is being made', async () => {
+    const no = refusing();
+    const edit = vi.spyOn(engine, 'editMessage');
+    act(() => s().setDraft(A, 'secret new words'));
+    enter();
+    await settle();
+    act(() => s().setComposerMode('edit', mine));
+    await settle();
+    no[0]!();
+    await settle();
+    expect(box().value).toBe(mine.body);
+    enter();
+    await settle();
+    expect(edit.mock.calls.map((c) => c[0].text)).toEqual([mine.body]);
+    expect(box().value).toBe('secret new words');
+  });
+
+  it('a file that failed waits until the change is made', async () => {
+    const no = refusing();
+    paste(1);
+    await settle();
+    enter();
+    await settle();
+    act(() => s().setComposerMode('edit', mine));
+    act(() => s().setDraft(A, 'better'));
+    no[0]!();
+    await settle();
+    expect(s().composer.mode).toBe('edit');
+    expect(box().value).toBe('better');
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    await settle();
+    expect(screen.getByText(/f0\.zip/)).toBeTruthy();
+  });
+
+  it('a file and words that failed after leaving are both there again', async () => {
+    const no = refusing();
+    paste(1);
+    await settle();
+    enter();
+    await settle();
+    act(() => s().setDraft(A, 'words'));
+    enter();
+    await settle();
+    await go(B);
+    no[0]!();
+    await settle();
+    no[1]!();
+    await settle();
+    await go(A);
+    expect(screen.getByText(/f0\.zip/)).toBeTruthy();
+    expect(box().value).toBe('words');
+  });
+
+  it('never holds more than ten files, and brings the others when there is room', async () => {
+    const no = refusing();
+    paste(10);
+    await settle();
+    enter();
+    await settle();
+    paste(10);
+    await settle();
+    no[0]!();
+    await settle();
+    const send = vi.fn((_: unknown) => new Promise(() => {}));
+    engine.sendMessage = send as never;
+    expect(screen.getAllByText(/f\d\.zip/)).toHaveLength(10);
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    await settle();
+    expect(screen.getAllByText(/f\d\.zip/)).toHaveLength(10);
+  });
+
+  it('a change that failed beside a new file comes back when the file is gone', async () => {
+    let no = () => {};
+    engine.editMessage = () => new Promise((_, reject) => (no = () => reject(new Error('offline'))));
+    act(() => s().setComposerMode('edit', mine));
+    act(() => s().setDraft(A, 'better'));
+    enter();
+    await settle();
+    paste(1);
+    await settle();
+    no();
+    await settle();
+    expect(s().composer.mode).toBe('idle');
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    await settle();
+    expect(s().composer).toMatchObject({ mode: 'edit', targetMessage: { id: mine.id } });
+    expect(box().value).toBe('better');
+  });
+
+  it('what is written after Enter on a change stays', async () => {
+    const ok: (() => void)[] = [];
+    const real = engine.editMessage.bind(engine);
+    engine.editMessage = async (input) => {
+      await new Promise<void>((r) => ok.push(r));
+      return real(input);
+    };
+    act(() => s().setComposerMode('edit', mine));
+    act(() => s().setDraft(A, 'better'));
+    enter();
+    await settle();
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    await settle();
+    act(() => s().setComposerMode('edit', mine));
+    act(() => s().setDraft(A, 'third'));
+    await settle();
+    ok[0]!();
+    await settle();
+    expect(box().value).toBe('third');
+    enter();
+    await settle();
+    ok[1]!();
+    await settle();
+    expect(s().composer.mode).toBe('idle');
+    expect(s().messagesByChat[A]!.find((m) => m.id === mine.id)?.body).toBe('third');
+  });
+
+  const back = async () => {
+    act(() => s().notice!.undo!());
+    await settle();
+    await settle();
+  };
+
+  it('a recording that failed after leaving and coming back can be fetched', async () => {
+    const no = refusing();
+    await record();
+    fireEvent.click(screen.getByRole('button', { name: /^send/i }));
+    await settle();
+    await go(B);
+    await go(A);
+    no[0]!();
+    await settle();
+    await back();
+    expect(s().composer.mode).toBe('voice');
+    fireEvent.click(screen.getByRole('button', { name: /^send/i }));
+    await settle();
+    expect(no).toHaveLength(2);
+  });
+
+  it('a recording comes back into its own account', async () => {
+    const other = s().accounts.find((a) => a.id !== s().activeAccountId)!.id;
+    const first = s().activeAccountId;
+    const no = refusing();
+    await record();
+    fireEvent.click(screen.getByRole('button', { name: /^send/i }));
+    await settle();
+    await act(() => s().switchAccount(other));
+    await settle();
+    no[0]!();
+    await settle();
+    await back();
+    expect(s()).toMatchObject({ activeAccountId: first, activeChatId: A, composer: { mode: 'voice' } });
+    fireEvent.click(screen.getByRole('button', { name: /^send/i }));
+    await settle();
+    expect(no).toHaveLength(2);
+  });
+
+  it.each(['another account', 'a chat that must be read first'])('a recording is not thrown away by %s', async (to) => {
+    vi.mocked(recorder.cancel).mockClear();
+    await record();
+    if (to === 'another account') await act(() => s().switchAccount(s().accounts.find((a) => a.id !== s().activeAccountId)!.id));
+    // The box goes away meanwhile
+    else act(() => useLannerStore.setState({ activeChatId: null }));
+    await settle();
+    expect(recorder.cancel).not.toHaveBeenCalled();
+    expect(s().composer.mode).toBe('idle');
+    await back();
+    expect(s()).toMatchObject({ activeChatId: A, composer: { mode: 'voice' } });
+  });
+
+  it('Esc throws a recording away, also the second one', async () => {
+    vi.mocked(recorder.cancel).mockClear();
+    for (const times of [1, 2]) {
+      await record();
+      act(() => s().clearComposerTarget());
+      await settle();
+      expect(recorder.cancel).toHaveBeenCalledTimes(times);
+    }
+  });
 });

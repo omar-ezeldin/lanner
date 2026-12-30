@@ -146,7 +146,7 @@ export function AppShell() {
       void ready
         .then(() => useLannerStore.getState().loadUntil(chatId, messageId))
         .then((there) => {
-          if (mine !== lastJump.current) return;
+          if (mine !== lastJump.current || useLannerStore.getState().activeChatId !== chatId) return;
           if (there) setJumpTarget({ messageId });
           else useLannerStore.getState().showNotice(NOT_HERE);
         });

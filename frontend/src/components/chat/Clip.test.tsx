@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MediaAttachment, MessageRecord } from '@/transport';
 import { quietNow } from '@/lib/oneSound';
+import { useStickerPicture } from '@/lib/useStickerPicture';
 import { RoundVideo, Sticker } from './Clip';
 
 const message = { id: 'm', chatId: 'c', fromMe: false, reactions: [] } as unknown as MessageRecord;
@@ -28,6 +29,27 @@ describe('a sticker that did not load', () => {
     await settle(3100);
     expect(screen.queryByText('Sticker is gone')).toBeNull();
     expect(picture(container).src).not.toBe(before);
+  });
+
+  it('is asked for at once when the connection comes back while it waits', async () => {
+    status = 503;
+    const P = ({ on }: { on: boolean }) => {
+      const { src, onError } = useStickerPicture('/api/file?messageId=m', on);
+      return <img src={src} onError={onError} alt="" />;
+    };
+    const { container, rerender } = render(<P on={false} />);
+    const first = picture(container).src;
+    fireEvent.error(picture(container));
+    await settle(1000);
+    rerender(<P on />);
+    await settle();
+    expect(picture(container).src).not.toBe(first);
+    const second = picture(container).src;
+    fireEvent.error(picture(container));
+    await settle(1000);
+    rerender(<P on={false} />);
+    await settle(3000);
+    expect(picture(container).src).not.toBe(second);
   });
 
   it('is gone only when it is gone', async () => {
