@@ -725,7 +725,11 @@ func (s *AccountStore) MissedCopy(id string) error {
 
 // Copies are those of one message, or with "" all that wait.
 func (s *AccountStore) Copies(messageID string) (out []domain.MessageRecord, err error) {
-	all, err := s.ids("SELECT copy FROM copies WHERE ?1 = '' OR message_id = ?1 ORDER BY rowid;", messageID)
+	q, of := "SELECT copy FROM copies ORDER BY rowid;", []any{}
+	if messageID != "" {
+		q, of = "SELECT copy FROM copies WHERE message_id = ? ORDER BY rowid;", []any{messageID}
+	}
+	all, err := s.ids(q, of...)
 	for _, one := range all {
 		var c Copy
 		if json.Unmarshal([]byte(one), &c) != nil {
@@ -882,6 +886,8 @@ func (s *AccountStore) MoveChat(from string, to domain.ChatSummary) error {
 				FROM chats o WHERE o.id = ?1)
 				WHERE id = ?2 AND EXISTS (SELECT 1 FROM chats WHERE id = ?1);`,
 			"UPDATE messages SET sender_id = ?2 WHERE sender_id = ?1;",
+			"UPDATE copies SET copy = json_set(copy, '$.chatId', ?2) WHERE json_extract(copy, '$.chatId') = ?1;",
+			"UPDATE copies SET copy = json_set(copy, '$.senderId', ?2) WHERE json_extract(copy, '$.senderId') = ?1;",
 			"UPDATE OR REPLACE message_reactions SET sender_id = ?2 WHERE sender_id = ?1;",
 			"UPDATE OR REPLACE receipts SET person_id = ?2 WHERE person_id = ?1;",
 			`UPDATE chats SET unread_count = unread_count + COALESCE((SELECT unread_count FROM chats WHERE id = ?1), 0) WHERE id = ?2;`,

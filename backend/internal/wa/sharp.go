@@ -162,6 +162,8 @@ func (m *Manager) loadSharper(acc *managedAccount, copied domain.MessageRecord) 
 		return
 	}
 	defer done()
+	acc.sharper.Lock() // one after the other: they can be large
+	defer acc.sharper.Unlock()
 	phone := acc.phone()
 	if phone == nil {
 		return

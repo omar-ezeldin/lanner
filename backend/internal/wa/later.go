@@ -146,6 +146,15 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 		if err != nil || was.Deleted {
 			return
 		}
+		// Of two that were shown, the small one was deleted here and the sharp one kept
+		if of, err := acc.store.GetMessage(copied.CopyOf); err == nil && of.Deleted && of.DeletedScope == "me" && !isLine(was) {
+			return
+		}
+		loading := false
+		waiting, _ := acc.store.Copies(copied.CopyOf)
+		for _, one := range waiting {
+			loading = loading || one.ID == copied.ID
+		}
 		for _, r := range was.Reactions {
 			reacted(was.ChatID, copied.CopyOf, r)
 		}
@@ -153,6 +162,9 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 			_, _ = acc.store.StarMessage(was.ChatID, copied.CopyOf, true)
 		}
 		deleted(was.ChatID, copied.ID, "me", nil)
+		if loading {
+			_ = acc.store.PutCopy(copied) // whoever deletes a message has its copy gone too, but this one is on its way
+		}
 	}
 	// A copy that came before its message stands alone until that is here
 	var alone func(copied domain.MessageRecord)
@@ -166,6 +178,8 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 				acc.waitForRoom(func() { alone(copied) })
 			} else if of, err := acc.store.GetMessage(copied.CopyOf); err == nil && isLine(of) {
 				alone(copied)
+			} else if err == nil {
+				_ = acc.store.DropCopy(copied.ID) // it can't ever be part of that
 			}
 		}
 		if !wait(false, copied.CopyOf, false, try) {

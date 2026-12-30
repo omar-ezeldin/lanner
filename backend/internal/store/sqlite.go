@@ -1591,9 +1591,7 @@ WHERE id = ? AND chat_id = ?;`, scope, messageID, chatID)
 	}
 	_, _ = tx.Exec("DELETE FROM message_reactions WHERE message_id = ?;", messageID)
 	_, _ = tx.Exec("DELETE FROM message_polls WHERE message_id = ?;", messageID)
-	// A copy whose message is here is only on its way into that
-	_, _ = tx.Exec(`DELETE FROM copies WHERE message_id = ?1 OR id = ?1 AND NOT EXISTS (
-		SELECT 1 FROM messages WHERE id = copies.message_id AND deleted_scope IS NULL);`, messageID)
+	_, _ = tx.Exec("DELETE FROM copies WHERE message_id = ?1 OR id = ?1;", messageID)
 
 	if err := tx.Commit(); err != nil {
 		s.writeMu.Unlock()
