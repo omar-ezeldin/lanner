@@ -208,8 +208,13 @@ export function AppShell() {
           const list = q ? s.chats.filter((c) => normalizeSearchText(c.title).includes(q)) : s.chats;
           // In the order they are seen, through the folded groups too
           const order =
-            !q && groupsCommunities(s.chatFilter)
-              ? listRows(s.chats, () => true).flatMap((r) => (r.kind === 'chat' ? [r] : []))
+            !q
+              ? listRows(
+                  s.chats,
+                  () => true,
+                  s.movedRows[s.activeAccountId ?? ''],
+                  groupsCommunities(s.chatFilter),
+                ).flatMap((r) => (r.kind === 'chat' ? [r] : []))
               : list.map((chat) => ({ chat, inside: false }));
           const at = order.findIndex((r) => r.chat.id === s.activeChatId);
           const next = order[at + (e.key === 'ArrowDown' ? 1 : -1)];

@@ -1,12 +1,17 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ChatRow, ROW_HEIGHT, ROW_STEP } from '@/components/sidebar/ChatRow';
 import { CommunityRow } from '@/components/sidebar/CommunityRow';
+import { useRowDrag, type Held } from '@/components/sidebar/useRowDrag';
 import { listRows, openKey, type ListRow } from '@/lib/communities';
+import { cn } from '@/lib/cn';
+import type { Moves } from '@/lib/moved';
 import { useListShift } from '@/motion/useListShift';
 import { useSlidingHover } from '@/motion/useSlidingHover';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary } from '@/transport';
+
+const NONE: Moves = {};
 
 /** The rows. The mark of the open chat travels from one to the next. */
 export function ChatList({
@@ -26,13 +31,21 @@ export function ChatList({
   const accountId = useLannerStore((s) => s.activeAccountId);
   const openCommunities = useLannerStore((s) => s.openCommunities);
   const setCommunityOpen = useLannerStore((s) => s.setCommunityOpen);
-  const rows = useMemo<ListRow[]>(
-    () =>
-      grouped
-        ? listRows(chats, (id) => openCommunities.includes(openKey(accountId, id)))
-        : chats.map((chat) => ({ kind: 'chat', id: chat.id, chat, inside: false })),
+  const moves = useLannerStore((s) => (accountId && s.movedRows[accountId]) || NONE);
+  const [held, setHeld] = useState<Held | null>(null);
+  const rowsWith = useMemo(
+    () => (with_: Moves) =>
+      listRows(chats, (id) => openCommunities.includes(openKey(accountId, id)), with_, grouped),
     [accountId, chats, grouped, openCommunities],
   );
+  const normal = useMemo(() => rowsWith(moves), [moves, rowsWith]);
+  // While one is carried the others already stand as they would after it
+  const rows = useMemo<ListRow[]>(() => {
+    if (held?.move === undefined) return normal;
+    const { [held.id]: _, ...rest } = moves;
+    return rowsWith(held.move ? { ...rest, [held.id]: held.move } : rest);
+  }, [held, moves, normal, rowsWith]);
+  const drag = useRowDrag(scrollRef, normal, held, setHeld, rows, ROW_STEP);
   const ids = useMemo(() => rows.map((r) => r.id), [rows]);
   const inside = useMemo(() => new Set(rows.flatMap((r) => (r.kind === 'chat' && r.inside ? [r.id] : []))), [rows]);
   useListShift(scrollRef, ids, ROW_STEP, inside);
@@ -56,13 +69,29 @@ export function ChatList({
   const lastAt = useRef(at);
   if (at !== -1) lastAt.current = at;
 
+  const draw = (row: ListRow) =>
+    row.kind === 'community' ? (
+      <CommunityRow community={row.community} chats={row.chats} open={row.open} moved={row.moved} />
+    ) : (
+      <ChatRow
+        chat={row.chat}
+        active={row.id === activeChatId}
+        inside={row.inside}
+        named={!grouped}
+        moved={row.moved}
+        onOpen={onOpen}
+      />
+    );
+  const carried = rows.find((r) => r.id === drag.carried);
+
   return (
     <div
       ref={scrollRef}
       role="region"
       aria-label={label}
       {...hover.handlers}
-      className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pb-2"
+      onPointerDown={drag.onPointerDown}
+      className={cn('min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pb-2', drag.dragging && 'cursor-grabbing')}
       onKeyDown={(e) => {
         const here = (e.target as HTMLElement).closest<HTMLElement>('[data-row-id]')?.dataset.rowId;
         const row = rows.find((r) => r.id === here);
@@ -85,7 +114,7 @@ export function ChatList({
           aria-hidden="true"
           data-hover-mark
           className="hover-mark absolute inset-x-2 top-0 rounded-xl bg-hover"
-          style={{ height: ROW_HEIGHT }}
+          style={{ height: ROW_HEIGHT, visibility: drag.carried ? 'hidden' : undefined }}
         />
         <div
           aria-hidden="true"
@@ -93,7 +122,7 @@ export function ChatList({
           style={{
             height: ROW_HEIGHT,
             transform: `translateY(${Math.max(0, lastAt.current) * ROW_STEP}px)`,
-            opacity: at === -1 ? 0 : 1,
+            opacity: at === -1 || rows[at]?.id === drag.carried ? 0 : 1,
           }}
         />
         {virtualizer.getVirtualItems().map((item) => {
@@ -104,22 +133,28 @@ export function ChatList({
               key={row.id}
               data-row-id={row.id}
               className="absolute inset-x-0 top-0"
-              style={{ height: ROW_HEIGHT, transform: `translateY(${item.start}px)` }}
+              style={{
+                height: ROW_HEIGHT,
+                transform: `translateY(${item.start}px)`,
+                visibility: row.id === drag.carried ? 'hidden' : undefined,
+              }}
             >
-              {row.kind === 'community' ? (
-                <CommunityRow community={row.community} chats={row.chats} open={row.open} />
-              ) : (
-                <ChatRow
-                  chat={row.chat}
-                  active={row.id === activeChatId}
-                  inside={row.inside}
-                  named={!grouped}
-                  onOpen={onOpen}
-                />
-              )}
+              {draw(row)}
             </div>
           );
         })}
+        {carried && (
+          <div
+            ref={drag.copyRef}
+            inert
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 z-20"
+            style={{ height: ROW_HEIGHT }}
+          >
+            <div className="row-lifted absolute inset-x-2 inset-y-0 rounded-xl" />
+            {draw(carried)}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { MovedItem } from '@/components/sidebar/MovedItem';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { MenuChoice, MenuLine, SubMenu } from '@/components/ui/SubMenu';
 import { askLeaveOrDelete, askNewLabel, canLeave } from '@/lib/chatActions';
@@ -31,6 +32,8 @@ interface ChatMenuProps {
   chat: ChatSummary;
   at: MenuPoint | null;
   onClose: () => void;
+  /** Stands where it was put by hand. */
+  moved?: boolean;
   /** From the top of the open chat: about what is in it, not about its place in the list. */
   inChat?: boolean;
 }
@@ -40,14 +43,14 @@ interface ChatMenuProps {
  * its top. The rules are in docs/design-system.md, "Menus". The rest is in the
  * details, which a click on the chat's name opens.
  */
-export function ChatMenu({ chat, at, onClose, inChat }: ChatMenuProps) {
+export function ChatMenu({ chat, at, onClose, moved = false, inChat }: ChatMenuProps) {
   const act = (action: () => unknown) => () => {
     onClose();
     void action();
   };
   return (
     <Menu at={at} label={`Options for ${chat.title}`} onClose={onClose}>
-      {inChat ? <OpenChat chat={chat} act={act} /> : <InList chat={chat} act={act} />}
+      {inChat ? <OpenChat chat={chat} act={act} /> : <InList chat={chat} act={act} moved={moved} onClose={onClose} />}
     </Menu>
   );
 }
@@ -58,7 +61,7 @@ interface ItemsProps {
   act: (action: () => unknown) => () => void;
 }
 
-function InList({ chat, act }: ItemsProps) {
+function InList({ chat, act, moved, onClose }: ItemsProps & { moved: boolean; onClose: () => void }) {
   const s = useLannerStore.getState();
   const { id } = chat;
   const unread = chat.unreadCount > 0 || chat.markedUnread;
@@ -74,6 +77,9 @@ function InList({ chat, act }: ItemsProps) {
         <MenuItem icon={chat.isPinned ? PinOff : Pin} onSelect={act(() => s.togglePin(id))}>
           {chat.isPinned ? 'Unpin' : 'Pin'}
         </MenuItem>
+      )}
+      {(moved || (!chat.isPinned && !chat.isArchived)) && (
+        <MovedItem rowId={id} time={Date.parse(chat.lastActivityAt) || 0} moved={moved} onClose={onClose} />
       )}
       <MuteItem chat={chat} act={act} />
       <ArchiveItem chat={chat} act={act} />

@@ -111,6 +111,8 @@ To catch subtle frame drops, overshoot, misaligned `layoutId` anchors, or clippi
 
 One highlight (`useSlidingHover`) slides to the row under the pointer and snaps onto it (170 ms, `transform` only). It fades in at the first row and out when the pointer leaves, jumps along while the list scrolls, follows a row that moves, and jumps with reduced motion. The keyboard has its focus ring instead.
 
+A chat that is moved by hand (`sidebar/useRowDrag.ts`) is a copy under the pointer, set by `transform` outside React; the others make room with `useListShift` as after a new message, and let go it glides into its place. With reduced motion it is there at once.
+
 ## A message on its way
 
 Text is in the chat with the key press (8 to 21 ms in the built app), at 70 % opacity and with a clock. When WhatsApp has it, the opacity goes to 100 % in 260 ms and the clock becomes a tick. If it wasn't sent, it is not pale: a red mark and “Not sent. Try again” stand under it. Trying again keeps the message's id, so nobody can get it twice.

@@ -1,4 +1,4 @@
-import { BellOff, ChevronDown, Pin } from 'lucide-react';
+import { ArrowUpDown, BellOff, ChevronDown, Pin } from 'lucide-react';
 import { Official } from '@/components/ui/Official';
 import { memo, useCallback, useState } from 'react';
 import { ChatMenu } from '@/components/chat/ChatMenu';
@@ -22,6 +22,7 @@ export const ChatRow = memo(function ChatRow({
   active,
   inside = false,
   named = false,
+  moved = false,
   onOpen,
 }: {
   chat: ChatSummary;
@@ -30,6 +31,8 @@ export const ChatRow = memo(function ChatRow({
   inside?: boolean;
   /** Says which community it is from, where it stands alone. */
   named?: boolean;
+  /** Stands where it was put by hand. */
+  moved?: boolean;
   onOpen: (chatId: string) => void;
 }) {
   const typing = useLannerStore((s) => s.typingByChat[chat.id]);
@@ -132,6 +135,11 @@ export const ChatRow = memo(function ChatRow({
                 </span>
               </>
             )}
+            {moved && (
+              <span title="You moved this chat here" className="shrink-0 text-ink3">
+                <ArrowUpDown size={14} strokeWidth={1.75} role="img" aria-label="Moved by you" />
+              </span>
+            )}
             {chat.isMuted && (
               <BellOff size={14} strokeWidth={1.75} aria-label="Muted" className="shrink-0 text-ink3" />
             )}
@@ -165,7 +173,7 @@ export const ChatRow = memo(function ChatRow({
         />
       </button>
 
-      <ChatMenu chat={chat} at={menuAt} onClose={closeMenu} />
+      <ChatMenu chat={chat} at={menuAt} moved={moved} onClose={closeMenu} />
     </div>
   );
 });

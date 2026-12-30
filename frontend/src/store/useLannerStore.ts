@@ -17,6 +17,7 @@ import { downloadText, saveAs } from '@/lib/download';
 import { LannerTransportError } from '@/transport/types';
 import { create } from 'zustand';
 import { openKey, saveOpenCommunities, savedOpenCommunities } from '@/lib/communities';
+import { saveMoves, savedMoves, type Move, type Moves } from '@/lib/moved';
 import { takeOldFavorites } from '@/lib/stickers';
 import {
   type Speaker,
@@ -435,6 +436,10 @@ export interface LannerState {
   takenBack: Record<string, MessageRecord>;
   /** Unfolded in the chat list; keys from `openKey`. Remembered on this computer. */
   openCommunities: string[];
+  /** Rows of the chat list that were moved by hand, by account. */
+  movedRows: Record<AccountId, Moves>;
+  /** Null: back to its normal place. */
+  moveRow: (rowId: string, move: Move | null) => void;
   setCommunityOpen: (communityId: string, open: boolean) => void;
   listCommunityChats: (communityId: string) => Promise<ChatSummary[]>;
   /** A text goes back into the message box, anything else is sent once more. */
@@ -590,6 +595,7 @@ function createInitialDataState() {
     opensFiles: false,
     takenBack: {} as Record<string, MessageRecord>,
     openCommunities: savedOpenCommunities(),
+    movedRows: savedMoves(),
     composer: {
       mode: 'idle' as ComposerMode,
       targetMessage: null as MessageRecord | null,
@@ -2952,6 +2958,15 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const next: ThemeMode = get().theme === 'obsidian' ? 'alabaster' : 'obsidian';
       switchThemeOnDocument(next, origin);
       set({ theme: next });
+    },
+
+    moveRow: (rowId, move) => {
+      const { activeAccountId, movedRows } = get();
+      if (!activeAccountId) return;
+      const { [rowId]: _, ...mine } = movedRows[activeAccountId] ?? {};
+      const next = { ...movedRows, [activeAccountId]: move ? { ...mine, [rowId]: move } : mine };
+      set({ movedRows: next });
+      saveMoves(next);
     },
 
     setCommunityOpen: (communityId, open) => {

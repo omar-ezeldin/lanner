@@ -1,11 +1,12 @@
-import { CheckCheck, ChevronDown } from 'lucide-react';
+import { ArrowUpDown, CheckCheck, ChevronDown } from 'lucide-react';
 import { memo, useCallback, useState } from 'react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Count } from '@/components/ui/Count';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
-import { unreadOf } from '@/lib/communities';
+import { MovedItem } from '@/components/sidebar/MovedItem';
+import { communityRowId, unreadOf } from '@/lib/communities';
 import { formatSidebarTime } from '@/lib/format';
 import { messagePreview, reactionPreview } from '@/lib/preview';
 import { useLannerStore } from '@/store/useLannerStore';
@@ -16,10 +17,13 @@ export const CommunityRow = memo(function CommunityRow({
   community,
   chats,
   open,
+  moved = false,
 }: {
   community: ChatCommunity;
   chats: ChatSummary[];
   open: boolean;
+  /** Stands where it was put by hand. */
+  moved?: boolean;
 }) {
   const setCommunityOpen = useLannerStore((s) => s.setCommunityOpen);
   const [menuAt, setMenuAt] = useState<MenuPoint | null>(null);
@@ -42,7 +46,7 @@ export const CommunityRow = memo(function CommunityRow({
         onClick={() => setCommunityOpen(community.id, !open)}
         onContextMenu={(e) => {
           e.preventDefault();
-          if (isNew) setMenuAt({ x: e.clientX, y: e.clientY, byKey: e.clientX === 0 });
+          setMenuAt({ x: e.clientX, y: e.clientY, byKey: e.clientX === 0 });
         }}
         className={cn(
           'focus-ring-in flex h-full w-full items-center gap-3 rounded-xl px-2.5 text-start',
@@ -87,6 +91,11 @@ export const CommunityRow = memo(function CommunityRow({
                 </>
               )}
             </span>
+            {moved && (
+              <span title="You moved this community here" className="shrink-0 text-ink3">
+                <ArrowUpDown size={14} strokeWidth={1.75} role="img" aria-label="Moved by you" />
+              </span>
+            )}
             {/* Open, each group shows its own */}
             <Count value={open ? 0 : unread.count} marked={!open && unread.marked} quiet={unread.quiet} />
             <ChevronDown
@@ -100,7 +109,7 @@ export const CommunityRow = memo(function CommunityRow({
         </span>
       </button>
       <Menu at={menuAt} label={`Options for ${community.title}`} onClose={closeMenu}>
-        <MenuItem
+        {isNew && <MenuItem
           icon={CheckCheck}
           onSelect={() => {
             closeMenu();
@@ -109,7 +118,8 @@ export const CommunityRow = memo(function CommunityRow({
           }}
         >
           Mark all as read
-        </MenuItem>
+        </MenuItem>}
+        <MovedItem rowId={communityRowId(community.id)} time={Date.parse(newest.lastActivityAt) || 0} moved={moved} onClose={closeMenu} />
       </Menu>
     </div>
   );

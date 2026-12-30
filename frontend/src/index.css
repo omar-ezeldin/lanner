@@ -673,6 +673,12 @@
   background: var(--c-hover);
 }
 
+/* Carried to another place by hand */
+.row-lifted {
+  background: var(--c-active);
+  box-shadow: var(--c-shadow);
+}
+
 /* The arrow in a row's corner comes when the time has made room, and goes before it returns */
 .row-more {
   transition: opacity calc(70ms * var(--slow, 1)) ease;

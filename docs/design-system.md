@@ -130,6 +130,8 @@ Speed belongs to a message: its button changes that one alone, and it is remembe
 
 **Communities.** The groups of a community share one row in the list, where the newest of them would be. It has a square picture, so it isn't taken for a chat. Folded it shows the newest message with the group's name and all unread together (muted groups count only when nothing else is new); open, each group shows its own. One group alone and pinned groups keep their own rows. Under the other filters, in the archive and in a search, where groups stand alone, a small label names the community. What was open stays open.
 
+**Chats moved by hand.** A row is dragged with the mouse to where it should be, or sent to the bottom from its menu. It stays there when a message comes: only its number and time change, and the others rise past it. Pinned chats change places among themselves, a community moves as one row, and its groups move inside it. Two small arrows mark a moved row, and "Back to normal order" in its menu (or dragging it to where it belongs) undoes it. Esc while dragging puts it back. The place is kept on this computer, by account (`lib/moved.ts`); the phone knows nothing of it. `STAYS_WHEN_A_MESSAGE_COMES = false` there makes a chat rise again with its next message.
+
 ## 6. Menus
 
 A right-click menu is a short way to what is likely now. It is not a list of everything the app can do.
