@@ -848,6 +848,12 @@ func (a *WhatsmeowAdapter) Download(ctx context.Context, m domain.MessageRecord,
 	if err != nil {
 		return nil, err
 	}
+	// A sharper copy is asked for under its own id
+	if m.Media != nil {
+		if _, id, ok := strings.Cut(m.Media.FullURL, "&copy="); ok {
+			m.ID = id
+		}
+	}
 	answer := make(chan *events.MediaRetry, 1)
 	a.retries.Store(m.ID, answer)
 	defer a.retries.Delete(m.ID)

@@ -302,9 +302,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			if err := acc.store.AddHistory(h); err != nil {
 				if store.MayPass(err) {
 					// The library has it deleted at WhatsApp in any case, so it waits here for room
-					acc.mu.Lock()
-					acc.pieces = append(acc.pieces, func() { c.OnHistory(h, progress) })
-					acc.mu.Unlock()
+					acc.waitForRoom(func() { c.OnHistory(h, progress) })
 					c.OnHeldBack(true)
 				}
 				return

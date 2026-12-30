@@ -166,6 +166,13 @@ func (m *Manager) tellReads(acc *managedAccount) {
 	}
 }
 
+// waitForRoom keeps what couldn't be stored for the next try.
+func (a *managedAccount) waitForRoom(again func()) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.pieces = append(a.pieces, again)
+}
+
 // historyAgain stores the old chats there was no room for. What still doesn't fit waits on.
 func (m *Manager) historyAgain(acc *managedAccount) {
 	acc.mu.Lock()
@@ -192,7 +199,7 @@ func (m *Manager) historyAgain(acc *managedAccount) {
 // endPins takes down what was pinned for a day, a week or a month: WhatsApp says nothing when that is over.
 func (m *Manager) endPins(acc *managedAccount) {
 	over, _ := acc.store.EndPins()
-	for _, msg := range over {
+	for _, msg := range acc.withQuotes(over) {
 		m.Emit(domain.TransportEvent{Type: "message.updated", AccountID: msg.AccountID, ChatID: msg.ChatID, Message: &msg})
 	}
 }

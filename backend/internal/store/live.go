@@ -236,10 +236,15 @@ func (s *AccountStore) EndPins() (over []domain.MessageRecord, err error) {
 	rows.Close()
 	for _, id := range ids {
 		if err := s.write(func(tx *sql.Tx) error {
-			if _, err := tx.Exec("UPDATE messages SET extra = json_remove(extra, '$.isPinned') WHERE id = ?;", id); err != nil {
+			// Pinned again meanwhile?
+			res, err := tx.Exec("DELETE FROM pins WHERE message_id = ? AND until <= ?;", id, nowISO())
+			if err != nil {
 				return err
 			}
-			_, err := tx.Exec("DELETE FROM pins WHERE message_id = ?;", id)
+			if n, _ := res.RowsAffected(); n == 0 {
+				return nil
+			}
+			_, err = tx.Exec("UPDATE messages SET extra = json_remove(extra, '$.isPinned') WHERE id = ?;", id)
 			return err
 		}); err != nil {
 			return over, err
@@ -644,19 +649,33 @@ func (s *AccountStore) Raw(messageID string) []byte {
 	return raw
 }
 
-// SetMedia gives a message another file, which has to be loaded first. The old one goes.
-func (s *AccountStore) SetMedia(messageID string, media domain.MediaAttachment, raw []byte) error {
-	about, err := json.Marshal(media)
-	if err != nil {
-		return err
-	}
+// SetMedia gives a message another file, with its hash if it is here already. The old one goes. The words stay as they are.
+func (s *AccountStore) SetMedia(messageID string, media domain.MediaAttachment, raw []byte, sha256 string) error {
 	return s.write(func(tx *sql.Tx) error {
-		if err := leaving(tx, "id = ?", messageID); err != nil {
+		if err := leaving(tx, "id = ? AND media_sha256 != ?", messageID, sha256); err != nil {
 			return err
 		}
-		_, err := tx.Exec("UPDATE messages SET media_json = ?, raw = ?, media_sha256 = NULL WHERE id = ? AND deleted_scope IS NULL;", string(about), raw, messageID)
+		_, err := tx.Exec(`UPDATE messages SET media_json = json_set(media_json, '$.mimeType', ?, '$.sizeBytes', ?, '$.width', ?, '$.height', ?, '$.fullUrl', ?),
+			raw = ?, media_sha256 = NULLIF(?, '') WHERE id = ? AND deleted_scope IS NULL;`,
+			media.MimeType, media.SizeBytes, media.Width, media.Height, media.FullURL, raw, sha256, messageID)
 		return err
 	})
+}
+
+// SetFileOf is SetFile for a file that was loaded with raw. It says no when the message has another file by now.
+func (s *AccountStore) SetFileOf(messageID, sha256 string, raw []byte) (bool, error) {
+	other := false
+	err := s.write(func(tx *sql.Tx) error {
+		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM messages WHERE id = ? AND deleted_scope IS NULL AND raw IS NOT ?);", messageID, raw).Scan(&other); err != nil || !other {
+			return err
+		}
+		_, err := tx.Exec("INSERT OR IGNORE INTO leaving_files (sha256) VALUES (?);", sha256)
+		return err
+	})
+	if err != nil || other {
+		return false, err
+	}
+	return true, s.SetFile(messageID, sha256)
 }
 
 // SetRaw keeps a message as it went out.

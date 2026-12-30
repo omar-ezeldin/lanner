@@ -1,7 +1,6 @@
 package wa
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -88,12 +87,8 @@ func (m *Manager) File(ctx context.Context, accountID, msgID string) (path, mime
 			if err != nil {
 				return err
 			}
-			// The sharp copy came meanwhile: that is its file now
-			if acc.store.HasMessage(msgID) && !bytes.Equal(acc.store.Raw(msgID), f.Raw) {
-				here = true
-				return nil
-			}
-			_, err = acc.putFile(msgID, data, f.Mime, f.Name)
+			// If the sharp copy came meanwhile, that is its file now, and the next round loads it
+			_, err = acc.putFile(msgID, data, f.Mime, f.Name, f.Raw)
 			here = err == nil
 			m.dropFiles(acc) // its message may be deleted by now
 			return err
@@ -197,14 +192,18 @@ func (a *managedAccount) dropFile(hash string) {
 }
 
 // putFile keeps a file and notes whose it is, in one: between the two nobody deletes it as unused.
-func (a *managedAccount) putFile(msgID string, data []byte, mime, name string) (media.BlobInfo, error) {
+func (a *managedAccount) putFile(msgID string, data []byte, mime, name string, raw []byte) (media.BlobInfo, error) {
 	a.dropping.Lock()
 	defer a.dropping.Unlock()
 	blob, err := a.media.PutBytes(data, mime, name)
 	if err != nil {
 		return blob, domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
 	}
-	return blob, mapStoreErr(a.store.SetFile(msgID, blob.SHA256))
+	if len(raw) == 0 {
+		return blob, mapStoreErr(a.store.SetFile(msgID, blob.SHA256))
+	}
+	_, err = a.store.SetFileOf(msgID, blob.SHA256, raw)
+	return blob, mapStoreErr(err)
 }
 
 const avatarAge = 3 * 24 * time.Hour

@@ -1,6 +1,9 @@
 package wa
 
 import (
+	"context"
+	"time"
+
 	"google.golang.org/protobuf/proto"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -10,11 +13,14 @@ import (
 )
 
 // copyOf says which message this is only another copy of. A photo or video in HD comes twice: first a smaller one, as a
-// message of its own, then the sharp one. Other copies are for devices that play another kind of video.
-func copyOf(msg, inner *waE2E.Message) (id string, sharper bool) {
-	link := msg.GetMessageContextInfo().GetMessageAssociation()
-	if link.GetParentMessageKey().GetID() == "" {
-		link = inner.GetMessageContextInfo().GetMessageAssociation()
+// message of its own, then the sharp one. Other copies are for devices that play another kind of video. What says so can
+// be on any of the wrappings.
+func copyOf(wraps ...*waE2E.Message) (id string, sharper bool) {
+	var link *waE2E.MessageAssociation
+	for _, w := range wraps {
+		if link = w.GetMessageContextInfo().GetMessageAssociation(); link.GetParentMessageKey().GetID() != "" {
+			break
+		}
 	}
 	switch link.GetAssociationType() {
 	case waE2E.MessageAssociation_HD_IMAGE_DUAL_UPLOAD, waE2E.MessageAssociation_HD_VIDEO_DUAL_UPLOAD:
@@ -64,7 +70,9 @@ func withSharper(of, sharp domain.MessageRecord) (domain.MessageRecord, bool) {
 
 // sameSource is whether a copy comes from whoever sent the message: nobody changes somebody else's photo.
 func (a *managedAccount) sameSource(of, copied domain.MessageRecord) bool {
-	return of.FromMe == copied.FromMe && a.now(of.SenderID) == a.now(copied.SenderID) && a.now(of.ChatID) == a.now(copied.ChatID)
+	// Their number may have become known between the two, but not another address
+	who := a.now(of.SenderID) == a.now(copied.SenderID) || of.SenderJID != "" && of.SenderJID == copied.SenderJID
+	return who && of.FromMe == copied.FromMe && a.now(of.ChatID) == a.now(copied.ChatID)
 }
 
 // takeCopy puts a copy into its message. done is false when that message isn't here, and the copy has to stand alone.
@@ -76,18 +84,51 @@ func (m *Manager) takeCopy(acc *managedAccount, copied domain.MessageRecord) (do
 	if err != nil || isLine(of) || !acc.sameSource(of, copied) {
 		return false, nil
 	}
-	if of.Deleted || !copied.Sharper {
+	if of.Deleted {
 		return true, nil
 	}
-	of.Raw = acc.store.Raw(of.ID)
-	if of.Media != nil && of.Media.SizeBytes == copied.Media.SizeBytes && of.Media.Width == copied.Media.Width {
-		return true, nil // it was here before
+	if of.ViewOnce != "" {
+		return true, nil // nothing of it is shown here
 	}
+	if of.Kind != copied.Kind || copied.ViewOnce != "" {
+		return false, nil
+	}
+	if !copied.Sharper || sameFile(of, copied) {
+		return true, nil
+	}
+	has := acc.loaded(copied.ID)
+	if has == "" && acc.loaded(of.ID) != "" {
+		// What can be seen here stays until the better one is here too
+		go m.loadSharper(acc, copied)
+		return true, nil
+	}
+	return m.swap(acc, of, copied, has)
+}
+
+func sameFile(of, copied domain.MessageRecord) bool {
+	return of.Media != nil && copied.Media != nil && of.Media.SizeBytes == copied.Media.SizeBytes && of.Media.Width == copied.Media.Width
+}
+
+// loaded is the hash of a message's file when that is on this computer.
+func (a *managedAccount) loaded(id string) string {
+	f, err := a.store.MessageFile(id)
+	if err != nil {
+		return ""
+	}
+	if _, err := a.media.FindByHash(f.SHA256); err != nil {
+		return ""
+	}
+	return f.SHA256
+}
+
+// swap gives a message the sharper file, which is here already when it has a hash.
+func (m *Manager) swap(acc *managedAccount, of, copied domain.MessageRecord, sha string) (done bool, err error) {
+	of.Raw = acc.store.Raw(of.ID)
 	sharp, ok := withSharper(of, copied)
 	if !ok {
 		return false, nil
 	}
-	if err := acc.store.SetMedia(of.ID, *sharp.Media, sharp.Raw); err != nil {
+	if err := acc.store.SetMedia(of.ID, *sharp.Media, sharp.Raw, sha); err != nil {
 		if store.MayPass(err) {
 			return false, err
 		}
@@ -101,8 +142,54 @@ func (m *Manager) takeCopy(acc *managedAccount, copied domain.MessageRecord) (do
 	return true, nil
 }
 
+// sharperTries is when a sharp file is asked for that has to replace one that is here.
+var sharperTries = []time.Duration{0, time.Minute, 10 * time.Minute}
+
+func (m *Manager) loadSharper(acc *managedAccount, copied domain.MessageRecord) {
+	first, done := m.once(context.Background(), "sharper "+copied.CopyOf)
+	if !first {
+		return
+	}
+	defer done()
+	for _, pause := range sharperTries {
+		time.Sleep(pause)
+		phone := acc.phone()
+		if phone == nil {
+			continue
+		}
+		ctx, stop := context.WithTimeout(context.Background(), fileTime(copied.Media.SizeBytes))
+		data, err := phone.Download(ctx, copied, copied.Raw)
+		stop()
+		if err != nil {
+			continue
+		}
+		blob, err := acc.takeIn(data, copied.Media.MimeType)
+		if err != nil {
+			continue
+		}
+		of, err := acc.store.GetMessage(copied.CopyOf)
+		if err == nil && !of.Deleted && !sameFile(of, copied) {
+			_, _ = m.swap(acc, of, copied, blob)
+		}
+		m.dropFiles(acc)
+		return
+	}
+}
+
+// takeIn keeps a file that no message has yet. If none ever has it, it goes again.
+func (a *managedAccount) takeIn(data []byte, mime string) (sha string, err error) {
+	a.dropping.Lock()
+	defer a.dropping.Unlock()
+	blob, err := a.media.PutBytes(data, mime, "")
+	if err != nil {
+		return "", err
+	}
+	a.handed.Store(blob.SHA256, time.Now())
+	return blob.SHA256, a.store.Leave(blob.SHA256)
+}
+
 // takeCopies does the same for a piece of history, where both can be in it. It gives back what stays a message.
-func (m *Manager) takeCopies(acc *managedAccount, all []domain.MessageRecord) (left, alone, gone []domain.MessageRecord) {
+func (m *Manager) takeCopies(acc *managedAccount, all []domain.MessageRecord) (left, alone, gone []domain.MessageRecord, err error) {
 	at := map[string]int{}
 	for _, msg := range all {
 		if msg.CopyOf == "" {
@@ -114,7 +201,10 @@ func (m *Manager) takeCopies(acc *managedAccount, all []domain.MessageRecord) (l
 		if msg.CopyOf == "" {
 			continue
 		}
-		done, _ := m.takeCopy(acc, msg)
+		done, err := m.takeCopy(acc, msg)
+		if err != nil {
+			return nil, nil, nil, err
+		}
 		if i, there := at[msg.CopyOf]; !done && there && !acc.store.HasMessage(msg.CopyOf) && acc.sameSource(left[i], msg) {
 			done = left[i].Deleted || !msg.Sharper
 			if !done {
@@ -127,5 +217,5 @@ func (m *Manager) takeCopies(acc *managedAccount, all []domain.MessageRecord) (l
 			alone = append(alone, msg)
 		}
 	}
-	return append(left, alone...), alone, gone
+	return append(left, alone...), alone, gone, nil
 }

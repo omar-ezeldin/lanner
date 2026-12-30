@@ -528,8 +528,9 @@ func (a *WhatsmeowAdapter) record(ctx context.Context, evt *events.Message, msg 
 	if !ok {
 		return rec, false
 	}
-	if rec.Media != nil {
-		rec.CopyOf, rec.Sharper = copyOf(msg, msg.GetAssociatedChildMessage().GetMessage())
+	if rec.Media != nil || rec.ViewOnce != "" {
+		sent := evt.RawMessage.GetDeviceSentMessage().GetMessage()
+		rec.CopyOf, rec.Sharper = copyOf(evt.Message, evt.Message.GetAssociatedChildMessage().GetMessage(), sent, evt.RawMessage, msg)
 	}
 	if ci != nil {
 		if rec.ViewOnce == "" {

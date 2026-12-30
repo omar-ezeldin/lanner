@@ -25,6 +25,10 @@ func markOnce(rec *domain.MessageRecord, what string) {
 
 // onceIn finds what is marked to be opened once, with or without the wrapping. Empty: nothing.
 func onceIn(msg *waE2E.Message, wrapped bool) (what string, ci *waE2E.ContextInfo) {
+	// The sharper copy of one is no less secret
+	if inner := msg.GetAssociatedChildMessage().GetMessage(); inner != nil {
+		msg = inner
+	}
 	for _, w := range []*waE2E.FutureProofMessage{msg.GetViewOnceMessage(), msg.GetViewOnceMessageV2(), msg.GetViewOnceMessageV2Extension()} {
 		if inner := w.GetMessage(); inner != nil {
 			msg, wrapped = inner, true

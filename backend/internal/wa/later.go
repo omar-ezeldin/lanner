@@ -140,23 +140,49 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 			do()
 		}
 	}
+	// What stood here under the copy's own id goes, and what was said about it moves over
+	fold := func(acc *managedAccount, copied domain.MessageRecord) {
+		was, err := acc.store.GetMessage(copied.ID)
+		if err != nil || was.Deleted {
+			return
+		}
+		for _, r := range was.Reactions {
+			reacted(was.ChatID, copied.CopyOf, r)
+		}
+		if was.IsStarred {
+			_, _ = acc.store.StarMessage(was.ChatID, copied.CopyOf, true)
+		}
+		deleted(was.ChatID, copied.ID, "me", nil)
+	}
 	// A copy that came before its message stands alone until that is here
 	var alone func(copied domain.MessageRecord)
 	alone = func(copied domain.MessageRecord) {
-		wait(false, copied.CopyOf, false, func(acc *managedAccount) {
+		try := func(acc *managedAccount) {
 			copied.ChatID, copied.SenderID = acc.now(copied.ChatID), acc.now(copied.SenderID)
-			if done, _ := m.takeCopy(acc, copied); done {
-				deleted(copied.ChatID, copied.ID, "me", nil)
+			done, err := m.takeCopy(acc, copied)
+			if done {
+				fold(acc, copied)
+			} else if err != nil {
+				acc.waitForRoom(func() { alone(copied) })
 			} else if of, err := acc.store.GetMessage(copied.CopyOf); err == nil && isLine(of) {
 				alone(copied)
 			}
-		})
+		}
+		if !wait(false, copied.CopyOf, false, try) {
+			if acc, err := m.getAccount(accountID); err == nil {
+				try(acc)
+			}
+		}
 	}
 	c.OnMessage = func(msg domain.MessageRecord) error {
 		if msg.CopyOf != "" {
 			if acc, err := m.getAccount(accountID); err == nil {
 				msg.AccountID = accountID
-				if done, err := m.takeCopy(acc, msg); done || err != nil {
+				done, err := m.takeCopy(acc, msg)
+				if done {
+					fold(acc, msg)
+				}
+				if done || err != nil {
 					return err
 				}
 				defer alone(msg)
@@ -181,15 +207,18 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 	c.OnHistory = func(h store.History, progress int) {
 		var copies, gone []domain.MessageRecord
 		if acc, err := m.getAccount(accountID); err == nil {
-			h.Messages, copies, gone = m.takeCopies(acc, h.Messages)
+			left, c1, g1, err := m.takeCopies(acc, h.Messages)
+			if err != nil {
+				acc.waitForRoom(func() { c.OnHistory(h, progress) })
+				c.OnHeldBack(true)
+				return
+			}
+			h.Messages, copies, gone = left, c1, g1
 		}
 		history(h, progress)
 		if acc, err := m.getAccount(accountID); err == nil {
 			for _, one := range gone {
-				// From before Lanner knew that it is a copy
-				if was, err := acc.store.GetMessage(one.ID); err == nil && !was.Deleted {
-					deleted(was.ChatID, one.ID, "me", nil)
-				}
+				fold(acc, one) // from before Lanner knew that it is a copy
 			}
 			for _, one := range copies {
 				alone(one)

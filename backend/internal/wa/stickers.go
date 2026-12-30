@@ -293,7 +293,7 @@ func (m *Manager) fetchSticker(ctx context.Context, acc *managedAccount, phone P
 		return "", err
 	}
 	if !isKept {
-		blob, err := acc.putFile(id, data, "image/webp", "")
+		blob, err := acc.putFile(id, data, "image/webp", "", nil)
 		m.dropFiles(acc)
 		return blob.Path, err
 	}
