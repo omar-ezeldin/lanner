@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { quietNow } from '@/lib/oneSound';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
@@ -138,6 +139,10 @@ export function VoiceSound() {
     if (gone) useLannerStore.getState().stopVoiceNote();
     else if (busy) useLannerStore.getState().pauseVoiceNote();
   }, [busy, gone]);
+  // The other way round too: a sticker or a round video ends for a call, and for a voice message
+  useEffect(() => {
+    if (busy || isPlaying) quietNow();
+  }, [busy, isPlaying]);
   return null;
 }
 

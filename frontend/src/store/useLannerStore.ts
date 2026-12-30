@@ -890,7 +890,7 @@ function newFromOf(chatId: ChatId, unread: number, messages: MessageRecord[] | u
   return first && (count === unread || ended) ? { chatId, id: first.id, count, seen: isLooking() } : null;
 }
 const OLDER_PAGE = 120;
-const loadingOlder = new Set<string>();
+const loadingOlder = new Map<string, Promise<void>>();
 
 /** Not into a recording, a call or a voice message. */
 function sound(name: Sound): void {
@@ -1119,6 +1119,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (accounts[0]) void get().switchAccount(accounts[0].id);
         else {
           accountSwitchSeq += 1;
+          get().stopVoiceNote();
           set({ activeAccountId: null, activeChatId: null, chats: [], messagesByChat: {}, chatDetailsById: {}, mediaByChat: {}, rightDrawer: null });
         }
         return;
@@ -1217,6 +1218,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
             messagesByChat: without(prev.messagesByChat),
             chatDetailsById: without(prev.chatDetailsById),
             mediaByChat: without(prev.mediaByChat),
+            ...(prev.voicePlayback.note?.chatId === event.chatId && { voicePlayback: { ...prev.voicePlayback, ...NO_VOICE } }),
             ...(open ? { activeChatId: null, rightDrawer: null, selected: null } : {}),
           };
         });
@@ -1884,9 +1886,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const { activeAccountId: accountId, olderByChat } = get();
       const beforeCursor = olderByChat[chatId];
       const key = `${accountId}/${chatId}`;
-      if (!accountId || !beforeCursor || loadingOlder.has(key)) return;
-      loadingOlder.add(key);
-      try {
+      if (!accountId || !beforeCursor) return;
+      const running = loadingOlder.get(key);
+      if (running) return running;
+      const load = async () => {
         const page = await ensureTransport().listMessages({ accountId, chatId, beforeCursor, limit: OLDER_PAGE });
         if (get().activeAccountId !== accountId) return;
         set((prev) => {
@@ -1901,9 +1904,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
             olderByChat: { ...prev.olderByChat, [chatId]: page.items.length > 0 ? page.prevCursor : undefined },
           };
         });
-      } finally {
-        loadingOlder.delete(key);
-      }
+      };
+      const loading = load().finally(() => loadingOlder.delete(key));
+      loadingOlder.set(key, loading);
+      return loading;
     },
 
     loadUntil: async (chatId, messageId) => {

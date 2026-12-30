@@ -48,6 +48,9 @@ const EMPTY: never[] = [];
 
 const narrow = () => window.innerWidth <= 760;
 
+/** A quoted or found message that can't be reached. */
+const NOT_HERE = 'That message isn’t here, or it’s too far back';
+
 export function AppShell() {
   const initialized = useLannerStore((s) => s.initialized);
   const opening = useLannerStore((s) => s.starting !== null);
@@ -142,7 +145,11 @@ export function AppShell() {
         useLannerStore.getState().activeChatId === chatId ? Promise.resolve() : selectChat(chatId);
       void ready
         .then(() => useLannerStore.getState().loadUntil(chatId, messageId))
-        .then(() => mine === lastJump.current && setJumpTarget({ messageId }));
+        .then((there) => {
+          if (mine !== lastJump.current) return;
+          if (there) setJumpTarget({ messageId });
+          else useLannerStore.getState().showNotice(NOT_HERE);
+        });
     },
     [selectChat],
   );
@@ -156,8 +163,11 @@ export function AppShell() {
     const { activeChatId, loadUntil } = useLannerStore.getState();
     if (!activeChatId) return;
     const mine = ++lastJump.current;
-    void loadUntil(activeChatId, messageId).then(() => {
-      if (mine === lastJump.current && useLannerStore.getState().activeChatId === activeChatId) setJumpTarget({ messageId, still });
+    void loadUntil(activeChatId, messageId).then((there) => {
+      const s = useLannerStore.getState();
+      if (mine !== lastJump.current || s.activeChatId !== activeChatId) return;
+      if (there) setJumpTarget({ messageId, still });
+      else s.showNotice(NOT_HERE);
     });
   }, []);
   const show = useCallback((messageId: string) => jump(messageId, true), [jump]);

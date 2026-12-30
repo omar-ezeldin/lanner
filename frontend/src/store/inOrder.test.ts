@@ -58,11 +58,34 @@ describe('what comes while something else is on its way', () => {
     expect(last(2)).toEqual(['answer', 'file']);
   });
 
+  it('your own takes the time the engine gives it, under what came meanwhile', async () => {
+    const real = engine.sendMessage.bind(engine);
+    let go = () => {};
+    engine.sendMessage = async (input) => {
+      await new Promise<void>((ok) => (go = ok));
+      return real(input);
+    };
+    const sending = useLannerStore.getState().sendMessage('mine');
+    const id = shown().at(-1)!.id;
+    await settle();
+    tell({ type: 'message.created', chatId: CHAT, message: at('theirs', 0) });
+    await settle();
+    go();
+    await sending;
+    expect(last(2)).toEqual(['theirs', id]);
+  });
+
   it('one that comes late stands where it was written', () => {
     tell({ type: 'message.created', chatId: CHAT, message: at('a', 10) });
     tell({ type: 'message.created', chatId: CHAT, message: at('c', 30) });
     tell({ type: 'message.created', chatId: CHAT, message: at('b', 20) });
     expect(last(3)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('a voice message stops when its chat is deleted', () => {
+    useLannerStore.setState((p) => ({ voicePlayback: { ...p.voicePlayback, activeMessageId: 'v', note: { ...at('v', 0), chatId: CHAT } as never, isPlaying: true } }));
+    tell({ type: 'chat.removed', chatId: CHAT });
+    expect(useLannerStore.getState().voicePlayback).toMatchObject({ activeMessageId: null, note: null, isPlaying: false });
   });
 
   it('of the same second, what came first stands first', () => {

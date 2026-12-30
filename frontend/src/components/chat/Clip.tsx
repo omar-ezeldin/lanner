@@ -4,7 +4,9 @@ import { Swap } from '@/components/ui/Swap';
 import { soundDelayOf, useLannerStore } from '@/store/useLannerStore';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
+import { hearOnly, heardOut } from '@/lib/oneSound';
 import { pictureFromStart, stickerPicture } from '@/lib/stickerPicture';
+import { useStickerPicture } from '@/lib/useStickerPicture';
 import { Focus, type Way } from '@/components/chat/OnItsWay';
 import { fillsItsSquare } from '@/lib/wholePicture';
 import { Still } from '@/components/ui/Still';
@@ -79,9 +81,6 @@ export function Gif({ media }: { media: MediaAttachment }) {
   );
 }
 
-/** Only one sticker is heard at a time. */
-let quiet: (() => void) | null = null;
-
 export const stickerShown = (message: MessageRecord): StickerShown => ({
   id: message.id,
   url: message.media?.fullUrl ?? message.media?.thumbUrl ?? '',
@@ -92,7 +91,8 @@ export const stickerShown = (message: MessageRecord): StickerShown => ({
 /** A press shows it by itself. Its sound has a button of its own: muted in the chat, once when pressed, and the picture begins again with it. */
 export function Sticker({ message, media }: { message: MessageRecord; media: MediaAttachment }) {
   const [playing, setPlaying] = useState(false);
-  const [missing, setMissing] = useState(false);
+  const connected = useLannerStore((s) => s.accounts.find((a) => a.id === s.activeAccountId)?.connectionState === 'connected');
+  const { src, missing, onError } = useStickerPicture(media.fullUrl ?? media.thumbUrl, connected);
   // Made from a video: WhatsApp shows it in a circle, without the corners
   const [round, setRound] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -103,7 +103,7 @@ export function Sticker({ message, media }: { message: MessageRecord; media: Med
     window.clearTimeout(late.current);
     audio.current?.pause();
     audio.current = null;
-    if (quiet === stop) quiet = null;
+    heardOut(stop);
     setPlaying(false);
   }, []);
   useEffect(() => stop, [stop]);
@@ -120,16 +120,16 @@ export function Sticker({ message, media }: { message: MessageRecord; media: Med
       {missing ? (
         <span className="flex h-40 w-40 flex-col items-center justify-center gap-2 rounded-xl bg-inset text-[12px] text-ink2">
           <ImageOff size={22} strokeWidth={1.75} aria-hidden="true" />
-          Sticker is gone
+          {missing === 'gone' ? 'Sticker is gone' : 'Sticker isn’t here yet'}
         </span>
       ) : (
         <img
-          src={again ?? stickerPicture(media.fullUrl ?? media.thumbUrl)}
+          src={again ?? src}
           alt=""
           width={160}
           height={160}
           draggable={false}
-          onError={() => setMissing(true)}
+          onError={onError}
           onLoad={(e) => media.soundUrl && !again && setRound(fillsItsSquare(e.currentTarget))}
           className="travel h-40 w-40 object-contain"
           style={{ transform: playing ? 'scale(1.08)' : 'none' }}
@@ -141,11 +141,9 @@ export function Sticker({ message, media }: { message: MessageRecord; media: Med
 
   const press = () => {
     if (playing) return stop();
-    quiet?.();
-    useLannerStore.getState().pauseVoiceNote();
+    hearOnly(stop);
     const sound = new Audio(media.soundUrl);
     audio.current = sound;
-    quiet = stop;
     // A voice message and a sticker at once: neither can be heard
     useLannerStore.getState().pauseVoiceNote();
     sound.onended = stop;
@@ -227,7 +225,7 @@ export function RoundVideo({ message, media, way }: { message: MessageRecord; me
   const stop = useCallback(() => {
     wanted.current = false;
     ref.current?.pause();
-    if (quiet === stop) quiet = null;
+    heardOut(stop);
     setPlaying(false);
   }, []);
   const start = useCallback(() => {
@@ -266,11 +264,10 @@ export function RoundVideo({ message, media, way }: { message: MessageRecord; me
 
   const press = () => {
     if (wanted.current) return stop();
-    if (quiet !== stop) quiet?.();
+    hearOnly(stop);
     const { pauseVoiceNote, findSpeaker } = useLannerStore.getState();
     pauseVoiceNote();
     findSpeaker();
-    quiet = stop;
     wanted.current = true;
     setPlaying(true);
     if (failed) retry();

@@ -28,6 +28,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
 import { Once } from '@/components/ui/Once';
+import { quietNow } from '@/lib/oneSound';
 import { canBeOnce, previewOf, readAttached, release, type Attached } from '@/lib/attached';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
@@ -48,7 +49,7 @@ import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
 import { canEdit, canWriteIn, isLooking, chatOf, useLannerStore } from '@/store/useLannerStore';
-import type { ChatParticipant, ClipChoice, LinkPreview, Mention , MessageRecord } from '@/transport';
+import type { ChatParticipant, ClipChoice, LinkPreview, Mention, MessageRecord } from '@/transport';
 
 const PRESENCE_THROTTLE_MS = 3000;
 const PRESENCE_IDLE_MS = 3500;
@@ -386,6 +387,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     setTake(how);
     setComposerMode('voice', answering);
     useLannerStore.getState().pauseVoiceNote();
+    quietNow();
     const starting = early.current?.starting ?? startRecording();
     early.current = null;
     starting.then(

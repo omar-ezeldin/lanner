@@ -1,10 +1,9 @@
 import { Heart, HeartOff, History, Info, Volume2 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { askForSticker } from '@/transport/stickerFile';
+import { useEffect, useState, type ReactNode } from 'react';
 import { EmojiGrid } from '@/components/composer/EmojiGrid';
 import { GifSearch } from '@/components/composer/GifSearch';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
-import { stickerPicture } from '@/lib/stickerPicture';
+import { useStickerPicture } from '@/lib/useStickerPicture';
 import { cn } from '@/lib/cn';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ClipChoice } from '@/transport';
@@ -44,34 +43,24 @@ function notRecent(accountId: string | null): Record<string, string> {
   }
 }
 
-/** WhatsApp may have deleted an old one. The phone is asked for it then, which can take a while. */
-const ASK_AGAIN_MS = [3000, 6000, 12_000, 25_000];
-
 function Picture({ url, onGone }: { url: string; onGone: () => void }) {
-  const [asked, setAsked] = useState(0);
   const [here, setHere] = useState(false);
-  const timer = useRef(0);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const src = stickerPicture(url)!;
-  const failed = () => {
-    const wait = ASK_AGAIN_MS[asked];
-    if (wait === undefined || !url.startsWith('/api/')) return onGone();
-    void askForSticker(src).then((is) => {
-      if (is === 'gone') onGone();
-      else timer.current = window.setTimeout(() => setAsked(asked + 1), is === 'here' ? 0 : wait);
-    });
-  };
+  const { src, missing, onError } = useStickerPicture(url);
+  useEffect(() => {
+    if (missing) onGone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missing]);
   return (
     <>
       <span aria-hidden="true" className="fade absolute inset-1.5 rounded-xl bg-inset" style={{ opacity: here ? 0 : 1 }} />
       <img
-        src={asked ? `${src}&asked=${asked}` : src}
+        src={src}
         alt=""
         loading="lazy"
         decoding="async"
         draggable={false}
         onLoad={() => setHere(true)}
-        onError={failed}
+        onError={onError}
         className={cn('fade relative h-full w-full object-contain', !here && 'opacity-0')}
       />
     </>
