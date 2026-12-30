@@ -2133,7 +2133,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (get().activeAccountId === activeAccountId) {
           set((prev) => {
             const nextDrafts = { ...prev.composer.draftByChat };
-            if (!options?.keepDraft) delete nextDrafts[activeChatId];
+            if (!options?.keepDraft) {
+              delete nextDrafts[activeChatId];
+              cameBack.delete(`${activeAccountId} ${activeChatId}`);
+            }
             draftsByAccount.set(activeAccountId, nextDrafts);
             return { composer: { ...afterwards(prev.composer), draftByChat: nextDrafts } };
           });
@@ -2999,6 +3002,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const isEditingThisChat =
         composer.mode === 'edit' && composer.targetMessage?.chatId === chatId;
       if (activeAccountId) draftsTaken.add(`${activeAccountId} ${chatId}`);
+      if (!text) cameBack.delete(`${activeAccountId} ${chatId}`);
       // Whoever writes has found it
       if (text && get().found) set({ found: null });
 

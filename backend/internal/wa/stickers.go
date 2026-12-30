@@ -293,13 +293,9 @@ func (m *Manager) fetchSticker(ctx context.Context, acc *managedAccount, phone P
 		return "", err
 	}
 	if !isKept {
-		blob, err := acc.media.PutBytes(data, "image/webp", "")
-		if err != nil {
-			return "", domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
-		}
-		err = acc.store.SetFile(id, blob.SHA256)
+		blob, err := acc.putFile(id, data, "image/webp", "")
 		m.dropFiles(acc)
-		return blob.Path, mapStoreErr(err)
+		return blob.Path, err
 	}
 	if err := acc.putSticker(id, data); err != nil {
 		return "", err

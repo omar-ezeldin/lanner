@@ -46,7 +46,7 @@ function NoticeBody({ notice }: { notice: Notice }) {
       ref={ref}
       onPointerEnter={() => (held.current = true)}
       onPointerLeave={() => (held.current = false)}
-      className="pointer-events-auto absolute bottom-0 flex h-11 items-center gap-2 rounded-xl bg-ink ps-4 pe-1.5 text-[14px] whitespace-nowrap text-bg shadow-(--c-shadow)"
+      className="pointer-events-auto absolute bottom-0 flex min-h-11 w-max max-w-[calc(100vw-24px)] items-center gap-2 rounded-xl bg-ink py-1.5 ps-4 pe-1.5 text-[14px] text-bg shadow-(--c-shadow)"
     >
       <span className={button ? '' : 'pe-2.5'}><bdi>{notice.text}</bdi></span>
       {button && (
@@ -58,7 +58,7 @@ function NoticeBody({ notice }: { notice: Notice }) {
             button.run();
             focusMessageBox();
           }}
-          className="press h-8 rounded-lg px-3 font-semibold underline underline-offset-4 outline-none hover:bg-bg/10 focus-visible:bg-bg/15"
+          className="press h-8 shrink-0 rounded-lg px-3 font-semibold whitespace-nowrap underline underline-offset-4 outline-none hover:bg-bg/10 focus-visible:bg-bg/15"
         >
           {button.label}
         </button>

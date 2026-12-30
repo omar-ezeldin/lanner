@@ -87,11 +87,7 @@ func (m *Manager) File(ctx context.Context, accountID, msgID string) (path, mime
 			if err != nil {
 				return err
 			}
-			blob, err := acc.media.PutBytes(data, f.Mime, f.Name)
-			if err != nil {
-				return domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
-			}
-			err = acc.store.SetFile(msgID, blob.SHA256)
+			_, err = acc.putFile(msgID, data, f.Mime, f.Name)
 			here = err == nil
 			m.dropFiles(acc) // its message may be deleted by now
 			return err
@@ -152,8 +148,6 @@ func (m *Manager) dropFiles(acc *managedAccount) {
 	}
 	go func() {
 		defer acc.work.Done()
-		acc.dropping.Lock()
-		defer acc.dropping.Unlock()
 		files, err := acc.store.LeavingFiles()
 		if err != nil {
 			return
@@ -163,15 +157,36 @@ func (m *Manager) dropFiles(acc *managedAccount) {
 			if at, ok := acc.handed.Load(f); ok && time.Since(at.(time.Time)) < handedFor {
 				continue
 			}
-			blob, err := acc.media.FindByHash(f)
-			if err == nil {
-				err = os.Remove(blob.Path)
-			}
-			if err == nil || errors.Is(err, media.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
-				_ = acc.store.FileLeft(f)
-			}
+			acc.dropFile(f)
 		}
 	}()
+}
+
+func (a *managedAccount) dropFile(hash string) {
+	a.dropping.Lock()
+	defer a.dropping.Unlock()
+	// Asked again: another message may have got the same file since the list was made
+	if !a.store.Unused(hash) {
+		return
+	}
+	blob, err := a.media.FindByHash(hash)
+	if err == nil {
+		err = os.Remove(blob.Path)
+	}
+	if err == nil || errors.Is(err, media.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
+		_ = a.store.FileLeft(hash)
+	}
+}
+
+// putFile keeps a file and notes whose it is, in one: between the two nobody deletes it as unused.
+func (a *managedAccount) putFile(msgID string, data []byte, mime, name string) (media.BlobInfo, error) {
+	a.dropping.Lock()
+	defer a.dropping.Unlock()
+	blob, err := a.media.PutBytes(data, mime, name)
+	if err != nil {
+		return blob, domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
+	}
+	return blob, mapStoreErr(a.store.SetFile(msgID, blob.SHA256))
 }
 
 const avatarAge = 3 * 24 * time.Hour
