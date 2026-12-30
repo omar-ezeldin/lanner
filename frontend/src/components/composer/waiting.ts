@@ -95,6 +95,8 @@ export interface KeptRecording {
   accountId: string;
   chatId: string;
   answering: MessageRecord | null;
+  /** To be heard only once: that must not get lost on the way. */
+  once?: boolean;
 }
 /** Asked back by its Undo: the box of its chat takes it when it is there. */
 let wanted: KeptRecording | null = null;

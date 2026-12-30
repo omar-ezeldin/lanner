@@ -1593,7 +1593,7 @@ func (s *AccountStore) DeleteMessage(chatID, messageID, scope string) (domain.Me
 	}
 	res, err := tx.Exec(`
 UPDATE messages
-SET deleted_scope = ?, body = '', search_body = '', dir = 'ltr',
+SET deleted_scope = CASE WHEN deleted_scope = 'me' THEN 'me' ELSE ? END, body = '', search_body = '', dir = 'ltr',
     media_sha256 = NULL, media_json = NULL, voice_note_json = NULL, is_starred = 0, raw = NULL, extra = '{}'
 WHERE id = ? AND chat_id = ?;`, scope, messageID, chatID)
 	if err != nil {

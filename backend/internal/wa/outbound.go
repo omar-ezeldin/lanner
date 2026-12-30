@@ -482,7 +482,7 @@ func (a *WhatsmeowAdapter) buildFile(ctx context.Context, input domain.SendMessa
 			Seconds: proto.Uint32(uint32(m.DurationMs / 1000)), GifPlayback: proto.Bool(m.Gif), ContextInfo: ci,
 		}}, nil
 	case "sticker":
-		if mime != "image/webp" {
+		if mime != "image/webp" || len(data) < 12 || string(data[:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
 			return nil, domain.NewTransportError(domain.ErrCodeValidation, "a sticker has to be a WebP picture", false)
 		}
 		r, err := up(whatsmeow.MediaImage)

@@ -187,6 +187,14 @@ describe('files of a chat', () => {
     expect(look).not.toHaveBeenCalled();
   });
 
+  it('takes a photo that was taken back out of the chat’s files', () => {
+    const { activeChatId, activeAccountId, messagesByChat } = useLannerStore.getState();
+    const old = messagesByChat[activeChatId!]![0]!;
+    useLannerStore.setState({ mediaByChat: { [activeChatId!]: [{ mediaId: 'p', messageId: old.id, chatId: activeChatId!, category: 'media', kind: 'image', createdAt: old.createdAt }] } });
+    (engine as unknown as { emit: (e: object) => void }).emit({ type: 'message.deleted', accountId: activeAccountId, chatId: activeChatId, messageId: old.id, scope: 'everyone', message: { ...old, deleted: true, media: undefined } });
+    expect(useLannerStore.getState().mediaByChat[activeChatId!]).toEqual([]);
+  });
+
   it('plays a sound that came as a file', () => {
     const { activeChatId, messagesByChat } = useLannerStore.getState();
     const old = messagesByChat[activeChatId!]![0]!;

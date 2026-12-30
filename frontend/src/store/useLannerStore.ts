@@ -1408,7 +1408,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
           if (!current) {
             return prev;
           }
+          const files = prev.mediaByChat[event.chatId];
           return {
+            // Its photo goes from the chat's files too, and from the viewer
+            ...(files?.some((f) => f.messageId === event.messageId) && { mediaByChat: { ...prev.mediaByChat, [event.chatId]: files.filter((f) => f.messageId !== event.messageId) } }),
             messagesByChat: {
               ...prev.messagesByChat,
               [event.chatId]: current.map((m) =>

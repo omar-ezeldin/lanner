@@ -106,7 +106,10 @@ function Viewer({ start }: { start: { personId: string; postId?: string } }) {
   const [held, setHeld] = useState(false);
   const [writing, setWriting] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [answer, setAnswer] = useState('');
+  // Each post has its own: an answer to one person must not go to the next
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const answer = answers[at.postId] ?? '';
+  useEffect(() => setAsking(false), [at.postId]);
   const [sending, setSending] = useState(false);
   const [showViewers, setShowViewers] = useState(false);
   const [away, setAway] = useState(document.hidden);
@@ -197,7 +200,7 @@ function Viewer({ start }: { start: { personId: string; postId?: string } }) {
     const { answerStatus, showNotice } = useLannerStore.getState();
     try {
       await answerStatus(post, text);
-      setAnswer('');
+      setAnswers((all) => ({ ...all, [post.id]: '' }));
       boxRef.current?.focus({ preventScroll: true });
       showNotice(`Sent to ${person.name}`);
     } catch {
@@ -379,7 +382,7 @@ function Viewer({ start }: { start: { personId: string; postId?: string } }) {
                     placeholder={`Answer ${person.name}`}
                     onFocus={() => setWriting(true)}
                     onBlur={() => setWriting(false)}
-                    onChange={(e) => setAnswer(e.target.value)}
+                    onChange={(e) => setAnswers((all) => ({ ...all, [at.postId]: e.target.value }))}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                         e.preventDefault();

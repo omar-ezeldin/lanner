@@ -154,7 +154,7 @@ function Body() {
           role={missing ? 'alert' : undefined}
           className={cn('pt-1.5 text-[12px]', missing ? 'text-danger' : 'text-ink3')}
         >
-          {missing ? 'Type a password, or turn the lock off.' : 'Without it nobody can open the backup, not even you.'}
+          {missing ? 'Type a password, or turn the lock off.' : 'Without it nobody can open the backup, not even you. Lanner can’t put a backup back yet.'}
         </p>
       </div>
 

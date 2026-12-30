@@ -510,3 +510,23 @@ func TestExportOfAVeryLongChat(t *testing.T) {
 		t.Fatal(len(got), err)
 	}
 }
+
+func TestDeletedForMeStaysGone(t *testing.T) {
+	s, err := Open(t.TempDir(), "acc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.UpsertChat(domain.ChatSummary{ID: "c", Title: "c"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpsertMessage(domain.MessageRecord{ID: "m", ChatID: "c", Body: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range []string{"me", "everyone"} {
+		msg, err := s.DeleteMessage("c", "m", scope)
+		if err != nil || msg.DeletedScope != "me" {
+			t.Fatal(scope, msg, err)
+		}
+	}
+}

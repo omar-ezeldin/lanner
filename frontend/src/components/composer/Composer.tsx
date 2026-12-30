@@ -126,6 +126,15 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const [take, setTake] = useState<'held' | 'running' | 'paused'>('running');
   /** The recording can be listened to only once. */
   const [voiceOnce, setVoiceOnce] = useState(false);
+  const onceRef = useRef(false);
+  useEffect(() => {
+    onceRef.current = voiceOnce;
+  });
+  // What belongs to one chat never goes into the next: a poll that is being written, and who was named
+  useEffect(() => {
+    setPollOpen(false);
+    picked.current = [];
+  }, [chatId]);
   const recordingRef = useRef<HTMLDivElement>(null);
   /** Recordings this box doesn't look after any more: on their way, or kept for later. */
   const letGoOff = useRef(new WeakSet<Recorder>());
@@ -274,7 +283,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const keep = (one: Recorder) => {
     if (letGoOff.current.has(one)) return;
     letGoOff.current.add(one);
-    if (madeIn.current) keepRecording({ recorder: one, ...madeIn.current });
+    if (madeIn.current) keepRecording({ recorder: one, once: onceRef.current, ...madeIn.current });
     else one.cancel();
   };
 
@@ -372,6 +381,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     madeIn.current = { accountId: back.accountId, chatId, answering: back.answering };
     setRecorder(back.recorder);
     setTake('paused');
+    setVoiceOnce(back.once ?? false);
     setComposerMode('voice', back.answering);
   }, [account, chatId, setComposerMode, waiting]);
 
@@ -737,7 +747,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     } catch {
       const now = useLannerStore.getState();
       const here = now.activeAccountId === accountId && now.activeChatId === chatId && now.composer.mode === 'voice' && recorderRef.current === recorder;
-      if (!here) return keepRecording({ recorder, accountId, chatId, answering: from.targetMessage });
+      if (!here) return keepRecording({ recorder, accountId, chatId, answering: from.targetMessage, once: voiceOnce });
       letGoOff.current.delete(recorder);
       showNotice('Couldn’t send it. Your recording is still here.');
     }
@@ -1347,7 +1357,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         open={pollOpen}
         onClose={() => setPollOpen(false)}
         onSend={async (poll) => {
-          await sendMessage(poll.question, { kind: 'poll', poll, keepDraft: true });
+          // A poll is always new: the message being changed stays as it is
+          await sendMessage(poll.question, { kind: 'poll', poll, chatId, from: isEditing ? { mode: 'idle', targetMessage: null } : undefined, keepDraft: true });
           setPollOpen(false);
           focusMessageBox();
         }}

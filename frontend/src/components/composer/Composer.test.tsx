@@ -527,6 +527,44 @@ describe('the message box', () => {
     expect(s()).toMatchObject({ activeChatId: A, composer: { mode: 'voice' } });
   });
 
+  it('a recording that may be heard only once stays that way when it comes back', async () => {
+    const send = vi.spyOn(engine, 'sendMessage');
+    await record();
+    fireEvent.click(screen.getByRole('button', { name: 'Can be listened to only once' }));
+    await act(() => s().selectChat(B));
+    await settle();
+    await back();
+    fireEvent.click(screen.getByRole('button', { name: /^send/i }));
+    await settle();
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ chatId: A, viewOnce: true }));
+  });
+
+  const writePoll = async () => {
+    fireEvent.click(screen.getByRole('button', { name: /attach|add|more/i }));
+    await settle();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Poll' }));
+    await settle();
+    for (const [name, value] of [['Question', 'When?'], ['Answer 1', 'Now'], ['Answer 2', 'Later']]) fireEvent.change(screen.getByLabelText(name!), { target: { value } });
+  };
+
+  it('a poll made while a message is changed is a new message', async () => {
+    const edit = vi.spyOn(engine, 'editMessage');
+    const send = vi.spyOn(engine, 'sendMessage');
+    act(() => s().setComposerMode('edit', mine));
+    await settle();
+    await writePoll();
+    fireEvent.submit(screen.getByLabelText('Question').closest('form')!);
+    await settle();
+    expect(edit).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'poll', chatId: A }));
+  });
+
+  it('a poll being written doesn’t come along into the next chat', async () => {
+    await writePoll();
+    await act(() => s().selectChat(B));
+    await waitFor(() => expect(screen.queryByLabelText('Question')).toBeNull());
+  });
+
   it('Esc throws a recording away, also the second one', async () => {
     vi.mocked(recorder.cancel).mockClear();
     for (const times of [1, 2]) {

@@ -1036,7 +1036,10 @@ export class WsTransport implements Transport {
   private async upload(accountId: AccountId, url: string, mimeType: string, name = ''): Promise<string> {
     this.assertAlive();
     try {
-      const file = await (await fetch(url, { referrerPolicy: 'no-referrer', credentials: 'omit' })).blob();
+      const got = await fetch(url, { referrerPolicy: 'no-referrer', credentials: 'omit' });
+      // What the engine says about a missing file isn't the file
+      if (!got.ok) throw await parseErrorResponse(got);
+      const file = await got.blob();
       const answer = await fetch(`${this.uploadUrl}?${new URLSearchParams({ accountId, name })}`, {
         method: 'POST',
         headers: {
