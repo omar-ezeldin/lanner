@@ -46,7 +46,7 @@ type Phone interface {
 
 	MarkRead(ctx context.Context, chatID string, unread []store.Unread) error
 	MarkPlayed(ctx context.Context, chatID, senderID, id string) error
-	EditCaption(ctx context.Context, chatID, id string, raw []byte, caption string, mentions []domain.Mention) error
+	EditCaption(ctx context.Context, chatID, id string, raw []byte, caption string, mentions []domain.Mention) (time.Time, error)
 	SetChat(ctx context.Context, chatID string, set ChatSetting) error
 	Star(ctx context.Context, chatID, senderID string, fromMe bool, id string, starred bool) error
 	PinMessage(ctx context.Context, chatID, senderID string, fromMe bool, id string, pinned bool) error
@@ -304,6 +304,10 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			}
 			for _, msg := range h.Messages {
 				if lines[msg.ID] {
+					// Read here already: what stood behind the line isn't new any more
+					if line, err := acc.store.GetMessage(msg.ID); err == nil && !msg.FromMe && line.Status == domain.MessageStatusRead {
+						msg.Status = line.Status
+					}
 					// The line in its place gives way, and what it counted for
 					_ = acc.store.ReadOne(msg.ChatID, msg.ID)
 					if acc.store.UpsertMessage(msg) == nil && !msg.FromMe && msg.Status != domain.MessageStatusRead {

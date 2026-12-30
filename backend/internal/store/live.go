@@ -95,10 +95,26 @@ ON CONFLICT(id) DO NOTHING;`)
 	}
 
 	fresh := make([]domain.MessageRecord, 0, len(h.Messages))
+	room := map[string]int{}
 	for _, m := range h.Messages {
-		if !s.HasMessage(m.ID) {
-			fresh = append(fresh, m)
+		if s.HasMessage(m.ID) {
+			continue
 		}
+		// Every piece says how many are unread in all: only as many as aren't here yet can be among these
+		if !m.FromMe && m.Status != domain.MessageStatusRead {
+			n, known := room[m.ChatID]
+			if !known {
+				if err := s.db.QueryRow(`SELECT unread_count - (SELECT COUNT(*) FROM messages m
+					WHERE m.chat_id = chats.id AND m.from_me = 0 AND m.status != 'read') FROM chats WHERE id = ?;`, m.ChatID).Scan(&n); err != nil {
+					return err
+				}
+			}
+			if n <= 0 {
+				m.Status = domain.MessageStatusRead
+			}
+			room[m.ChatID] = n - 1
+		}
+		fresh = append(fresh, m)
 	}
 	// It comes the newest first, and the order it is written in counts
 	slices.Reverse(fresh)

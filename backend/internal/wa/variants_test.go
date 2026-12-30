@@ -307,7 +307,7 @@ func TestC7OlderEditLast(t *testing.T) {
 	a.handleEvent(written("A", time.Now()))
 	e := func(s string, at time.Time) {
 		c := change("A", waE2E.ProtocolMessage_MESSAGE_EDIT, says(s))
-		c.Message.ProtocolMessage.TimestampMS = proto.Int64(at.UnixMilli())
+		c.Info.Timestamp = at
 		a.handleEvent(c)
 	}
 	e("newest", time.Now())

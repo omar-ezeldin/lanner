@@ -78,11 +78,14 @@ func (f *fakeClient) SendMessage(_ context.Context, input domain.SendMessageInpu
 	return SendReceipt{MessageID: msgID, Timestamp: time.Now().UTC()}, nil
 }
 
-func (f *fakeClient) EditMessage(_ context.Context, chatJID, msgID, text string, _ []domain.Mention) error {
+// tookAt is when the fake WhatsApp takes every change.
+var tookAt = time.Date(2026, 7, 1, 9, 0, 0, 0, time.UTC)
+
+func (f *fakeClient) EditMessage(_ context.Context, chatJID, msgID, text string, _ []domain.Mention) (time.Time, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.edited = append(f.edited, struct{ chatJID, msgID, text string }{chatJID, msgID, text})
-	return nil
+	return tookAt, nil
 }
 
 func (f *fakeClient) DeleteMessage(_ context.Context, chatJID, msgID string) error {
@@ -254,7 +257,7 @@ func TestManagerMultiAccountIsolationAndForwarding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EditMessage: %v", err)
 	}
-	if edited.EditedAt == "" || !strings.Contains(edited.Body, "updated text") {
+	if at, _ := time.Parse(time.RFC3339, edited.EditedAt); !at.Equal(tookAt) || !strings.Contains(edited.Body, "updated text") {
 		t.Fatalf("unexpected edited message: %+v", edited)
 	}
 

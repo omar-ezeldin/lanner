@@ -484,17 +484,18 @@ func (a *WhatsmeowAdapter) target(chatID, senderID string, fromMe bool) (chat, s
 	return
 }
 
-func (a *WhatsmeowAdapter) EditMessage(ctx context.Context, chatID, id, newText string, mentions []domain.Mention) error {
+// EditMessage says when WhatsApp took the change, by its own clock.
+func (a *WhatsmeowAdapter) EditMessage(ctx context.Context, chatID, id, newText string, mentions []domain.Mention) (time.Time, error) {
 	chat, err := parseNonADJID(chatID)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	msg, err := a.edited(ctx, chat, domain.SendMessageInput{ChatID: chatID, Body: newText, Mentions: mentions})
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
-	_, err = a.send(ctx, chat, a.cli.BuildEdit(chat, id, msg), "")
-	return err
+	resp, err := a.send(ctx, chat, a.cli.BuildEdit(chat, id, msg), "")
+	return resp.Timestamp, err
 }
 
 // edited is what a changed message says now, with whom it names.
@@ -504,20 +505,20 @@ func (a *WhatsmeowAdapter) edited(ctx context.Context, chat types.JID, input dom
 }
 
 // EditCaption changes the words under a photo, a video or a file: the same message goes out with others.
-func (a *WhatsmeowAdapter) EditCaption(ctx context.Context, chatID, id string, raw []byte, caption string, mentions []domain.Mention) error {
+func (a *WhatsmeowAdapter) EditCaption(ctx context.Context, chatID, id string, raw []byte, caption string, mentions []domain.Mention) (time.Time, error) {
 	chat, err := parseNonADJID(chatID)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	if len(raw) == 0 {
-		return domain.NewTransportError(domain.ErrCodeValidation, "this can't be changed here", false)
+		return time.Time{}, domain.NewTransportError(domain.ErrCodeValidation, "this can't be changed here", false)
 	}
 	msg, err := a.edited(ctx, chat, domain.SendMessageInput{ChatID: chatID, Raw: raw, Body: caption, Mentions: mentions})
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
-	_, err = a.send(ctx, chat, a.cli.BuildEdit(chat, id, msg), "")
-	return err
+	resp, err := a.send(ctx, chat, a.cli.BuildEdit(chat, id, msg), "")
+	return resp.Timestamp, err
 }
 
 func (a *WhatsmeowAdapter) DeleteMessage(ctx context.Context, chatID, id string) error {

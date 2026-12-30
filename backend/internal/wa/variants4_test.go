@@ -62,9 +62,10 @@ func TestF4DeleteForMeOfOldOne(t *testing.T) {
 func TestF5EditOnPhoneAfterEditHere(t *testing.T) {
 	m, acc, a := linkedPhone(t)
 	a.handleEvent(event(annaJID, meJID, true, "MINE", says("one")))
-	_, _ = acc.store.EditMessage(annaJID.String(), "MINE", "here") // stamped with this computer's clock, half a minute ahead
+	_, _ = acc.store.EditMessageAt(annaJID.String(), "MINE", "here", domain.FormatTimestamp(time.Now().Add(-30*time.Second))) // the time WhatsApp gave
 	c := event(annaJID, meJID, true, "e", &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{Type: waE2E.ProtocolMessage_MESSAGE_EDIT.Enum(),
 		Key: &waCommon.MessageKey{ID: proto.String("MINE")}, EditedMessage: says("phone, later"), TimestampMS: proto.Int64(time.Now().Add(-20 * time.Second).UnixMilli())}})
+	c.Info.Timestamp = time.Now().Add(-20 * time.Second)
 	a.handleEvent(c)
 	if g := messages(t, m, annaJID); g[0].Body != "phone, later" {
 		t.Fatalf("%q", g[0].Body)

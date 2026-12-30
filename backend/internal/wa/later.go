@@ -63,6 +63,13 @@ func (a *managedAccount) now(chatID string) string {
 	return chatID
 }
 
+// isAfter reports whether a is after b. False when one of them isn't known.
+func isAfter(a, b string) bool {
+	x, err1 := time.Parse(time.RFC3339, a)
+	y, err2 := time.Parse(time.RFC3339, b)
+	return err1 == nil && err2 == nil && x.After(y)
+}
+
 // wasReadTo keeps how far a chat was read on the phone, for what comes later and is older than that. Never further than
 // now: the phone's clock may be ahead. Of the same second as the last one read, another message may be new.
 func (a *managedAccount) wasReadTo(chatID, until string, before bool) {
@@ -185,7 +192,7 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 		}
 		if acc, err := m.getAccount(accountID); err == nil {
 			// Nobody reacts from one chat to a message in another
-			if msg, err := acc.store.GetMessage(msgID); err == nil && (msg.Deleted || msg.ChatID != chatID) {
+			if msg, err := acc.store.GetMessage(msgID); err == nil && (msg.Deleted || msg.ChatID != acc.now(chatID)) {
 				return
 			}
 		}

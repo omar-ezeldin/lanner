@@ -221,12 +221,8 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 			}
 		case waE2E.ProtocolMessage_MESSAGE_EDIT:
 			if id != "" && a.callbacks.OnMessageEdited != nil {
-				at := evt.Info.Timestamp
-				if ms := pm.GetTimestampMS(); ms > 0 {
-					at = time.UnixMilli(ms)
-				}
 				if rec, ok := a.record(ctx, evt, inside(pm.GetEditedMessage())); ok && rec.Body != "" {
-					a.callbacks.OnMessageEdited(chat, id, rec.Body, domain.FormatTimestamp(at), by)
+					a.callbacks.OnMessageEdited(chat, id, rec.Body, domain.FormatTimestamp(evt.Info.Timestamp), by)
 				}
 			}
 		case waE2E.ProtocolMessage_EPHEMERAL_SETTING:

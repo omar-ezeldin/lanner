@@ -1070,7 +1070,7 @@ func (s *AccountStore) ReadOne(chatID, messageID string) error {
 		if n, _ := res.RowsAffected(); n == 0 {
 			return nil
 		}
-		_, err = tx.Exec("UPDATE chats SET unread_count = "+stillUnread+" WHERE id = ?;", chatID)
+		_, err = tx.Exec("UPDATE chats SET unread_count = max(0, unread_count - 1) WHERE id = ?;", chatID)
 		return err
 	})
 }

@@ -94,7 +94,7 @@ type AccountClient interface {
 	PairQR(ctx context.Context) (<-chan QRCodeEvent, error)
 	PairPhone(ctx context.Context, phone string) (string, error)
 	SendMessage(ctx context.Context, input domain.SendMessageInput, msgID string) (SendReceipt, error)
-	EditMessage(ctx context.Context, chatJID, msgID, text string, mentions []domain.Mention) error
+	EditMessage(ctx context.Context, chatJID, msgID, text string, mentions []domain.Mention) (time.Time, error)
 	DeleteMessage(ctx context.Context, chatJID, msgID string) error
 	SendReaction(ctx context.Context, chatJID, senderJID string, fromMe bool, msgID, emoji string) error
 	VotePoll(ctx context.Context, chatJID, senderJID string, fromMe bool, msgID string, optionLabels []string) error
@@ -145,10 +145,9 @@ type managedAccount struct {
 	readsMu   sync.Mutex // the senders are told once
 	later     later
 	// Ticks, reads and "deleted for me": there are many of them, and they must not push a take-back out
-	small    later
-	editedAt sync.Map // message -> when it was changed elsewhere
-	readTo   sync.Map // chat -> how far it was read on the phone
-	moves    sync.Map // the address a chat had -> the one it has
+	small  later
+	readTo sync.Map // chat -> how far it was read on the phone
+	moves  sync.Map // the address a chat had -> the one it has
 
 	channelsAt     atomic.Int64 // when WhatsApp was last asked which ones are followed
 	channelsFilled atomic.Bool
@@ -560,15 +559,14 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				return
 			}
 			// The newest one counts, not the one that came last
-			// Not against a change made here: this computer's clock may be ahead of the phone's
-			if last, ok := acc.editedAt.Load(msgID); ok && editedAt != "" && last.(string) > editedAt {
+			// Both times are WhatsApp's, so no clock of a phone or a computer decides
+			if old, err := acc.store.GetMessage(msgID); err == nil && isAfter(old.EditedAt, editedAt) {
 				return
 			}
 			updated, err := acc.store.EditMessageAt(chatID, msgID, newText, editedAt)
 			if err != nil {
 				return
 			}
-			acc.editedAt.Store(msgID, editedAt)
 			m.Emit(domain.TransportEvent{
 				Type:      "message.updated",
 				AccountID: accountID,
@@ -1208,6 +1206,7 @@ func (m *Manager) EditMessage(ctx context.Context, accountID, chatID, messageID,
 	if trimmed == "" {
 		return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, "edited text cannot be empty", false)
 	}
+	editedAt := ""
 	if cli := acc.getClient(); cli != nil {
 		msg, err := acc.store.GetMessage(messageID)
 		if err != nil {
@@ -1220,16 +1219,20 @@ func (m *Manager) EditMessage(ctx context.Context, accountID, chatID, messageID,
 		if at, err := time.Parse(time.RFC3339, msg.CreatedAt); err == nil && time.Since(at) > editWindow {
 			return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeValidation, "WhatsApp only takes changes in the first 15 minutes", false)
 		}
+		var at time.Time
 		if phone := acc.phone(); phone != nil && msg.Media != nil {
-			err = phone.EditCaption(ctx, chatID, messageID, acc.store.Raw(messageID), trimmed, mentions)
+			at, err = phone.EditCaption(ctx, chatID, messageID, acc.store.Raw(messageID), trimmed, mentions)
 		} else {
-			err = cli.EditMessage(ctx, chatID, messageID, trimmed, mentions)
+			at, err = cli.EditMessage(ctx, chatID, messageID, trimmed, mentions)
 		}
 		if err != nil {
 			return domain.MessageRecord{}, err
 		}
+		if !at.IsZero() {
+			editedAt = domain.FormatTimestamp(at)
+		}
 	}
-	updated, err := acc.store.EditMessage(chatID, messageID, trimmed)
+	updated, err := acc.store.EditMessageAt(chatID, messageID, trimmed, editedAt)
 	if err != nil {
 		return domain.MessageRecord{}, mapStoreErr(err)
 	}
