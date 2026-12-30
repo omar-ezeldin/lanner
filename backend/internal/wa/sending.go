@@ -182,18 +182,26 @@ func (m *Manager) historyAgain(acc *managedAccount) {
 	if len(all) == 0 {
 		return
 	}
-	for _, again := range all {
+	for i, again := range all {
 		again()
+		acc.mu.Lock()
+		still := len(acc.pieces) > 0
+		if still {
+			acc.pieces = append(acc.pieces, all[i+1:]...) // no use trying the others now
+		}
+		acc.mu.Unlock()
+		if still {
+			return
+		}
+	}
+	// New messages may be waiting too
+	if a, ok := acc.phone().(interface{ isHeld() bool }); ok && a.isHeld() {
+		return
 	}
 	acc.mu.Lock()
-	done := len(acc.pieces) == 0
-	if done {
-		acc.summary.HeldBack = false
-	}
+	acc.summary.HeldBack = false
 	acc.mu.Unlock()
-	if done {
-		m.emitAccount(acc)
-	}
+	m.emitAccount(acc)
 }
 
 // endPins takes down what was pinned for a day, a week or a month: WhatsApp says nothing when that is over.

@@ -224,3 +224,5 @@ Users can export any single chat from the right slide-out drawer without exposin
 A photo in HD reaches a linked device twice: first a smaller one as an ordinary message, a moment later the sharp one, which names the first as
 its message (`messageAssociation`). Lanner puts the sharp file into the first message (`wa/sharp.go`), so there is one bubble with one id for
 words, reactions and answers. A sharp copy whose message isn't here is shown alone until that message comes, so that nothing is lost.
+A small file that is loaded stays until the sharp one is loaded too; until then the copy is kept in the table `copies` and asked for at each
+connection.

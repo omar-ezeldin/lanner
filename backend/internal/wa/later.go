@@ -185,6 +185,9 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 				if done || err != nil {
 					return err
 				}
+				if err := acc.store.PutCopy(msg); store.MayPass(err) {
+					return err
+				}
 				defer alone(msg)
 			}
 		}
@@ -202,31 +205,76 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 			m.emitAccount(acc)
 		}
 		follow(acc, msg.ID)
+		// One that came before Lanner was started this time
+		copies, _ := acc.store.Copies(msg.ID)
+		for _, one := range copies {
+			alone(one)
+		}
 		return nil
 	}
-	c.OnHistory = func(h store.History, progress int) {
-		var copies, gone []domain.MessageRecord
-		if acc, err := m.getAccount(accountID); err == nil {
-			left, c1, g1, err := m.takeCopies(acc, h.Messages)
-			if err != nil {
-				acc.waitForRoom(func() { c.OnHistory(h, progress) })
-				c.OnHeldBack(true)
-				return
-			}
-			h.Messages, copies, gone = left, c1, g1
+	c.OnHistory = func(h store.History, progress int) error {
+		acc, err := m.getAccount(accountID)
+		if err != nil {
+			return err
 		}
-		history(h, progress)
-		if acc, err := m.getAccount(accountID); err == nil {
-			for _, one := range gone {
-				fold(acc, one) // from before Lanner knew that it is a copy
-			}
+		whole := h
+		left, copies, gone, err := m.takeCopies(acc, h.Messages)
+		if err == nil {
+			h.Messages = left
 			for _, one := range copies {
+				if err = acc.store.PutCopy(one); err != nil {
+					break
+				}
+			}
+		}
+		if err == nil {
+			err = history(h, progress)
+		}
+		if store.MayPass(err) {
+			// The library has it deleted at WhatsApp in any case, so it waits here for room
+			acc.waitForRoom(func() { _ = c.OnHistory(whole, progress) })
+			c.OnHeldBack(true)
+		}
+		if err != nil {
+			return err
+		}
+		for _, one := range gone {
+			fold(acc, one) // from before Lanner knew that it is a copy
+		}
+		came := map[string]bool{}
+		for _, msg := range h.Messages {
+			came[msg.ID] = true
+			follow(acc, msg.ID)
+		}
+		waiting, _ := acc.store.Copies("")
+		for _, one := range waiting {
+			if came[one.CopyOf] || came[one.ID] {
 				alone(one)
 			}
-			for _, msg := range h.Messages {
-				follow(acc, msg.ID)
-			}
 		}
+		return nil
+	}
+	// What waits for its file, or came while Lanner was closed
+	connection := c.OnConnection
+	c.OnConnection = func(state domain.ConnectionState, reason string) {
+		connection(state, reason)
+		if state != domain.ConnectionStateConnected {
+			return
+		}
+		go func() {
+			acc, err := m.getAccount(accountID)
+			if err != nil {
+				return
+			}
+			waiting, _ := acc.store.Copies("")
+			for _, one := range waiting {
+				if of, err := acc.store.GetMessage(one.CopyOf); err == nil && !isLine(of) {
+					alone(one)
+				} else if isAfter(domain.FormatTimestamp(time.Now().Add(-30*24*time.Hour)), one.CreatedAt) {
+					_ = acc.store.DropCopy(one.ID) // stands alone for good
+				}
+			}
+		}()
 	}
 	// Whoever wrote it may have another address by then too
 	same := func(acc *managedAccount, by []string) []string {

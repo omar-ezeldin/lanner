@@ -95,6 +95,12 @@ func (a *WhatsmeowAdapter) sayHeld(on bool) {
 	}
 }
 
+func (a *WhatsmeowAdapter) isHeld() bool {
+	a.held.mu.Lock()
+	defer a.held.mu.Unlock()
+	return a.held.missed
+}
+
 func (a *WhatsmeowAdapter) isClosed() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()

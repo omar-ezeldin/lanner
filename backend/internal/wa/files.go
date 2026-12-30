@@ -53,7 +53,7 @@ func (m *Manager) File(ctx context.Context, accountID, msgID string) (path, mime
 		if phone == nil || len(f.Raw) == 0 {
 			return "", "", "", domain.NewTransportError(domain.ErrCodeNotFound, "the file is not here", false)
 		}
-		first, done := m.once(ctx, "file "+msgID)
+		first, done := m.once(ctx, "file "+accountID+" "+msgID)
 		if !first {
 			continue
 		}
@@ -202,8 +202,7 @@ func (a *managedAccount) putFile(msgID string, data []byte, mime, name string, r
 	if len(raw) == 0 {
 		return blob, mapStoreErr(a.store.SetFile(msgID, blob.SHA256))
 	}
-	_, err = a.store.SetFileOf(msgID, blob.SHA256, raw)
-	return blob, mapStoreErr(err)
+	return blob, mapStoreErr(a.store.SetFileOf(msgID, blob.SHA256, raw))
 }
 
 const avatarAge = 3 * 24 * time.Hour

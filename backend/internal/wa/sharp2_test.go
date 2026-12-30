@@ -112,7 +112,6 @@ func TestSharpHistoryPieces(t *testing.T) {
 
 // The map of waiting ones is only in memory: emptied here as a restart does.
 func TestSharpRestartWhileAlone(t *testing.T) {
-	t.Skip("known: which one it belongs to is only kept while Lanner runs")
 	m, acc, a := linkedPhone(t)
 	a.handleEvent(sharpE())
 	acc.later.mu.Lock()

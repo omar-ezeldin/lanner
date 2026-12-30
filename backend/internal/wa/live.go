@@ -296,52 +296,51 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			m.nameSelf(acc)
 		})
 	}
-	c.OnHistory = func(h store.History, progress int) {
-		with(func(acc *managedAccount) {
-			lines := acc.store.Lines(waitingText)
-			if err := acc.store.AddHistory(h); err != nil {
-				if store.MayPass(err) {
-					// The library has it deleted at WhatsApp in any case, so it waits here for room
-					acc.waitForRoom(func() { c.OnHistory(h, progress) })
-					c.OnHeldBack(true)
+	c.OnHistory = func(h store.History, progress int) error {
+		acc, err := m.getAccount(accountID)
+		if err != nil {
+			return err
+		}
+		lines := acc.store.Lines(waitingText)
+		if err := acc.store.AddHistory(h); err != nil {
+			return err
+		}
+		for _, msg := range h.Messages {
+			if lines[msg.ID] {
+				// Read here already: what stood behind the line isn't new any more
+				if line, err := acc.store.GetMessage(msg.ID); err == nil && !msg.FromMe && line.Status == domain.MessageStatusRead {
+					msg.Status = line.Status
 				}
-				return
-			}
-			for _, msg := range h.Messages {
-				if lines[msg.ID] {
-					// Read here already: what stood behind the line isn't new any more
-					if line, err := acc.store.GetMessage(msg.ID); err == nil && !msg.FromMe && line.Status == domain.MessageStatusRead {
-						msg.Status = line.Status
-					}
-					// The line in its place gives way, and what it counted for
-					_ = acc.store.ReadOne(msg.ChatID, msg.ID)
-					if acc.store.UpsertMessage(msg) == nil && !msg.FromMe && msg.Status != domain.MessageStatusRead {
-						_ = acc.store.IncrementUnread(msg.ChatID)
-					}
+				// The line in its place gives way, and what it counted for
+				_ = acc.store.ReadOne(msg.ChatID, msg.ID)
+				if acc.store.UpsertMessage(msg) == nil && !msg.FromMe && msg.Status != domain.MessageStatusRead {
+					_ = acc.store.IncrementUnread(msg.ChatID)
 				}
 			}
-			progress = max(0, min(progress, 100))
-			acc.mu.Lock()
-			if acc.syncTimer != nil {
-				acc.syncTimer.Stop()
-			}
-			acc.summary.SyncProgress = &progress
-			if progress == 100 {
-				acc.summary.SyncProgress = nil
-			}
-			// Not every phone says when it is done
-			acc.syncTimer = time.AfterFunc(40*time.Second, func() {
-				acc.setSync(nil)
-				m.settle(acc)
-			})
-			acc.mu.Unlock()
-			m.nameSelf(acc)
-			m.changed(acc)
+		}
+		progress = max(0, min(progress, 100))
+		acc.mu.Lock()
+		if acc.syncTimer != nil {
+			acc.syncTimer.Stop()
+		}
+		acc.summary.SyncProgress = &progress
+		if progress == 100 {
+			acc.summary.SyncProgress = nil
+		}
+		// Not every phone says when it is done
+		acc.syncTimer = time.AfterFunc(40*time.Second, func() {
+			acc.setSync(nil)
+			m.settle(acc)
 		})
+		acc.mu.Unlock()
+		m.nameSelf(acc)
+		m.changed(acc)
+		return nil
 	}
 	c.OnHeldBack = func(on bool) {
 		with(func(acc *managedAccount) {
 			acc.mu.Lock()
+			on = on || len(acc.pieces) > 0
 			same := acc.summary.HeldBack == on
 			acc.summary.HeldBack = on
 			acc.mu.Unlock()

@@ -119,7 +119,10 @@ const laterIndexes = "CREATE INDEX IF NOT EXISTS idx_reactions_time ON message_r
 	// Files whose message was deleted, until they are off the disk
 	"CREATE TABLE IF NOT EXISTS leaving_files (sha256 TEXT PRIMARY KEY);" +
 	// When a pinned message is let go again. One without an end isn't in here
-	"CREATE TABLE IF NOT EXISTS pins (message_id TEXT PRIMARY KEY, until TEXT NOT NULL);"
+	"CREATE TABLE IF NOT EXISTS pins (message_id TEXT PRIMARY KEY, until TEXT NOT NULL);" +
+	// Sharper copies of a photo or video that aren't in their message yet
+	"CREATE TABLE IF NOT EXISTS copies (id TEXT PRIMARY KEY, message_id TEXT NOT NULL, copy TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0);" +
+	"CREATE INDEX IF NOT EXISTS idx_copies_message ON copies (message_id);"
 
 func (s *AccountStore) migrate() error {
 	s.writeMu.Lock()
@@ -1588,6 +1591,9 @@ WHERE id = ? AND chat_id = ?;`, scope, messageID, chatID)
 	}
 	_, _ = tx.Exec("DELETE FROM message_reactions WHERE message_id = ?;", messageID)
 	_, _ = tx.Exec("DELETE FROM message_polls WHERE message_id = ?;", messageID)
+	// A copy whose message is here is only on its way into that
+	_, _ = tx.Exec(`DELETE FROM copies WHERE message_id = ?1 OR id = ?1 AND NOT EXISTS (
+		SELECT 1 FROM messages WHERE id = copies.message_id AND deleted_scope IS NULL);`, messageID)
 
 	if err := tx.Commit(); err != nil {
 		s.writeMu.Unlock()

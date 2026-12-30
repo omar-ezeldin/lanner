@@ -406,7 +406,7 @@ func (a *WhatsmeowAdapter) handleHistory(ctx context.Context, data *waHistorySyn
 	if data.GetSyncType() == waHistorySync.HistorySync_ON_DEMAND {
 		progress = 100
 	}
-	a.callbacks.OnHistory(h, progress)
+	_ = a.callbacks.OnHistory(h, progress)
 }
 
 func (a *WhatsmeowAdapter) oldMessage(ctx context.Context, jid, chat types.JID, wm *waWeb.WebMessageInfo) (domain.MessageRecord, []store.Receipt, bool) {
@@ -531,6 +531,9 @@ func (a *WhatsmeowAdapter) record(ctx context.Context, evt *events.Message, msg 
 	if rec.Media != nil || rec.ViewOnce != "" {
 		sent := evt.RawMessage.GetDeviceSentMessage().GetMessage()
 		rec.CopyOf, rec.Sharper = copyOf(evt.Message, evt.Message.GetAssociatedChildMessage().GetMessage(), sent, evt.RawMessage, msg)
+		if rec.CopyOf == rec.ID {
+			rec.CopyOf = ""
+		}
 	}
 	if ci != nil {
 		if rec.ViewOnce == "" {

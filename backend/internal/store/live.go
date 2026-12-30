@@ -562,27 +562,29 @@ func (s *AccountStore) Nameless() ([]string, error) {
 
 // SetFile notes under which hash a message's file is kept.
 func (s *AccountStore) SetFile(messageID, sha256 string) error {
-	return s.write(func(tx *sql.Tx) error {
-		var has int64
-		for _, q := range []string{
-			"UPDATE messages SET media_sha256 = ? WHERE id = ? AND deleted_scope IS NULL;",
-			"UPDATE statuses SET sha256 = ? WHERE id = ?;",
-			"UPDATE channel_posts SET sha256 = ? WHERE id = ?;",
-		} {
-			res, err := tx.Exec(q, sha256, messageID)
-			if err != nil {
-				return err
-			}
-			n, _ := res.RowsAffected()
-			has += n
+	return s.write(func(tx *sql.Tx) error { return setFile(tx, messageID, sha256) })
+}
+
+func setFile(tx *sql.Tx, messageID, sha256 string) error {
+	var has int64
+	for _, q := range []string{
+		"UPDATE messages SET media_sha256 = ? WHERE id = ? AND deleted_scope IS NULL;",
+		"UPDATE statuses SET sha256 = ? WHERE id = ?;",
+		"UPDATE channel_posts SET sha256 = ? WHERE id = ?;",
+	} {
+		res, err := tx.Exec(q, sha256, messageID)
+		if err != nil {
+			return err
 		}
-		if has > 0 || sha256 == "" {
-			return nil
-		}
-		// Deleted while its file was on the way
-		_, err := tx.Exec("INSERT OR IGNORE INTO leaving_files (sha256) VALUES (?);", sha256)
-		return err
-	})
+		n, _ := res.RowsAffected()
+		has += n
+	}
+	if has > 0 || sha256 == "" {
+		return nil
+	}
+	// Deleted while its file was on the way
+	_, err := tx.Exec("INSERT OR IGNORE INTO leaving_files (sha256) VALUES (?);", sha256)
+	return err
 }
 
 // leaving notes the files of messages that are being deleted.
@@ -662,20 +664,78 @@ func (s *AccountStore) SetMedia(messageID string, media domain.MediaAttachment, 
 	})
 }
 
-// SetFileOf is SetFile for a file that was loaded with raw. It says no when the message has another file by now.
-func (s *AccountStore) SetFileOf(messageID, sha256 string, raw []byte) (bool, error) {
+// SetFileOf is SetFile for a file that was loaded with raw. When the message has another file by now, this one goes.
+func (s *AccountStore) SetFileOf(messageID, sha256 string, raw []byte) error {
 	other := false
 	err := s.write(func(tx *sql.Tx) error {
-		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM messages WHERE id = ? AND deleted_scope IS NULL AND raw IS NOT ?);", messageID, raw).Scan(&other); err != nil || !other {
+		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM messages WHERE id = ? AND deleted_scope IS NULL AND raw IS NOT ?);", messageID, raw).Scan(&other); err != nil {
 			return err
 		}
-		_, err := tx.Exec("INSERT OR IGNORE INTO leaving_files (sha256) VALUES (?);", sha256)
+		if other {
+			_, err := tx.Exec("INSERT OR IGNORE INTO leaving_files (sha256) VALUES (?);", sha256)
+			return err
+		}
+		return setFile(tx, messageID, sha256)
+	})
+	return err
+}
+
+// Copy is a sharper copy as it came.
+type Copy struct {
+	domain.MessageRecord
+	Raw       []byte `json:"rawMessage"`
+	SenderJID string `json:"senderJid"`
+	CopyOf    string `json:"copyOf"`
+	Sharper   bool   `json:"sharper"`
+}
+
+// PutCopy keeps a copy until it is in its message.
+func (s *AccountStore) PutCopy(msg domain.MessageRecord) error {
+	about, err := json.Marshal(Copy{MessageRecord: msg, Raw: msg.Raw, SenderJID: msg.SenderJID, CopyOf: msg.CopyOf, Sharper: msg.Sharper})
+	if err != nil {
+		return err
+	}
+	return s.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO copies (id, message_id, copy) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING;", msg.ID, msg.CopyOf, string(about))
 		return err
 	})
-	if err != nil || other {
-		return false, err
+}
+
+// DropCopy forgets it.
+func (s *AccountStore) DropCopy(id string) error {
+	if all, err := s.ids("SELECT id FROM copies WHERE id = ?;", id); err == nil && len(all) == 0 {
+		return nil
 	}
-	return true, s.SetFile(messageID, sha256)
+	return s.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("DELETE FROM copies WHERE id = ?;", id)
+		return err
+	})
+}
+
+// MissedCopy notes that WhatsApp doesn't have the file of a copy. After a few times it is given up.
+func (s *AccountStore) MissedCopy(id string) error {
+	return s.write(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE copies SET tries = tries + 1 WHERE id = ?;", id); err != nil {
+			return err
+		}
+		_, err := tx.Exec("DELETE FROM copies WHERE id = ? AND tries >= 4;", id)
+		return err
+	})
+}
+
+// Copies are those of one message, or with "" all that wait.
+func (s *AccountStore) Copies(messageID string) (out []domain.MessageRecord, err error) {
+	all, err := s.ids("SELECT copy FROM copies WHERE ?1 = '' OR message_id = ?1 ORDER BY rowid;", messageID)
+	for _, one := range all {
+		var c Copy
+		if json.Unmarshal([]byte(one), &c) != nil {
+			continue
+		}
+		msg := c.MessageRecord
+		msg.Raw, msg.SenderJID, msg.CopyOf, msg.Sharper = c.Raw, c.SenderJID, c.CopyOf, c.Sharper
+		out = append(out, msg)
+	}
+	return out, err
 }
 
 // SetRaw keeps a message as it went out.
@@ -749,6 +809,10 @@ func (s *AccountStore) ClearUntil(chatID, at string) error {
 
 func clearUntil(tx *sql.Tx, chatID, at string) error {
 	if err := leaving(tx, "chat_id = ?1 AND (?2 = '' OR created_at <= ?2)", chatID, at); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`WITH gone AS (SELECT id FROM messages WHERE chat_id = ?1 AND (?2 = '' OR created_at <= ?2))
+		DELETE FROM copies WHERE id IN gone OR message_id IN gone;`, chatID, at); err != nil {
 		return err
 	}
 	if _, err := tx.Exec("DELETE FROM messages WHERE chat_id = ?1 AND (?2 = '' OR created_at <= ?2);", chatID, at); err != nil {

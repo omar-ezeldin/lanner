@@ -2,6 +2,8 @@ package wa
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -63,6 +65,7 @@ func withSharper(of, sharp domain.MessageRecord) (domain.MessageRecord, bool) {
 	media.MimeType, media.SizeBytes = sharp.Media.MimeType, sharp.Media.SizeBytes
 	media.Width, media.Height = sharp.Media.Width, sharp.Media.Height
 	// Another address: the window keeps what it loaded from the old one
+	media.FullURL, _, _ = strings.Cut(media.FullURL, "&copy=")
 	media.FullURL += "&copy=" + sharp.ID
 	of.Media, of.Raw = &media, keep(&was)
 	return of, true
@@ -84,6 +87,12 @@ func (m *Manager) takeCopy(acc *managedAccount, copied domain.MessageRecord) (do
 	if err != nil || isLine(of) || !acc.sameSource(of, copied) {
 		return false, nil
 	}
+	loading := false
+	defer func() {
+		if done && !loading {
+			_ = acc.store.DropCopy(copied.ID)
+		}
+	}()
 	if of.Deleted {
 		return true, nil
 	}
@@ -98,7 +107,11 @@ func (m *Manager) takeCopy(acc *managedAccount, copied domain.MessageRecord) (do
 	}
 	has := acc.loaded(copied.ID)
 	if has == "" && acc.loaded(of.ID) != "" {
-		// What can be seen here stays until the better one is here too
+		// What can be seen here stays until the better one is here too. WhatsApp doesn't send that again
+		if err := acc.store.PutCopy(copied); err != nil {
+			return false, err
+		}
+		loading = true
 		go m.loadSharper(acc, copied)
 		return true, nil
 	}
@@ -142,38 +155,47 @@ func (m *Manager) swap(acc *managedAccount, of, copied domain.MessageRecord, sha
 	return true, nil
 }
 
-// sharperTries is when a sharp file is asked for that has to replace one that is here.
-var sharperTries = []time.Duration{0, time.Minute, 10 * time.Minute}
-
+// loadSharper gets the file that replaces one that is here. If it can't be had now, it is tried again at the next connection.
 func (m *Manager) loadSharper(acc *managedAccount, copied domain.MessageRecord) {
-	first, done := m.once(context.Background(), "sharper "+copied.CopyOf)
+	first, done := m.once(context.Background(), "sharper "+acc.snapshot().ID+" "+copied.CopyOf)
 	if !first {
 		return
 	}
 	defer done()
-	for _, pause := range sharperTries {
-		time.Sleep(pause)
-		phone := acc.phone()
-		if phone == nil {
-			continue
-		}
-		ctx, stop := context.WithTimeout(context.Background(), fileTime(copied.Media.SizeBytes))
-		data, err := phone.Download(ctx, copied, copied.Raw)
-		stop()
-		if err != nil {
-			continue
-		}
-		blob, err := acc.takeIn(data, copied.Media.MimeType)
-		if err != nil {
-			continue
-		}
-		of, err := acc.store.GetMessage(copied.CopyOf)
-		if err == nil && !of.Deleted && !sameFile(of, copied) {
-			_, _ = m.swap(acc, of, copied, blob)
-		}
-		m.dropFiles(acc)
+	phone := acc.phone()
+	if phone == nil {
 		return
 	}
+	ctx, stop := context.WithTimeout(context.Background(), fileTime(copied.Media.SizeBytes))
+	data, err := phone.Download(ctx, copied, copied.Raw)
+	stop()
+	if !acc.begin() {
+		return
+	}
+	defer acc.work.Done()
+	if err != nil {
+		var said *domain.TransportError
+		if errors.As(err, &said) && said.Code == domain.ErrCodeNotFound {
+			_ = acc.store.MissedCopy(copied.ID)
+		}
+		return
+	}
+	again := func() { acc.waitForRoom(func() { go m.loadSharper(acc, copied) }) }
+	sha, err := acc.takeIn(data, copied.Media.MimeType)
+	if err != nil {
+		again()
+		return
+	}
+	of, err := acc.store.GetMessage(copied.CopyOf)
+	if err == nil && !of.Deleted && !sameFile(of, copied) {
+		_, err = m.swap(acc, of, copied, sha)
+	}
+	if store.MayPass(err) {
+		again()
+		return
+	}
+	_ = acc.store.DropCopy(copied.ID)
+	m.dropFiles(acc)
 }
 
 // takeIn keeps a file that no message has yet. If none ever has it, it goes again.
@@ -205,7 +227,8 @@ func (m *Manager) takeCopies(acc *managedAccount, all []domain.MessageRecord) (l
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		if i, there := at[msg.CopyOf]; !done && there && !acc.store.HasMessage(msg.CopyOf) && acc.sameSource(left[i], msg) {
+		if i, there := at[msg.CopyOf]; !done && there && !acc.store.HasMessage(msg.CopyOf) &&
+			acc.sameSource(left[i], msg) && (left[i].Deleted || left[i].Kind == msg.Kind) && acc.loaded(msg.ID) == "" {
 			done = left[i].Deleted || !msg.Sharper
 			if !done {
 				left[i], done = withSharper(left[i], msg)

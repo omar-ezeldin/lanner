@@ -62,7 +62,7 @@ type ClientCallbacks struct {
 
 	OnPaired          func(phone string)
 	OnMe              func(name string)
-	OnHistory         func(h store.History, progress int)
+	OnHistory         func(h store.History, progress int) error
 	OnHeldBack        func(on bool) // new messages can't be stored now, or can again
 	OnSettled         func()        // names, pins and mutes from the phone are there
 	OnNames           func(names map[string]string)
