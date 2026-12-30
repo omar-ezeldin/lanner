@@ -48,7 +48,7 @@ import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
 import { canEdit, canWriteIn, isLooking, useLannerStore } from '@/store/useLannerStore';
-import type { ChatParticipant, ClipChoice, LinkPreview, Mention } from '@/transport';
+import type { ChatParticipant, ClipChoice, LinkPreview, Mention , MessageRecord } from '@/transport';
 
 const PRESENCE_THROTTLE_MS = 3000;
 const PRESENCE_IDLE_MS = 3500;
@@ -94,7 +94,7 @@ interface ComposerProps {
 }
 
 /** Files and text that didn't go out while another chat was open: they wait for theirs. */
-const notSent = new Map<string, { files: Attached[]; text: string }>();
+const notSent = new Map<string, { files: Attached[]; text: string; change?: MessageRecord }>();
 
 export function Composer({ chatId, away = false, onHeightChange, onShowMessage, dropped, onDroppedTaken }: ComposerProps) {
   const [pollOpen, setPollOpen] = useState(false);
@@ -242,11 +242,38 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     if (textareaRef.current) textareaRef.current.dir = 'auto';
   }, [nothingWritten, chatId]);
 
+  // One Enter can't mean both: the files stay, the change waits
+  const both = isEditing && attached.length > 0;
+  useEffect(() => {
+    if (!both) return;
+    clearComposerTarget();
+    showNotice('Send or remove the files first, then edit');
+  }, [both, clearComposerTarget, showNotice]);
+
   // Editing starts at the end of the text
   useEffect(() => {
     const input = textareaRef.current;
     if (isEditing && input) input.setSelectionRange(input.value.length, input.value.length);
   }, [isEditing, target?.id]);
+
+  /** The way back to a recording that didn't go out: only into the chat it was made in. */
+  const offerBack = (kept: Recorder, before: string, answering: MessageRecord | null) => {
+    const accountId = useLannerStore.getState().activeAccountId;
+    // Let go of once the way back is gone
+    const forget = window.setTimeout(() => kept.cancel(), 12_000);
+    showNotice('Your recording was not sent', () => {
+      window.clearTimeout(forget);
+      const opened = () => {
+        const now = useLannerStore.getState();
+        // Another chat was opened before this one was there
+        if (now.activeChatId !== before || now.activeAccountId !== accountId || now.composer.mode === 'voice') return offerBack(kept, before, answering);
+        setRecorder(kept);
+        setTake('paused');
+        setComposerMode('voice', answering);
+      };
+      void useLannerStore.getState().selectChat(before).then(opened, opened);
+    });
+  };
 
   useEffect(() => {
     const before = activePresenceChatRef.current;
@@ -259,16 +286,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         if (kept) {
           kept.pause();
           sentRecorder.current = true;
-          // Let go of once the way back is gone
-          const forget = window.setTimeout(() => kept.cancel(), 12_000);
-          showNotice('Your recording was not sent', () => {
-            window.clearTimeout(forget);
-            void useLannerStore.getState().selectChat(before).then(() => {
-              setRecorder(kept);
-              setTake('paused');
-              setComposerMode('voice', target);
-            });
-          });
+          // On its way already: `sendVoice` says so if it fails
+          if (!sendingVoice.current) offerBack(kept, before, target);
         }
         clearComposerTarget();
       }
@@ -522,6 +541,11 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     if (text && since.trim() !== text) setDraft(chatId, since.trim() ? `${text}\n${since}` : text);
     if (files.length > 0) setAttached((now) => [...files, ...now]);
   };
+  /** A change that wasn't made is still a change: as a draft, Enter would send it as a new message. */
+  const changeAgain = (message: MessageRecord, text: string) => {
+    setComposerMode('edit', message);
+    setDraft(chatId, text);
+  };
   // After the effect that empties the box for another chat
   const account = useLannerStore((s) => s.activeAccountId);
   useEffect(() => {
@@ -529,7 +553,8 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     const waiting = notSent.get(key);
     if (!waiting) return;
     notSent.delete(key);
-    takeBack(waiting.files, waiting.text);
+    if (waiting.change) changeAgain(waiting.change, waiting.text);
+    else takeBack(waiting.files, waiting.text);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account, chatId]);
 
@@ -607,6 +632,20 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       const left = files.slice(gone);
       const words = gone === 0 ? text : '';
       const now = useLannerStore.getState();
+      if (from.mode === 'edit' && from.targetMessage) {
+        const { mode, targetMessage } = now.composer;
+        const here = now.activeAccountId === accountId && now.activeChatId === chatId;
+        if (here && mode === 'edit' && targetMessage?.id === from.targetMessage.id) {
+          showNotice('Couldn’t change it. Your text is still in the box.');
+        } else if (here && mode === 'idle') {
+          changeAgain(from.targetMessage, text);
+          showNotice('Couldn’t change it. Your text is back in the box.');
+        } else {
+          if (accountId) notSent.set(`${accountId} ${chatId}`, { files: [], text, change: from.targetMessage });
+          showNotice('A message wasn’t changed. Your text is waiting in the box of its chat.');
+        }
+        return;
+      }
       if (now.activeAccountId !== accountId || now.activeChatId !== chatId) {
         // The text can go back at once, as a draft; another account's drafts are not at hand
         const sameAccount = now.activeAccountId === accountId;
@@ -642,6 +681,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         viewOnce: voiceOnce || undefined,
       });
     } catch {
+      if (useLannerStore.getState().activeChatId !== chatId) return offerBack(recorder, chatId, target);
       sentRecorder.current = false;
       showNotice('Couldn’t send it. Your recording is still here.');
     } finally {

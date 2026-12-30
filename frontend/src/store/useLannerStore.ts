@@ -1280,7 +1280,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
             const { media } = event.message;
             const { fullUrl, thumbUrl } = shown.media ?? {};
             const now = media && fullUrl?.startsWith('blob:') ? { ...event.message, media: { ...media, fullUrl, thumbUrl: thumbUrl ?? media.thumbUrl } } : event.message;
-            return { messagesByChat: { ...prev.messagesByChat, [event.chatId]: current.map((m) => (m === shown ? now : m)) } };
+            return { messagesByChat: { ...prev.messagesByChat, [event.chatId]: now.createdAt === shown.createdAt ? current.map((m) => (m === shown ? now : m)) : byTime(current.filter((m) => m !== shown), now) } };
           }
           if (!current || shown) {
             return typingByChat === prev.typingByChat ? prev : { typingByChat };
@@ -2046,7 +2046,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
           mentions: options?.mentions,
         });
 
-        if (get().activeAccountId === activeAccountId) {
+        // Whoever left, or began something else, has their draft back already
+        const { mode, targetMessage } = get().composer;
+        if (get().activeAccountId === activeAccountId && mode === 'edit' && targetMessage?.id === composer.targetMessage.id) {
           set((prev) => {
             const restored = restoreSavedEditDraft(
               activeAccountId,
@@ -2066,14 +2068,6 @@ export const useLannerStore = create<LannerState>((set, get) => {
               composer: { ...afterwards(prev.composer), draftByChat: nextDrafts },
             };
           });
-        } else {
-          savedDraftBeforeEdit.delete(editDraftKey(activeAccountId, activeChatId));
-          const saved = draftsByAccount.get(activeAccountId);
-          if (saved && activeChatId in saved) {
-            const nextSaved = { ...saved };
-            delete nextSaved[activeChatId];
-            draftsByAccount.set(activeAccountId, nextSaved);
-          }
         }
 
         await refreshChatMetaAndMedia(transport, activeAccountId, activeChatId);
