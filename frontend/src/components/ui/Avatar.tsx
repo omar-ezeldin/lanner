@@ -62,7 +62,8 @@ export function Avatar({
   useSyncExternalStore(onPictureRound, pictureRound);
   const has = url ? asked.get(url) : false;
   const tell = (there: boolean) => {
-    if (!url || asked.get(url) === there) return;
+    // Against what is drawn here: somewhere else the same picture may have come first
+    if (!url || has === there) return;
     asked.set(url, there);
     answered((n) => n + 1);
   };
