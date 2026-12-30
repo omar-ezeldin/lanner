@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 var (
@@ -135,10 +136,12 @@ func Open(rootDir, accountID string) (*Cache, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("media: mkdir %s: %w", dir, err)
 	}
-	return &Cache{
+	c := &Cache{
 		accountID: accountID,
 		dir:       dir,
-	}, nil
+	}
+	c.sweep()
+	return c, nil
 }
 
 // Dir returns the absolute path to the account's media directory.
@@ -149,6 +152,16 @@ func (c *Cache) Dir() string {
 // AccountID returns the owning account ID.
 func (c *Cache) AccountID() string {
 	return c.accountID
+}
+
+// sweep takes away what a program left that was ended in the middle of an upload. Not what may still be coming in.
+func (c *Cache) sweep() {
+	left, _ := filepath.Glob(filepath.Join(c.dir, ".tmp", "upload-*"))
+	for _, path := range left {
+		if info, err := os.Lstat(path); err == nil && time.Since(info.ModTime()) > time.Hour {
+			_ = os.Remove(path)
+		}
+	}
 }
 
 // Put streams content from r into a temporary file, computes its SHA-256 hash,

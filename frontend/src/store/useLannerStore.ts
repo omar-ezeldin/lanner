@@ -2984,10 +2984,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const editing = activeAccountId && composer.mode === 'edit' && composer.targetMessage?.chatId === chatId;
       const key = editing ? editDraftKey(activeAccountId, chatId) : '';
       const since = (editing ? savedDraftBeforeEdit.get(key) : composer.draftByChat[chatId]) ?? '';
-      if (since.trim() === text) return;
       // Before what was typed since, after what came back a moment ago
       const place = `${activeAccountId} ${chatId}`;
       const before = cameBack.get(place);
+      // It never left the box. If something came back already, this is a second one with the same words.
+      if (before === undefined && since.trim() === text) return;
       const untouched = before !== undefined && `${since}\n`.startsWith(`${before}\n`);
       const first = untouched ? `${before}\n${text}` : text;
       const rest = untouched ? since.slice(before.length + 1) : since;

@@ -360,6 +360,20 @@ describe('the message box', () => {
     expect(box().value).toBe('one\ntwo\nsince');
   });
 
+  it('the same words sent twice come back twice', async () => {
+    const q = hold('sendMessage');
+    for (const text of ['ok', 'ok']) {
+      type(text);
+      enter();
+      await settle();
+    }
+    q[0]!.no();
+    await settle();
+    q[1]!.no();
+    await settle();
+    expect(box().value).toBe('ok\nok');
+  });
+
   it('a failed text never lands in the middle of a sentence', async () => {
     const q = hold('sendMessage');
     for (const text of ['one', 'two']) {

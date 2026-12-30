@@ -166,6 +166,14 @@ func (m *Manager) tellReads(acc *managedAccount) {
 	}
 }
 
+// endPins takes down what was pinned for a day, a week or a month: WhatsApp says nothing when that is over.
+func (m *Manager) endPins(acc *managedAccount) {
+	over, _ := acc.store.EndPins()
+	for _, msg := range over {
+		m.Emit(domain.TransportEvent{Type: "message.updated", AccountID: msg.AccountID, ChatID: msg.ChatID, Message: &msg})
+	}
+}
+
 // endMutes says when a mute is over: nothing else happens then that would show it.
 func (m *Manager) endMutes() {
 	look := time.NewTicker(20 * time.Second)
@@ -184,6 +192,7 @@ func (m *Manager) endMutes() {
 				continue
 			}
 			over, _ := acc.store.EndMutes()
+			m.endPins(acc)
 			acc.work.Done()
 			m.dropFiles(acc)
 			if again, ok := acc.getClient().(interface{ AskAgain(context.Context) }); ok {

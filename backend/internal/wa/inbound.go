@@ -251,7 +251,11 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 	}
 	if pin := msg.GetPinInChatMessage(); pin != nil {
 		if a.callbacks.OnPin != nil {
-			a.callbacks.OnPin(chat, pin.GetKey().GetID(), pin.GetType() == waE2E.PinInChatMessage_PIN_FOR_ALL)
+			until := ""
+			if long := max(msg.GetMessageContextInfo().GetMessageAddOnDurationInSecs(), evt.Message.GetMessageContextInfo().GetMessageAddOnDurationInSecs()); long > 0 {
+				until = domain.FormatTimestamp(evt.Info.Timestamp.Add(time.Duration(long) * time.Second))
+			}
+			a.callbacks.OnPin(chat, pin.GetKey().GetID(), pin.GetType() == waE2E.PinInChatMessage_PIN_FOR_ALL, until)
 		}
 		return nil
 	}

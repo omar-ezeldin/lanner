@@ -430,8 +430,8 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			}
 		})
 	}
-	c.OnPin = func(chatID, msgID string, pinned bool) {
-		with(func(acc *managedAccount) { m.pinned(acc, chatID, msgID, pinned) })
+	c.OnPin = func(chatID, msgID string, pinned bool, until string) {
+		with(func(acc *managedAccount) { m.pinned(acc, chatID, msgID, pinned, until) })
 	}
 	c.OnPersonReceipt = func(chatID string, r store.Receipt) {
 		with(func(acc *managedAccount) {
@@ -604,8 +604,8 @@ func (a *managedAccount) withQuotes(items []domain.MessageRecord) []domain.Messa
 	return items
 }
 
-func (m *Manager) pinned(acc *managedAccount, chatID, msgID string, on bool) {
-	changed, err := acc.store.PinMessage(chatID, msgID, on)
+func (m *Manager) pinned(acc *managedAccount, chatID, msgID string, on bool, until string) {
+	changed, err := acc.store.PinMessage(chatID, msgID, on, until)
 	if err != nil {
 		return
 	}
@@ -1205,7 +1205,7 @@ func (m *Manager) PinMessage(ctx context.Context, accountID, chatID, msgID strin
 	if err := phone.PinMessage(ctx, chatID, msg.Sender(), msg.FromMe, msgID, on); err != nil {
 		return domain.MessageRecord{}, err
 	}
-	m.pinned(acc, chatID, msgID, on)
+	m.pinned(acc, chatID, msgID, on, domain.FormatTimestamp(time.Now().Add(pinFor)))
 	return acc.store.GetMessage(msgID)
 }
 

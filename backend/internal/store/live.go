@@ -218,9 +218,50 @@ func (s *AccountStore) ChangeExtra(chatID string, change func(*domain.ChatExtra)
 	})
 }
 
-// PinMessage pins one message for the chat; the one pinned before gives way.
-func (s *AccountStore) PinMessage(chatID, messageID string, pinned bool) (changed []string, err error) {
+// EndPins lets go of the messages whose pin is over, and gives them back.
+func (s *AccountStore) EndPins() (over []domain.MessageRecord, err error) {
+	rows, err := s.db.Query("SELECT message_id FROM pins WHERE until <= ?;", nowISO())
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	for _, id := range ids {
+		if err := s.write(func(tx *sql.Tx) error {
+			if _, err := tx.Exec("UPDATE messages SET extra = json_remove(extra, '$.isPinned') WHERE id = ?;", id); err != nil {
+				return err
+			}
+			_, err := tx.Exec("DELETE FROM pins WHERE message_id = ?;", id)
+			return err
+		}); err != nil {
+			return over, err
+		}
+		if msg, err := s.GetMessage(id); err == nil {
+			over = append(over, msg)
+		}
+	}
+	return over, nil
+}
+
+// PinMessage pins one message for the chat until then ("" is without an end); the one pinned before gives way.
+func (s *AccountStore) PinMessage(chatID, messageID string, pinned bool, until string) (changed []string, err error) {
 	err = s.write(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("DELETE FROM pins WHERE message_id = ?;", messageID); err != nil {
+			return err
+		}
+		if pinned && until != "" {
+			if _, err := tx.Exec("INSERT INTO pins (message_id, until) VALUES (?, ?);", messageID, until); err != nil {
+				return err
+			}
+		}
 		if pinned {
 			rows, err := tx.Query("SELECT id FROM messages WHERE chat_id = ? AND json_extract(extra, '$.isPinned') = 1;", chatID)
 			if err != nil {
@@ -235,6 +276,9 @@ func (s *AccountStore) PinMessage(chatID, messageID string, pinned bool) (change
 				changed = append(changed, id)
 			}
 			rows.Close()
+			if _, err := tx.Exec("DELETE FROM pins WHERE message_id != ? AND message_id IN (SELECT id FROM messages WHERE chat_id = ?);", messageID, chatID); err != nil {
+				return err
+			}
 			if _, err := tx.Exec("UPDATE messages SET extra = json_remove(extra, '$.isPinned') WHERE chat_id = ? AND json_extract(extra, '$.isPinned') = 1;", chatID); err != nil {
 				return err
 			}

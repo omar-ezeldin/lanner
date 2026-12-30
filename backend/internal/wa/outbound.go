@@ -554,12 +554,15 @@ func (a *WhatsmeowAdapter) VotePoll(ctx context.Context, chatID, senderID string
 }
 
 // PinMessage pins a message for everybody in the chat, for a week as the phone suggests.
+// pinFor is how long a message pinned here stays pinned, for everybody in the chat.
+const pinFor = 7 * 24 * time.Hour
+
 func (a *WhatsmeowAdapter) PinMessage(ctx context.Context, chatID, senderID string, fromMe bool, id string, pinned bool) error {
 	chat, sender, err := a.target(chatID, senderID, fromMe)
 	if err != nil {
 		return err
 	}
-	kind, long := waE2E.PinInChatMessage_PIN_FOR_ALL, uint32(7*24*3600)
+	kind, long := waE2E.PinInChatMessage_PIN_FOR_ALL, uint32(pinFor/time.Second)
 	if !pinned {
 		kind, long = waE2E.PinInChatMessage_UNPIN_FOR_ALL, 0
 	}

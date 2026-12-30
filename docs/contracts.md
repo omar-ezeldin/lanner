@@ -663,6 +663,7 @@ export interface Transport {
     role: 'admin' | 'member' | null;
   }): Promise<ChatDetails>;
   /** One pinned message a chat, for everyone in it; a new one takes its place. */
+  // Pinned here it stays for 7 days; pinned on a phone, as long as was chosen there. Then `message.updated` says it is over.
   pinMessage(input: {
     accountId: AccountId;
     chatId: ChatId;

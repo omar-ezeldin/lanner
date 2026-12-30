@@ -201,10 +201,10 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 		}
 		reacted(chatID, msgID, r)
 	}
-	var pin func(chatID, msgID string, on bool)
-	pin = func(chatID, msgID string, on bool) {
-		if !wait(false, msgID, false, func(acc *managedAccount) { pin(acc.now(chatID), msgID, on) }) {
-			pinned(chatID, msgID, on)
+	var pin func(chatID, msgID string, on bool, until string)
+	pin = func(chatID, msgID string, on bool, until string) {
+		if !wait(false, msgID, false, func(acc *managedAccount) { pin(acc.now(chatID), msgID, on, until) }) {
+			pinned(chatID, msgID, on, until)
 		}
 	}
 	var tick func(chatID string, r store.Receipt)

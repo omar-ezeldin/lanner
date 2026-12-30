@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCachePutDeduplicateAndLookup(t *testing.T) {
@@ -127,5 +128,32 @@ func TestCacheRejectsTraversalAndUnsafeExtensions(t *testing.T) {
 	}
 	if info.Ext != ".bin" {
 		t.Errorf("expected safe .bin extension for untrusted html, got %s", info.Ext)
+	}
+}
+
+func TestOpenSweepsHalfUploads(t *testing.T) {
+	root := t.TempDir()
+	c, err := Open(root, "acc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp := filepath.Join(c.dir, ".tmp")
+	if err := os.MkdirAll(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, age := range map[string]time.Duration{"upload-old": 2 * time.Hour, "upload-new": time.Minute} {
+		p := filepath.Join(tmp, name)
+		if err := os.WriteFile(p, []byte("half"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, time.Now(), time.Now().Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Open(root, "acc"); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(tmp, "*")); len(left) != 1 || filepath.Base(left[0]) != "upload-new" {
+		t.Fatalf("left: %v", left)
 	}
 }

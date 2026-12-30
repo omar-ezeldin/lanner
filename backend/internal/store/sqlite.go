@@ -117,7 +117,9 @@ const laterIndexes = "CREATE INDEX IF NOT EXISTS idx_reactions_time ON message_r
 	"CREATE TABLE IF NOT EXISTS unsent_reads (message_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, sender_jid TEXT NOT NULL, at INTEGER NOT NULL);" +
 	"CREATE INDEX IF NOT EXISTS idx_messages_file ON messages (media_sha256) WHERE media_sha256 IS NOT NULL;" +
 	// Files whose message was deleted, until they are off the disk
-	"CREATE TABLE IF NOT EXISTS leaving_files (sha256 TEXT PRIMARY KEY);"
+	"CREATE TABLE IF NOT EXISTS leaving_files (sha256 TEXT PRIMARY KEY);" +
+	// When a pinned message is let go again. One without an end isn't in here
+	"CREATE TABLE IF NOT EXISTS pins (message_id TEXT PRIMARY KEY, until TEXT NOT NULL);"
 
 func (s *AccountStore) migrate() error {
 	s.writeMu.Lock()

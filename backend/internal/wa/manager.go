@@ -72,7 +72,7 @@ type ClientCallbacks struct {
 	OnPlace           func(chatID string)
 	OnStickers        func(news map[string]func(*keptSticker)) // favorites, and the ones used lately
 	OnStar            func(msgID string, starred bool)
-	OnPin             func(chatID, msgID string, pinned bool)
+	OnPin             func(chatID, msgID string, pinned bool, until string) // "" is without an end
 	OnPersonReceipt   func(chatID string, r store.Receipt)
 	OnReadElsewhere   func(chatID string, read bool, until string, msgIDs []string) // until: what is newer stays; or the messages it was about
 	OnPlayedElsewhere func(chatID string, msgIDs []string)
