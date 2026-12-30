@@ -9,6 +9,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
 import { formatSidebarTime, normalizeSearchText } from '@/lib/format';
+import { useEveryChat } from '@/lib/useEveryChat';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { SearchHit } from '@/transport';
 
@@ -44,6 +45,7 @@ const icon = { size: 20, strokeWidth: 1.75 } as const;
 /** Mounted each time it opens, so it always starts empty. */
 function Body({ close, onNewChat, onOpenChat, onOpenMessage }: QuickSearchProps & { close: () => void }) {
   const chats = useLannerStore((s) => s.chats);
+  const every = useEveryChat(chats);
   const accounts = useLannerStore((s) => s.accounts);
   const activeAccountId = useLannerStore((s) => s.activeAccountId);
   const activeChatId = useLannerStore((s) => s.activeChatId);
@@ -84,7 +86,7 @@ function Body({ close, onNewChat, onOpenChat, onOpenMessage }: QuickSearchProps 
     const all: Row[] = [];
 
     if (!onlyAccounts && !onlyActions) {
-      const named = words ? chats.filter((c) => has(c.title)).slice(0, 5) : chats.slice(0, 5);
+      const named = words ? every.filter((c) => has(c.title)).slice(0, 5) : chats.slice(0, 5);
       for (const c of named) {
         all.push({
           id: `chat-${c.id}`,
@@ -168,7 +170,7 @@ function Body({ close, onNewChat, onOpenChat, onOpenMessage }: QuickSearchProps 
     }
     return all;
   }, [
-    accounts, activeAccountId, activeChatId, chats, found, onNewChat, onOpenChat, onOpenMessage,
+    accounts, activeAccountId, activeChatId, chats, every, found, onNewChat, onOpenChat, onOpenMessage,
     onlyAccounts, onlyActions, slowMo, theme, typed, words,
   ]);
 

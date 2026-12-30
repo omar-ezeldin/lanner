@@ -579,6 +579,11 @@ func setFile(tx *sql.Tx, messageID, sha256 string) error {
 		n, _ := res.RowsAffected()
 		has += n
 	}
+	if sha256 != "" {
+		if _, err := tx.Exec("DELETE FROM small_files WHERE message_id = ?;", messageID); err != nil {
+			return err
+		}
+	}
 	if has > 0 || sha256 == "" {
 		return nil
 	}
@@ -657,11 +662,35 @@ func (s *AccountStore) SetMedia(messageID string, media domain.MediaAttachment, 
 		if err := leaving(tx, "id = ? AND media_sha256 != ?", messageID, sha256); err != nil {
 			return err
 		}
+		q := "DELETE FROM small_files WHERE message_id = ?;"
+		if sha256 == "" {
+			q = "INSERT OR IGNORE INTO small_files (message_id, media, raw) SELECT id, media_json, raw FROM messages WHERE id = ? AND raw IS NOT NULL AND media_json IS NOT NULL AND deleted_scope IS NULL;"
+		}
+		if _, err := tx.Exec(q, messageID); err != nil {
+			return err
+		}
 		_, err := tx.Exec(`UPDATE messages SET media_json = json_set(media_json, '$.mimeType', ?, '$.sizeBytes', ?, '$.width', ?, '$.height', ?, '$.fullUrl', ?),
 			raw = ?, media_sha256 = NULLIF(?, '') WHERE id = ? AND deleted_scope IS NULL;`,
 			media.MimeType, media.SizeBytes, media.Width, media.Height, media.FullURL, raw, sha256, messageID)
 		return err
 	})
+}
+
+// BackToSmall gives a message its small file again: the sharp one, which raw leads to, can't be had.
+func (s *AccountStore) BackToSmall(messageID string, raw []byte) bool {
+	back := false
+	err := s.write(func(tx *sql.Tx) error {
+		res, err := tx.Exec(`UPDATE messages SET (media_json, raw) = (SELECT media, raw FROM small_files WHERE message_id = ?1)
+			WHERE id = ?1 AND raw IS ?2 AND deleted_scope IS NULL AND EXISTS (SELECT 1 FROM small_files WHERE message_id = ?1);`, messageID, raw)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		back = n > 0
+		_, err = tx.Exec("DELETE FROM small_files WHERE message_id = ?;", messageID)
+		return err
+	})
+	return err == nil && back
 }
 
 // SetFileOf is SetFile for a file that was loaded with raw. When the message has another file by now, this one goes.

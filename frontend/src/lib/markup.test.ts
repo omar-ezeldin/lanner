@@ -46,3 +46,23 @@ it('finds the address that gets a preview', () => {
   expect(firstLink('شوف https://example.com/فيديو.')).toBe('https://example.com/فيديو');
   for (const none of ['', 'example.com', '`https://example.com`', 'https://']) expect(firstLink(none)).toBeNull();
 });
+
+it('leaves the end of the sentence out of an address', () => {
+  for (const end of ['.', ',', '؟', '،', '?!'])
+    expect(parseInline(`https://example.com/a${end} ok`)).toEqual([
+      { kind: 'link', text: 'https://example.com/a' },
+      { kind: 'text', text: `${end} ok` },
+    ]);
+});
+
+it('keeps a phone number in one piece, so that Arabic around it does not turn it round', () => {
+  expect(parseInline('كلمني على +20 100 123 4567 بكرة')[1]).toEqual({ kind: 'size', text: '+20 100 123 4567' });
+  expect(parseInline('01001234567')).toEqual([{ kind: 'size', text: '01001234567' }]);
+  for (const none of ['2026-12-31', '1 000 000 000', 'a0123456789', '10-12-2026']) expect(parseInline(none).every((p) => p.kind === 'text')).toBe(true);
+});
+
+it('is not slow on a link with thousands of dots', () => {
+  const from = performance.now();
+  parseInline(`https://a${'.'.repeat(60_000)}a`);
+  expect(performance.now() - from).toBeLessThan(500);
+});

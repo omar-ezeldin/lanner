@@ -189,3 +189,10 @@ export function fileTitle(name: string | undefined, mimeType: string | undefined
   if (kind === 'text') return 'Text file';
   return /^[a-z0-9]{2,5}$/.test(rest) ? `${rest.toUpperCase()} file` : 'File without a name';
 }
+
+/** What a person is called for short. "عبد" and "Dr." alone are nobody's name. */
+export function firstName(name: string): string {
+  const [first = '', second] = name.trim().split(/\s+/);
+  const half = /^(?:عبد|أبو|ابو|أم|ام|ابن|بنت|آل)$|\.$/.test(first);
+  return half && second ? `${first} ${second}` : first;
+}

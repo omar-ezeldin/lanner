@@ -64,7 +64,7 @@ export async function readFromNotice({ accountId, chatId }: Chat): Promise<void>
 }
 
 export async function answerFromNotice({ accountId, chatId }: Chat, body: string): Promise<void> {
-  await post('/api/messages', { accountId, chatId, kind: 'text', body });
+  await post('/api/messages', { accountId, chatId, kind: 'text', body, keepDraft: true });
   // It is sent. An error here would ask for it again
   await readFromNotice({ accountId, chatId }).catch(() => {});
 }

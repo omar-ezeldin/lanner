@@ -1,3 +1,4 @@
+import { isTypingTarget } from '@/lib/focus';
 import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { Ring } from '@/components/chat/OnItsWay';
@@ -145,6 +146,25 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
     };
   }, [on, start]);
 
+  // A sharper file took its place while somebody watches: a new address starts from nothing, and says so to nobody
+  const at = useRef(0);
+  const from = useRef(item.url);
+  const speedNow = useRef(speed);
+  speedNow.current = speed;
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || from.current === item.url) return;
+    from.current = item.url;
+    const back = at.current;
+    const go = () => {
+      if (back > 0) video.currentTime = back;
+      video.playbackRate = speedNow.current;
+    };
+    video.addEventListener('loadedmetadata', go, { once: true });
+    if (on && !rests.current) start();
+    return () => video.removeEventListener('loadedmetadata', go);
+  }, [item.url, on, start]);
+
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
@@ -241,7 +261,7 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement;
-      if (target.closest('[role="menu"]')) return;
+      if (target.closest('[role="menu"]') || isTypingTarget(target)) return;
       const time = ref.current?.currentTime ?? 0;
       if (e.code === 'Space') {
         // A button in focus is pressed by it
@@ -292,6 +312,9 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
         aria-label={item.caption ?? (gif ? 'GIF' : 'Video')}
         onClick={toggle}
         onDoubleClick={gif ? undefined : fullscreen}
+        onTimeUpdate={(e) => {
+          if (e.currentTarget.currentTime > 0) at.current = e.currentTarget.currentTime;
+        }}
         onPlay={() => setPlaying(true)}
         onPause={() => {
           if (held.current === null) setPlaying(false);

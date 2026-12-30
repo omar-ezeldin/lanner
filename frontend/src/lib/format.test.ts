@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getInitials, normalizeSearchText } from './format';
+import { firstName, getInitials, normalizeSearchText } from './format';
 
 describe('format helpers', () => {
   describe('getInitials', () => {
@@ -48,4 +48,8 @@ describe('format helpers', () => {
       expect(normalizeSearchText('مَدرَسَةً أُخرى')).toBe('مدرسه اخري');
     });
   });
+});
+
+it('calls nobody by half a name', () => {
+  expect(['Omar Ali', 'عبد الرحمن علي', 'أبو أحمد', 'Dr. Khaled', 'سلمى', ''].map(firstName)).toEqual(['Omar', 'عبد الرحمن', 'أبو أحمد', 'Dr. Khaled', 'سلمى', '']);
 });

@@ -2,6 +2,7 @@ import {
   ChartBar,
   Check,
   FileText,
+  Music,
   Image as ImageIcon,
   Mic,
   Pause,
@@ -18,7 +19,7 @@ import { nextItem, withoutEmptyItem } from '@/lib/lists';
 import { loadEmojiList } from '@/lib/emojiList';
 import { firstLink } from '@/lib/markup';
 import { AnimatePresence } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { askedChange, keepRecording, keepUnsent, offerChange, onWaiting, takeChange, takeRecording, takeUnsent, waitingChange, waitingRound } from '@/components/composer/waiting';
 import { Picker, type ClipKind } from '@/components/composer/Picker';
 import { NewPoll } from '@/components/composer/NewPoll';
@@ -408,12 +409,14 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         if (!letGoEarly.current) return setRecorder(started);
         // Space was let go before the microphone was there
         started.cancel();
-        setComposerMode(answering ? 'reply' : 'idle', answering);
+        setComposerMode('idle');
+        if (answering) setComposerMode('reply', answering);
         showNotice('The microphone is ready. Hold Space while you talk.');
       },
       (error: unknown) => {
         if (asked.current !== turn) return;
-        setComposerMode(answering ? 'reply' : 'idle', answering);
+        setComposerMode('idle');
+        if (answering) setComposerMode('reply', answering);
         showNotice(whyNoMicrophone(error));
       },
     );
@@ -1386,7 +1389,7 @@ function Files({
                 <Pencil size={13} strokeWidth={2} />
               </span>
             </button>
-          ) : kind !== 'document' ? (
+          ) : kind === 'image' || kind === 'video' ? (
             <>
               <img src={thumbUrl ?? url} alt={file.name} className="h-20 w-20 rounded-[14px] object-cover" />
               {kind === 'video' && (
@@ -1400,11 +1403,11 @@ function Files({
               {thumbUrl ? (
                 <img src={thumbUrl} alt="" className="content-in h-20 w-16 shrink-0 object-cover object-top" />
               ) : (
-                <FileText size={24} strokeWidth={1.5} aria-hidden="true" className="ms-3 shrink-0 text-ink2" />
+                createElement(kind === 'audio' ? Music : FileText, { size: 24, strokeWidth: 1.5, 'aria-hidden': true, className: 'ms-3 shrink-0 text-ink2' })
               )}
               <span className="min-w-0">
                 <bdi className="block truncate text-[14px] font-semibold">{file.name}</bdi>
-                <span className="block text-[12px] leading-4 text-ink2 tabular-nums">{fileFacts(file.name, file.size, pageCount)}</span>
+                <span className="block text-[12px] leading-4 text-ink2 tabular-nums">{fileFacts(file.name, file.size, pageCount)}{kind === 'audio' && durationMs ? `, ${formatDuration(durationMs)}` : ''}</span>
               </span>
             </span>
           )}

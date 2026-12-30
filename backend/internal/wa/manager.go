@@ -53,7 +53,7 @@ type ClientCallbacks struct {
 	OnChat       func(chat domain.ChatSummary)
 	OnMessage    func(msg domain.MessageRecord) error // an error only when it has to come again
 	// by: every address of whoever did it. Empty: one of your own devices, which only cleans up for you
-	OnMessageEdited  func(chatID, msgID, newText, editedAt string, by []string)
+	OnMessageEdited  func(chatID, msgID, newText, editedAt string, who []domain.Mention, by []string)
 	OnMessageDeleted func(chatID, msgID, scope string, by []string)
 	OnReaction       func(chatID, msgID string, r domain.Reaction)
 	OnPollVote       func(chatID, pollMsgID, voterID string, selectedOptionHashes [][]byte)
@@ -131,6 +131,7 @@ type accountRegistry struct {
 }
 
 type managedAccount struct {
+	votes    sync.Mutex // a vote says the whole choice, so the next one waits
 	sharper  sync.Mutex // one sharp file after the other
 	pieces   []func()   // of the history, that couldn't be stored yet; under mu
 	handed   sync.Map   // file -> when it was handed over for a message that isn't written down yet
@@ -570,7 +571,7 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 			})
 			return nil
 		},
-		OnMessageEdited: func(chatID, msgID, newText, editedAt string, by []string) {
+		OnMessageEdited: func(chatID, msgID, newText, editedAt string, who []domain.Mention, by []string) {
 			acc, err := m.getAccount(accountID)
 			if err != nil || !acc.mayChange(chatID, msgID, by, false) {
 				return
@@ -583,6 +584,9 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 			updated, err := acc.store.EditMessageAt(chatID, msgID, newText, editedAt)
 			if err != nil {
 				return
+			}
+			if len(who) > 0 && acc.store.SetMentions(msgID, who) == nil {
+				updated.Mentions = who
 			}
 			m.Emit(domain.TransportEvent{
 				Type:      "message.updated",
@@ -630,6 +634,9 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 					AccountID: accountID,
 					Chat:      &cs,
 				})
+			}
+			if scope == "me" {
+				m.emitAccount(acc) // the number beside the clock
 			}
 		},
 		OnReaction: func(chatID, msgID string, r domain.Reaction) {
@@ -1289,8 +1296,21 @@ func (m *Manager) DeleteMessage(ctx context.Context, accountID, chatID, messageI
 	unsent := m.stopSending(ctx, accountID, messageID)
 	if scope == "everyone" && !unsent {
 		if cli := acc.getClient(); cli != nil {
-			if err := cli.DeleteMessage(ctx, chatID, messageID); err != nil {
-				return domain.MessageRecord{}, err
+			// Its sharp copy is a message of its own for WhatsApp, and goes too
+			ids := []string{}
+			if was, err := acc.store.GetMessage(messageID); err == nil && was.Media != nil {
+				if _, sharp, ok := strings.Cut(was.Media.FullURL, "&copy="); ok {
+					ids = append(ids, sharp)
+				}
+			}
+			waiting, _ := acc.store.Copies(messageID)
+			for _, one := range waiting {
+				ids = append(ids, one.ID)
+			}
+			for _, id := range append(ids, messageID) {
+				if err := cli.DeleteMessage(ctx, chatID, id); err != nil {
+					return domain.MessageRecord{}, err
+				}
 			}
 		}
 	}
@@ -1399,6 +1419,8 @@ func (m *Manager) VotePoll(ctx context.Context, accountID, chatID, messageID, op
 	if err != nil {
 		return domain.MessageRecord{}, err
 	}
+	acc.votes.Lock()
+	defer acc.votes.Unlock()
 	target, err := acc.store.GetMessage(messageID)
 	if err != nil {
 		return domain.MessageRecord{}, mapStoreErr(err)

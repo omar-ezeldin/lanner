@@ -88,7 +88,7 @@ function Items({ message, link, onClose }: { message: MessageRecord; link?: stri
     : media?.kind === 'image' && file
       ? ['Copy photo', () => copyPhoto(file)]
       : text && !sticker
-        ? ['Copy', () => copyText(text)]
+        ? [media ? 'Copy caption' : 'Copy', () => copyText(text)]
         : null;
   return (
     <div className="mt-1 border-t border-line pt-1">

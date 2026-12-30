@@ -163,6 +163,54 @@ describe('sending', () => {
   });
 });
 
+describe('files of a chat', () => {
+  let engine: MockEngine;
+  beforeEach(async () => {
+    resetStore();
+    engine = new MockEngine({ fastTimers: true, disableAutoReply: true });
+    await initStore(engine);
+  });
+
+  it('opens a chat whose files can’t be listed', async () => {
+    vi.spyOn(engine, 'listMedia').mockRejectedValue(new Error('too much'));
+    await useLannerStore.getState().selectChat('chat-ziad');
+    expect(useLannerStore.getState().messagesByChat['chat-ziad']?.length).toBeGreaterThan(0);
+  });
+
+  it('doesn’t read the files of a chat that isn’t open', async () => {
+    const { chats, activeChatId, activeAccountId } = useLannerStore.getState();
+    const other = chats.find((c) => c.id !== activeChatId)!;
+    const look = vi.spyOn(engine, 'listMedia');
+    const message = { ...other.lastMessage!, id: 'x', kind: 'image' as const, media: { mediaId: 'x', kind: 'image' as const, mimeType: 'image/jpeg', sizeBytes: 1 } };
+    for (const type of ['message.created', 'message.updated'])
+      (engine as unknown as { emit: (e: object) => void }).emit({ type, accountId: activeAccountId, chatId: other.id, message });
+    expect(look).not.toHaveBeenCalled();
+  });
+
+  it('plays a sound that came as a file', () => {
+    const { activeChatId, messagesByChat } = useLannerStore.getState();
+    const old = messagesByChat[activeChatId!]![0]!;
+    const song = { ...old, id: 'song', kind: 'document' as const, voiceNote: undefined, media: { mediaId: 's', kind: 'document' as const, mimeType: 'audio/mpeg', fileName: 'a.mp3', fullUrl: 'mock://a.mp3', sizeBytes: 1 } };
+    useLannerStore.setState({ messagesByChat: { ...messagesByChat, [activeChatId!]: [old, song] } });
+    useLannerStore.getState().toggleVoicePlayback('song');
+    expect(useLannerStore.getState().voicePlayback).toMatchObject({ activeMessageId: 'song', isPlaying: true, note: { voiceNote: { url: 'mock://a.mp3' } } });
+    useLannerStore.getState().voiceLasts(2400);
+    expect(useLannerStore.getState().voicePlayback.note?.voiceNote?.durationMs).toBe(2400);
+  });
+});
+
+it('lets a recording become the answer instead of throwing it away', async () => {
+  resetStore();
+  await initStore(new MockEngine({ fastTimers: true, disableAutoReply: true }));
+  const { setComposerMode, messagesByChat, activeChatId } = useLannerStore.getState();
+  const last = messagesByChat[activeChatId!]!.at(-1)!;
+  setComposerMode('voice');
+  setComposerMode('reply', last);
+  expect(useLannerStore.getState().composer).toMatchObject({ mode: 'voice', targetMessage: { id: last.id } });
+  setComposerMode('edit', last);
+  expect(useLannerStore.getState().composer.mode).toBe('voice');
+});
+
 describe('names in a chat of two', () => {
   const chat = { id: 'z', title: 'Ziad Hany', isGroup: false } as Parameters<typeof pairOf>[0];
   const pair = pairOf(chat, 'Mona Adel');

@@ -42,7 +42,7 @@ export function NewStatus() {
   const choose = async (chosen?: File) => {
     if (!chosen) return;
     const read = await readAttached(chosen, false);
-    if (read.kind === 'document') {
+    if (read.kind === 'document' || read.kind === 'audio') {
       release(read);
       setFailed('Only a photo or a video can be posted.');
       return;

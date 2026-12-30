@@ -67,6 +67,7 @@ func withSharper(of, sharp domain.MessageRecord) (domain.MessageRecord, bool) {
 	// Another address: the window keeps what it loaded from the old one
 	media.FullURL, _, _ = strings.Cut(media.FullURL, "&copy=")
 	media.FullURL += "&copy=" + sharp.ID
+	of.Small = &domain.SmallFile{Media: *of.Media, Raw: of.Raw}
 	of.Media, of.Raw = &media, keep(&was)
 	return of, true
 }
@@ -182,25 +183,37 @@ func (m *Manager) loadSharper(acc *managedAccount, copied domain.MessageRecord) 
 		}
 		return
 	}
-	again := func() { acc.waitForRoom(func() { go m.loadSharper(acc, copied) }) }
 	sha, err := acc.takeIn(data, copied.Media.MimeType)
-	if err != nil {
-		again()
-		return
+	switch {
+	case sha == "":
+		return // no room: at the next connection, not every few seconds, since it is loaded again for that
+	case err != nil:
+		acc.waitForRoom(func() { m.putSharper(acc, copied, sha) })
+	default:
+		m.putSharper(acc, copied, sha)
+	}
+}
+
+// putSharper gives the message its sharper file, now or once that can be written down.
+func (m *Manager) putSharper(acc *managedAccount, copied domain.MessageRecord, sha string) {
+	if _, err := acc.media.FindByHash(sha); err != nil {
+		return // it waited too long, and is loaded again at the next connection
 	}
 	of, err := acc.store.GetMessage(copied.CopyOf)
 	if err == nil && !of.Deleted && !sameFile(of, copied) {
 		_, err = m.swap(acc, of, copied, sha)
 	}
 	if store.MayPass(err) {
-		again()
+		acc.waitForRoom(func() { m.putSharper(acc, copied, sha) })
 		return
 	}
 	_ = acc.store.DropCopy(copied.ID)
+	_ = acc.store.Leave(sha) // goes if no message took it
 	m.dropFiles(acc)
 }
 
-// takeIn keeps a file that no message has yet. If none ever has it, it goes again.
+// takeIn keeps a file that no message has yet. If none ever has it, it goes again. With a hash and an error,
+// it is on the disk but not noted.
 func (a *managedAccount) takeIn(data []byte, mime string) (sha string, err error) {
 	a.dropping.Lock()
 	defer a.dropping.Unlock()

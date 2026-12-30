@@ -640,4 +640,14 @@ describe('AppShell', () => {
       expect(Number(slider.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
     });
   }, 15_000);
+
+  it('never offers one account the name of another', async () => {
+    useLannerStore.setState((s) => ({ accounts: s.accounts.map((a) => (a.id === 'acc-work' ? { ...a, displayName: 'Studio' } : a)) }));
+    render(<AppShell />);
+    await userEvent.click(screen.getByRole('button', { name: /^Settings/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Your profile' }));
+    expect(await screen.findByLabelText('Name')).toBeTruthy();
+    await act(() => useLannerStore.getState().switchAccount('acc-work'));
+    expect((screen.queryByLabelText('Name') as HTMLInputElement | null)?.value ?? 'Studio').toBe('Studio');
+  });
 });

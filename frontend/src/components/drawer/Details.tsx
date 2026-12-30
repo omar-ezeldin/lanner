@@ -81,6 +81,11 @@ export function Details({
   const rights = rightsIn(details);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
+  // They belong to the group they were opened for
+  useEffect(() => {
+    setEditing(false);
+    setAdding(false);
+  }, [chat.id]);
   const [linkAt, setLinkAt] = useState<MenuPoint | null>(null);
   const copyLink = async (reset: boolean) => {
     const { groupLink, showNotice } = useLannerStore.getState();
@@ -462,7 +467,7 @@ function Shared({
           {rest.map((item) => {
             const Icon = item.kind === 'link' ? Link2 : item.kind === 'audio' ? Mic : FileText;
             const name =
-              item.kind === 'audio' ? 'Voice message' : item.kind === 'link' ? item.url : item.fileName;
+              item.kind === 'audio' && !item.fileName ? 'Voice message' : item.kind === 'link' ? item.url : item.fileName;
             const size = item.durationMs
               ? formatDuration(item.durationMs)
               : item.sizeBytes

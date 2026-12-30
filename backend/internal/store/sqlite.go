@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -67,7 +68,7 @@ func Open(rootDir, accountID string) (*AccountStore, error) {
 	}
 
 	dbPath := filepath.Join(accountDir, "messages.db")
-	db, err := sqlite.Open(dbPath)
+	db, err := sqlite.OpenSafe(dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("store: open sqlite: %w", err)
 	}
@@ -122,7 +123,9 @@ const laterIndexes = "CREATE INDEX IF NOT EXISTS idx_reactions_time ON message_r
 	"CREATE TABLE IF NOT EXISTS pins (message_id TEXT PRIMARY KEY, until TEXT NOT NULL);" +
 	// Sharper copies of a photo or video that aren't in their message yet
 	"CREATE TABLE IF NOT EXISTS copies (id TEXT PRIMARY KEY, message_id TEXT NOT NULL, copy TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0);" +
-	"CREATE INDEX IF NOT EXISTS idx_copies_message ON copies (message_id);"
+	"CREATE INDEX IF NOT EXISTS idx_copies_message ON copies (message_id);" +
+	// Where the small file of a photo is, until the sharp one is here
+	"CREATE TABLE IF NOT EXISTS small_files (message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE, media TEXT NOT NULL, raw BLOB NOT NULL);"
 
 func (s *AccountStore) migrate() error {
 	s.writeMu.Lock()
@@ -1267,6 +1270,15 @@ WHERE id = ?5;`)
 		if n, err := res.RowsAffected(); err == nil && n == 0 {
 			continue
 		}
+		if msg.Small != nil && len(msg.Small.Raw) > 0 {
+			was, err := json.Marshal(msg.Small.Media)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec("INSERT OR IGNORE INTO small_files (message_id, media, raw) VALUES (?, ?, ?);", msg.ID, string(was), msg.Small.Raw); err != nil {
+				return err
+			}
+		}
 		if msg.Deleted {
 			if err := leaving(tx, "id = ?", msg.ID); err != nil {
 				return err
@@ -1492,8 +1504,11 @@ ORDER BY created_at ASC, rowid ASC;`, chatID)
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if err := s.hydrateMessages(items); err != nil {
-		return nil, err
+	// One question can name only so many
+	for part := range slices.Chunk(items, 500) {
+		if err := s.hydrateMessages(part); err != nil {
+			return nil, err
+		}
 	}
 	return items, nil
 }
@@ -1592,6 +1607,7 @@ WHERE id = ? AND chat_id = ?;`, scope, messageID, chatID)
 	_, _ = tx.Exec("DELETE FROM message_reactions WHERE message_id = ?;", messageID)
 	_, _ = tx.Exec("DELETE FROM message_polls WHERE message_id = ?;", messageID)
 	_, _ = tx.Exec("DELETE FROM copies WHERE message_id = ?1 OR id = ?1;", messageID)
+	_, _ = tx.Exec("DELETE FROM small_files WHERE message_id = ?;", messageID)
 
 	if err := tx.Commit(); err != nil {
 		s.writeMu.Unlock()
@@ -1907,7 +1923,6 @@ ORDER BY created_at, rowid;`, chatID)
 					Category:   "links",
 					Kind:       "link",
 					URL:        u,
-					Caption:    body,
 					SenderName: senderName,
 					CreatedAt:  createdAt,
 				})
@@ -1963,7 +1978,7 @@ func (s *AccountStore) SearchMessages(query, chatID string, kind domain.MessageK
 
 	sqlStr := fmt.Sprintf(`
 SELECT m.id, m.chat_id, c.title, m.sender_name, m.from_me, m.kind, m.body, m.created_at,
-       COALESCE(p.question, '')
+       COALESCE(p.question, json_extract(m.media_json, '$.fileName'), '')
 FROM messages_fts
 JOIN messages m ON m.rowid = messages_fts.rowid
 JOIN chats c ON c.id = m.chat_id
@@ -2001,6 +2016,26 @@ LIMIT ?;`, strings.Join(conds, " AND "), order)
 	return hits, tookMs, nil
 }
 
+// spellings are the ways a word without hamza can stand in a name: احمد, أحمد, إحمد, آحمد; فاطمه, فاطمة; مني, منى.
+func spellings(word string) []string {
+	all := []string{word}
+	for _, start := range []string{"ا", "الا"} {
+		if rest, ok := strings.CutPrefix(word, start); ok && rest != "" {
+			for _, a := range []string{"أ", "إ", "آ"} {
+				all = append(all, strings.TrimSuffix(start, "ا")+a+rest)
+			}
+		}
+	}
+	for _, one := range slices.Clone(all) {
+		if rest, ok := strings.CutSuffix(one, "ه"); ok {
+			all = append(all, rest+"ة")
+		} else if rest, ok := strings.CutSuffix(one, "ي"); ok {
+			all = append(all, rest+"ى")
+		}
+	}
+	return all
+}
+
 // buildFTSPrefixQuery normalizes text and formats each word token as a quoted
 // FTS5 prefix expression ("token"*) to prevent syntax errors on punctuation.
 func buildFTSPrefixQuery(raw string) string {
@@ -2014,15 +2049,29 @@ func buildFTSPrefixQuery(raw string) string {
 	if len(tokens) == 0 {
 		return ""
 	}
+	typed := strings.FieldsFunc(strings.ToLower(raw), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
 	parts := make([]string, 0, len(tokens))
 	for _, tok := range tokens {
 		if tok == "" {
 			continue
 		}
-		escaped := strings.ReplaceAll(tok, `"`, `""`)
-		parts = append(parts, `"`+escaped+`"*`)
+		// Names stand in the index as they were saved, and most people write without hamza: ask for each spelling
+		all := spellings(tok)
+		if i := len(parts); len(typed) == len(tokens) && !slices.Contains(all, typed[i]) {
+			all = append(all, typed[i])
+		}
+		for i, one := range all {
+			all[i] = `"` + strings.ReplaceAll(one, `"`, `""`) + `"*`
+		}
+		either := strings.Join(all, " OR ")
+		if len(all) > 1 {
+			either = "(" + either + ")"
+		}
+		parts = append(parts, either)
 	}
-	return strings.Join(parts, " ")
+	return strings.Join(parts, " AND ")
 }
 
 // --- Backups metadata ---
@@ -2142,7 +2191,7 @@ func scanMessageRow(r rowScanner) (domain.MessageRecord, error) {
 		msg.VoiceNote = &v
 	}
 	// Kept as a file by the first versions
-	if m := msg.Media; m != nil && msg.Kind == domain.MessageKindAudio && msg.VoiceNote == nil {
+	if m := msg.Media; m != nil && msg.Kind == domain.MessageKindAudio && msg.VoiceNote == nil && m.FileName == "" {
 		msg.VoiceNote = &domain.VoiceNote{MediaID: m.MediaID, URL: m.FullURL, MimeType: m.MimeType, DurationMs: m.DurationMs, Waveform: NoWaveform()}
 		msg.Media = nil
 	}

@@ -1,4 +1,4 @@
-import { formatDuration } from '@/lib/format';
+import { firstName, formatDuration } from '@/lib/format';
 import { withoutMarks } from '@/lib/markup';
 import type { ChatSummary, MessageRecord } from '@/transport';
 
@@ -31,7 +31,7 @@ export function messagePreview(message: MessageRecord): string {
 export function reactionPreview(chat: ChatSummary): string | null {
   const r = chat.lastReaction;
   if (!r) return null;
-  const who = r.fromMe ? 'You reacted' : chat.isGroup ? `\u2068${r.senderName.split(' ')[0]}\u2069 reacted` : 'Reacted';
+  const who = r.fromMe ? 'You reacted' : chat.isGroup ? `\u2068${firstName(r.senderName)}\u2069 reacted` : 'Reacted';
   // What was written keeps its own direction
   return `${who} ${r.emoji} to: \u2068${messagePreview(r.message)}\u2069`;
 }

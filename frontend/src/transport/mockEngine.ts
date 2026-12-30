@@ -1349,7 +1349,7 @@ export class MockEngine implements Transport {
 
     const kind: MessageKind =
       input.kind ??
-      (input.voiceNote ? 'voice' : input.media ? (input.media.kind === 'audio' ? 'document' : input.media.kind) : input.poll ? 'poll' : 'text');
+      (input.voiceNote ? 'voice' : input.media ? input.media.kind : input.poll ? 'poll' : 'text');
 
     const trimmedBody = input.body.trim();
     if (kind === 'text' && !trimmedBody) {

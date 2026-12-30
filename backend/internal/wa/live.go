@@ -495,6 +495,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 				_ = acc.store.ClearUntil(chatID, until)
 			} else if gone, err := acc.store.DeleteChatUntil(chatID, until); err == nil && gone {
 				m.Emit(domain.TransportEvent{Type: "chat.removed", AccountID: accountID, ChatID: chatID})
+				m.emitAccount(acc)
 				return
 			}
 			m.changed(acc)
@@ -747,9 +748,8 @@ func (m *Manager) Resend(ctx context.Context, accountID, chatID, messageID strin
 			d.MediaID, d.FullURL = f.SHA256, ""
 			input.Media = &d
 		}
-		// Passed on without being opened here: the file is only at WhatsApp
-		if _, err := acc.media.FindByHash(f.SHA256); err != nil && len(f.Raw) > 0 {
-			input.Raw = f.Raw
+		if len(f.Raw) > 0 {
+			input.Raw = f.Raw // passed on: it goes as it came, or a sound file would turn into a voice message
 		}
 	}
 	if msg.Poll != nil {
@@ -865,7 +865,13 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 			hash, again = mediaID, load(acc, id)
 		} else if from, source := m.source(address); from != nil {
 			f, err := from.store.MessageFile(source)
-			if err != nil || len(f.Raw) == 0 {
+			// One that hasn't gone out itself has only its file
+			if err == nil && len(f.Raw) == 0 && from == acc {
+				if blob, err := acc.media.FindByHash(f.SHA256); err == nil {
+					input.File, _ = os.ReadFile(blob.Path)
+				}
+			}
+			if err != nil || len(f.Raw) == 0 && len(input.File) == 0 {
 				return domain.MessageRecord{}, domain.NewTransportError(domain.ErrCodeNotFound, "the file is no longer here", false)
 			}
 			input.Raw, hash = f.Raw, f.SHA256
@@ -899,10 +905,6 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	}
 	msg.Dir = domain.TextDirection(text.DetectDirection(source))
 	msg.Raw = input.Raw // to try again with, if it fails
-
-	if !input.KeepDraft {
-		_ = acc.store.SaveDraft(input.ChatID, "")
-	}
 
 	finish := func(r SendReceipt) (domain.MessageRecord, error) {
 		msg.Status, msg.SenderJID, msg.Raw = domain.MessageStatusSent, r.SenderJID, r.Raw
@@ -955,6 +957,9 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	}
 	if err := acc.store.UpsertMessage(msg); err != nil {
 		return domain.MessageRecord{}, mapStoreErr(err)
+	}
+	if !input.KeepDraft {
+		_ = acc.store.SaveDraft(input.ChatID, "") // not before the words stand somewhere else
 	}
 	if hash != "" {
 		_ = acc.store.SetFile(id, hash)
@@ -1140,11 +1145,13 @@ func (m *Manager) ClearChat(accountID, chatID string) error {
 	if err != nil {
 		return err
 	}
+	m.stopChat(accountID, chatID)
 	if err := acc.store.Clear(chatID); err != nil {
 		return mapStoreErr(err)
 	}
 	m.dropFiles(acc)
 	m.emitChat(acc, chatID)
+	m.emitAccount(acc)
 	return nil
 }
 
@@ -1157,6 +1164,7 @@ func (m *Manager) DeleteChat(accountID, chatID string) error {
 	if err := acc.tellPhone(chatID, ChatSetting{Deleted: true}); err != nil {
 		return err
 	}
+	m.stopChat(accountID, chatID)
 	if err := acc.store.DeleteChat(chatID); err != nil {
 		return mapStoreErr(err)
 	}

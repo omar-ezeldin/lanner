@@ -765,7 +765,7 @@ export class WsTransport implements Transport {
   }
 
   createGroup(input: { accountId: AccountId; group: GroupChange }): Promise<GroupResult> {
-    return this.request<GroupResult>('POST', '/api/groups', { body: input });
+    return this.request<GroupResult>('POST', '/api/groups', { body: input, slow: true });
   }
 
   changeGroup(input: { accountId: AccountId; chatId: ChatId; change: GroupChange }): Promise<GroupResult> {
@@ -1006,11 +1006,12 @@ export class WsTransport implements Transport {
   async sendMessage(input: SendMessageInput): Promise<MessageRecord> {
     return this.request<MessageRecord>('POST', '/api/messages', {
       body: await this.handOver(input),
+      slow: true,
     });
   }
 
   resendMessage(input: { accountId: AccountId; chatId: ChatId; messageId: MessageId }): Promise<MessageRecord> {
-    return this.request<MessageRecord>('POST', '/api/messages/resend', { body: input });
+    return this.request<MessageRecord>('POST', '/api/messages/resend', { body: input, slow: true });
   }
 
   /** Files are in this window; the engine gets them first, then the message that names them. */

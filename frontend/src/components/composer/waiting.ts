@@ -77,7 +77,7 @@ export function offerChange(accountId: string, chatId: string, messageId: string
       const s = useLannerStore.getState();
       if (s.activeAccountId !== accountId) return;
       asked = { accountId, chatId, messageId };
-      s.setOpenChannel(null);
+      s.callChat();
       if (s.activeChatId !== chatId) void s.selectChat(chatId).catch(() => {});
       tell();
     },
@@ -138,7 +138,7 @@ function offerRecording(one: KeptRecording): void {
 
 async function goBack(one: KeptRecording): Promise<void> {
   const s = useLannerStore.getState();
-  s.setOpenChannel(null);
+  s.callChat();
   if (s.activeAccountId !== one.accountId) await s.switchAccount(one.accountId).catch(() => {});
   if (useLannerStore.getState().activeAccountId === one.accountId) await s.selectChat(one.chatId).catch(() => {});
   const now = useLannerStore.getState();

@@ -1,3 +1,4 @@
+import { audioLength, audioType } from '@/lib/audio';
 import { filePreview, type FilePreview } from '@/lib/filePreview';
 import type { Drawing } from '@/lib/marks';
 import { videoFrame } from '@/lib/videoFrame';
@@ -8,7 +9,7 @@ export interface Attached {
   id: number;
   file: File;
   url: string;
-  kind: 'image' | 'video' | 'document';
+  kind: 'image' | 'video' | 'audio' | 'document';
   /** A video's first picture. */
   thumbUrl?: string;
   durationMs?: number;
@@ -36,6 +37,8 @@ export const release = ({ url, original }: Attached) => {
 export async function readAttached(file: File, asFile: boolean): Promise<Attached> {
   const url = URL.createObjectURL(file);
   const plain: Attached = { id: ++lastId, file, url, kind: 'document', width: 0, height: 0 };
+  // However it was chosen: a sound is there to be played
+  if (audioType(file.type, file.name)) return { ...plain, kind: 'audio', durationMs: (await audioLength(url)) || undefined };
   return asFile ? plain : readPicture(plain);
 }
 
@@ -69,7 +72,7 @@ async function readVideo(plain: Attached): Promise<Attached> {
 export const asMedia = ({ file, url, kind, thumbUrl, durationMs, pageCount, width, height }: Attached, caption: string): MediaAttachment => ({
   mediaId: '',
   kind,
-  mimeType: file.type || 'application/octet-stream',
+  mimeType: (kind === 'audio' && audioType(file.type, file.name)) || file.type || 'application/octet-stream',
   fileName: file.name,
   caption: caption || undefined,
   sizeBytes: file.size,

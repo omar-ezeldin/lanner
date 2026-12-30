@@ -1,6 +1,7 @@
 package wa
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -107,7 +108,7 @@ func (a *WhatsmeowAdapter) SendMessage(ctx context.Context, input domain.SendMes
 // context says what a message answers and whom it names.
 func (a *WhatsmeowAdapter) context(ctx context.Context, chat types.JID, input domain.SendMessageInput) (string, *waE2E.ContextInfo) {
 	ci := &waE2E.ContextInfo{}
-	used, calls := false, map[string]string{} // the name in the text -> how WhatsApp writes it
+	used := false
 	if q := input.Quoted; q != nil {
 		used = true
 		ci.StanzaID = proto.String(q.ID)
@@ -123,44 +124,37 @@ func (a *WhatsmeowAdapter) context(ctx context.Context, chat types.JID, input do
 		if q.ChatID != input.ChatID {
 			ci.RemoteJID = proto.String(q.ChatID)
 		}
-		ci.QuotedMessage = &waE2E.Message{Conversation: proto.String(q.Body)}
+		// The names in it are the ones saved here. They stay here
+		names, who2 := a.callsOf(ctx, from, q.Mentions)
+		said := named(q.Body, names)
+		var about *waE2E.ContextInfo
+		if len(who2) > 0 {
+			about = &waE2E.ContextInfo{MentionedJID: who2}
+		}
+		ci.QuotedMessage = &waE2E.Message{Conversation: proto.String(said)}
+		if about != nil {
+			ci.QuotedMessage = &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String(said), ContextInfo: about}}
+		}
 		if len(q.Raw) > 0 {
 			var full waE2E.Message
 			if proto.Unmarshal(q.Raw, &full) == nil {
-				strip(&full, nil)
+				strip(&full, about)
+				if q.EditedAt != "" {
+					setWords(&full, said)
+				}
 				ci.QuotedMessage = &full
 			}
 		}
 	}
 	for _, m := range input.Mentions {
-		if m.ID == "all" {
-			if chat.Server != types.GroupServer {
-				continue
-			}
+		if m.ID == "all" && chat.Server == types.GroupServer {
 			used = true
 			ci.NonJIDMentions = proto.Uint32(1)
-			continue
 		}
-		jid, err := parseNonADJID(m.ID)
-		if m.ID == "me" {
-			jid, err = a.own(chat), nil
-		}
-		if err != nil {
-			continue
-		}
-		used = true
-		// Everybody sees the name they saved. Between two people it is the number, so that an app
-		// that doesn't know mentions there still shows something to call
-		if _, hidden := a.hidden.Load(chat); hidden && jid.Server == types.DefaultUserServer {
-			if lid, err := a.cli.Store.LIDs.GetLIDForPN(ctx, jid); err == nil && !lid.IsEmpty() {
-				jid = lid.ToNonAD()
-			}
-		}
-		if _, before := calls[m.Name]; !before {
-			calls[m.Name] = jid.User
-		}
-		ci.MentionedJID = append(ci.MentionedJID, jid.String())
 	}
+	calls, who := a.callsOf(ctx, chat, input.Mentions)
+	used = used || len(who) > 0
+	ci.MentionedJID = who
 	if input.Forwarded {
 		used = true
 		ci.IsForwarded, ci.ForwardingScore = proto.Bool(true), proto.Uint32(1)
@@ -174,6 +168,35 @@ func (a *WhatsmeowAdapter) context(ctx context.Context, chat types.JID, input do
 		return body, nil
 	}
 	return body, ci
+}
+
+// callsOf says how WhatsApp writes the names in a text, and whom they mean.
+func (a *WhatsmeowAdapter) callsOf(ctx context.Context, chat types.JID, all []domain.Mention) (calls map[string]string, who []string) {
+	calls = map[string]string{}
+	for _, m := range all {
+		if m.ID == "all" {
+			continue
+		}
+		jid, err := parseNonADJID(m.ID)
+		if m.ID == "me" {
+			jid, err = a.own(chat), nil
+		}
+		if err != nil {
+			continue
+		}
+		// Everybody sees the name they saved. Between two people it is the number, so that an app
+		// that doesn't know mentions there still shows something to call
+		if _, hidden := a.hidden.Load(chat); hidden && jid.Server == types.DefaultUserServer {
+			if lid, err := a.cli.Store.LIDs.GetLIDForPN(ctx, jid); err == nil && !lid.IsEmpty() {
+				jid = lid.ToNonAD()
+			}
+		}
+		if _, before := calls[m.Name]; !before {
+			calls[m.Name] = jid.User
+		}
+		who = append(who, jid.String())
+	}
+	return calls, who
 }
 
 // named puts numbers in the place of names: "@Sam Lee" is not Sam with something behind it.
@@ -217,6 +240,31 @@ func strip(msg *waE2E.Message, ci *waE2E.ContextInfo) {
 		msg.StickerMessage.ContextInfo = ci
 	}
 	msg.MessageContextInfo = nil
+}
+
+// setWords changes what a message says, as text or under a file.
+func setWords(msg *waE2E.Message, words string) {
+	switch {
+	case msg.ExtendedTextMessage != nil:
+		msg.ExtendedTextMessage.Text = proto.String(words)
+	case msg.ImageMessage != nil:
+		msg.ImageMessage.Caption = optional(words)
+	case msg.VideoMessage != nil:
+		msg.VideoMessage.Caption = optional(words)
+	case msg.DocumentMessage != nil:
+		msg.DocumentMessage.Caption = optional(words)
+	}
+}
+
+// bare is a photo without what a camera writes into it: the place, the time, the camera.
+func bare(photo []byte) []byte {
+	if out, ok := media.Bare(photo); ok {
+		return out
+	}
+	if out, _, _, err := media.Jpeg(photo, 0, 92); err == nil && bytes.HasPrefix(photo, []byte{0xFF, 0xD8}) {
+		return out
+	}
+	return photo
 }
 
 func mediaType(msg *waE2E.Message) whatsmeow.MediaType {
@@ -274,20 +322,32 @@ func (a *WhatsmeowAdapter) build(ctx context.Context, input domain.SendMessageIn
 		}
 		strip(msg, ci)
 		if len(input.File) > 0 {
+			// What was sent from here before stands on the disk as it was picked or recorded
+			if v := msg.AudioMessage; v != nil && strings.HasPrefix(v.GetMimetype(), "audio/ogg") && bytes.HasPrefix(input.File, []byte{0x1A, 0x45, 0xDF, 0xA3}) {
+				ogg, err := media.OggFromWebm(input.File)
+				if err != nil {
+					return nil, domain.NewTransportError(domain.ErrCodeValidation, "this recording can't be sent", false)
+				}
+				input.File = ogg
+			}
+			if p := msg.ImageMessage; p != nil && p.GetMimetype() == "image/jpeg" && !bytes.HasPrefix(input.File, []byte{0xFF, 0xD8}) {
+				if out, _, _, err := media.Jpeg(input.File, 0, 88); err == nil {
+					input.File = out
+				}
+			}
+			if msg.ImageMessage != nil {
+				input.File = bare(input.File)
+			} else if msg.VideoMessage != nil {
+				input.File = media.BareVideo(input.File)
+			}
 			r, err := a.cli.Upload(withProgress(ctx, input.Progress), input.File, mediaType(msg))
 			if err != nil {
 				return nil, domain.NewTransportError(domain.ErrCodeInternal, fmt.Sprintf("the file wasn't uploaded: %v", err), true)
 			}
 			moveTo(msg, r)
 		}
-		caption := optional(body)
-		switch {
-		case msg.ImageMessage != nil:
-			msg.ImageMessage.Caption = caption
-		case msg.VideoMessage != nil:
-			msg.VideoMessage.Caption = caption
-		case msg.DocumentMessage != nil:
-			msg.DocumentMessage.Caption = caption
+		if msg.ExtendedTextMessage == nil {
+			setWords(msg, body)
 		}
 		return msg, nil
 	}
@@ -382,6 +442,9 @@ func (a *WhatsmeowAdapter) buildFile(ctx context.Context, input domain.SendMessa
 				data, mime = out, "image/jpeg"
 			}
 		}
+		if w > 0 {
+			data = bare(data)
+		}
 		if w == 0 {
 			kind = "document" // a photo in a format that phones may not know
 		} else {
@@ -391,6 +454,8 @@ func (a *WhatsmeowAdapter) buildFile(ctx context.Context, input domain.SendMessa
 	case "video":
 		if mime != "video/mp4" && mime != "video/3gpp" {
 			kind = "document"
+		} else {
+			data = media.BareVideo(data)
 		}
 		thumb, _, _, _ = media.Jpeg(thumb, 100, 60)
 	default:
@@ -438,13 +503,18 @@ func (a *WhatsmeowAdapter) buildFile(ctx context.Context, input domain.SendMessa
 		}
 		return &waE2E.Message{StickerMessage: sticker}, nil
 	case "audio":
+		// Phones play these as audio. Such a message has no words and no name: with words it stays a file
+		as := media.PhoneAudio(data, mime)
+		if as == "" || body != "" {
+			break
+		}
 		r, err := up(whatsmeow.MediaAudio)
 		if err != nil {
 			return nil, err
 		}
 		return &waE2E.Message{AudioMessage: &waE2E.AudioMessage{
 			URL: &r.URL, DirectPath: &r.DirectPath, MediaKey: r.MediaKey, FileEncSHA256: r.FileEncSHA256, FileSHA256: r.FileSHA256, FileLength: &r.FileLength,
-			Mimetype: &mime, Seconds: proto.Uint32(uint32(m.DurationMs / 1000)), ContextInfo: ci,
+			Mimetype: &as, Seconds: proto.Uint32(uint32((m.DurationMs + 500) / 1000)), ContextInfo: ci,
 		}}, nil
 	}
 	r, err := up(whatsmeow.MediaDocument)

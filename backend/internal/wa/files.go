@@ -93,6 +93,14 @@ func (m *Manager) File(ctx context.Context, accountID, msgID string) (path, mime
 			m.dropFiles(acc) // its message may be deleted by now
 			return err
 		}()
+		var said *domain.TransportError
+		if errors.As(err, &said) && said.Code == domain.ErrCodeNotFound && acc.store.BackToSmall(msgID, f.Raw) {
+			if now, err := acc.store.GetMessage(msgID); err == nil {
+				now = acc.withQuotes([]domain.MessageRecord{now})[0]
+				m.Emit(domain.TransportEvent{Type: "message.updated", AccountID: accountID, ChatID: now.ChatID, Message: &now})
+			}
+			continue
+		}
 		if err != nil {
 			return "", "", "", err
 		}

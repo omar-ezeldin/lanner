@@ -47,6 +47,26 @@ func openSettings(path string) *settingsFile {
 	return f
 }
 
+// writeWhole leaves the old file or the new one, never half of one: that would put every setting back.
+func writeWhole(path string, raw []byte) error {
+	next, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(next.Name()) }()
+	_, err = next.Write(raw)
+	if err == nil {
+		err = next.Sync()
+	}
+	if shut := next.Close(); err == nil {
+		err = shut
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(next.Name(), path)
+}
+
 func (f *settingsFile) get() settings {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -63,7 +83,7 @@ func (f *settingsFile) change(change func(*settings)) error {
 		return err
 	}
 	_ = os.MkdirAll(filepath.Dir(f.path), 0o700)
-	if err := os.WriteFile(f.path, raw, 0o600); err != nil {
+	if err := writeWhole(f.path, raw); err != nil {
 		return err
 	}
 	f.now = next

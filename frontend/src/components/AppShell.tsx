@@ -42,7 +42,7 @@ import { Pop } from '@/motion/Pop';
 import { SLOW_MO_FACTOR } from '@/motion/springs';
 import { usePaneShift } from '@/motion/usePaneShift';
 import { useFileDrop } from '@/lib/useFileDrop';
-import { useLannerStore } from '@/store/useLannerStore';
+import { chatOf, isLooking, useLannerStore } from '@/store/useLannerStore';
 
 const EMPTY: never[] = [];
 
@@ -90,11 +90,40 @@ export function AppShell() {
     if (next !== 'channels') useLannerStore.getState().setOpenChannel(null);
     showPage(next);
   }, []);
+  // A page belongs to one account: the other one's name or people must not stay in it
+  const account = useLannerStore((s) => s.activeAccountId);
+  const wasAccount = useRef(account);
+  useEffect(() => {
+    if (wasAccount.current && wasAccount.current !== account) setPage('chats');
+    wasAccount.current = account;
+  }, [account, setPage]);
   /** Narrow windows show one thing at a time */
   const [chatInFront, setChatInFront] = useState(false);
   useEffect(() => {
     if (channelOpen) setChatInFront(true);
   }, [channelOpen]);
+  // What comes in while the chat can't be seen isn't read
+  const called = useLannerStore((s) => s.chatCalled);
+  const watching = useLannerStore((s) => s.watching !== null);
+  useEffect(() => {
+    if (called) setChatInFront(true);
+  }, [called]);
+  useEffect(() => {
+    const narrow = window.matchMedia?.('(max-width: 760px)');
+    const look = () => {
+      const s = useLannerStore.getState();
+      const covered = channelOpen || watching || (Boolean(narrow?.matches) && (!chatInFront || detailsOpen));
+      if (covered === s.chatCovered) return;
+      useLannerStore.setState({ chatCovered: covered });
+      if (covered || !isLooking()) return;
+      const open = s.activeChatId ? chatOf(s, s.activeChatId) : null; // it may be archived or outside the filter
+      if (open?.unreadCount) void s.markChatRead(open.id).catch(() => {});
+      if (s.newFrom && !s.newFrom.seen) useLannerStore.setState({ newFrom: { ...s.newFrom, seen: true } });
+    };
+    look();
+    narrow?.addEventListener?.('change', look);
+    return () => narrow?.removeEventListener?.('change', look);
+  }, [channelOpen, chatInFront, detailsOpen, watching]);
   const [jumpTarget, setJumpTarget] = useState<{ messageId: string; still?: boolean } | null>(null);
   const [dockHeight, setDockHeight] = useState(64);
 
@@ -250,9 +279,11 @@ export function AppShell() {
         return;
       }
 
+      // One key of an Arabic keyboard writes two letters: لا
+      const letter = e.key.length === 1 || /^\p{Script=Arabic}{2}$/u.test(e.key) || (e.key === 'Unidentified' && /^Key[A-Z]$/.test(e.code));
       // A letter typed anywhere belongs in the message box. The focus moves
       // before the browser writes it, so the letter itself lands there too.
-      if (e.ctrlKey || e.metaKey || e.key.length !== 1 || e.key === ' ') return;
+      if (e.ctrlKey || e.metaKey || !letter || e.key === ' ') return;
       if (isTypingTarget(e.target) || document.querySelector('[role="menu"]')) return;
       focusMessageBox();
     };

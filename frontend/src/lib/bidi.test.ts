@@ -71,6 +71,13 @@ describe('bidi detection utilities', () => {
       expect(getBidiProps('@akram نعمل deploy دلوقتي')).toEqual({ dir: 'rtl', lang: 'ar' });
     });
 
+    it('goes by what follows the people a message calls', () => {
+      const named = [{ name: 'Omar' }, { name: 'Omar Ali' }];
+      expect(getBidiProps('@Omar Ali تمام', named)).toEqual({ dir: 'rtl', lang: 'ar' });
+      expect(getBidiProps('@أحمد فؤاد thanks', [{ name: 'أحمد فؤاد' }])).toEqual({ dir: 'ltr' });
+      expect(getBidiProps('hi @Omar Ali تمام', named)).toEqual({ dir: 'ltr' });
+    });
+
     it('returns dir="rtl" without lang="ar" for non-Arabic RTL scripts', () => {
       expect(getBidiProps('שלום עולם')).toEqual({ dir: 'rtl' });
     });

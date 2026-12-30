@@ -477,6 +477,12 @@ type MediaAttachment struct {
 	SoundURL   string `json:"soundUrl,omitempty"` // a sticker's
 }
 
+// SmallFile is the way back to a small photo or video.
+type SmallFile struct {
+	Media MediaAttachment
+	Raw   []byte
+}
+
 // MessageRecord represents a single persisted chat message.
 type MessageRecord struct {
 	ID               MessageId        `json:"id"`
@@ -509,6 +515,8 @@ type MessageRecord struct {
 	// CopyOf is the message this is only another copy of. Sharper: the better one of the two.
 	CopyOf  string `json:"-"`
 	Sharper bool   `json:"-"`
+	// Small is where the small file was before a sharper one took its place.
+	Small *SmallFile `json:"-"`
 }
 
 // MessageExtra is what is kept as one JSON value beside a message's own columns.

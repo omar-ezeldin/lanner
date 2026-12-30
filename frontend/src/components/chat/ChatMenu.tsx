@@ -18,7 +18,7 @@ import { MovedItem } from '@/components/sidebar/MovedItem';
 import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { MenuChoice, MenuLine, SubMenu } from '@/components/ui/SubMenu';
 import { askLeaveOrDelete, askNewLabel, canLeave } from '@/lib/chatActions';
-import { useLannerStore } from '@/store/useLannerStore';
+import { NOT_DONE, useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary } from '@/transport';
 
 const HOUR = 60 * 60 * 1000;
@@ -69,7 +69,7 @@ function InList({ chat, act, moved, onClose }: ItemsProps & { moved: boolean; on
     <>
       <MenuItem
         icon={unread ? CheckCheck : MessageCircle}
-        onSelect={act(() => (unread ? s.markChatRead(id) : s.updateChat(id, { markedUnread: true })))}
+        onSelect={act(() => (unread ? s.markChatRead(id) : s.updateChat(id, { markedUnread: true }).catch(() => s.showNotice(NOT_DONE))))}
       >
         {unread ? 'Mark as read' : 'Mark as unread'}
       </MenuItem>

@@ -85,7 +85,7 @@ export const CommunityRow = memo(function CommunityRow({
                 <>
                   <bdi className="max-w-[50%] shrink-0 truncate">{newest.title}</bdi>
                   <span className="pe-1">:</span>
-                  <span dir={dir.dir} lang={dir.lang} className="min-w-0 truncate">
+                  <span dir={dir.dir} lang={dir.lang} className={cn('min-w-0', dir.dir === 'rtl' ? 'line-clamp-1 leading-5 break-words' : 'truncate')}>
                     {said}
                   </span>
                 </>

@@ -1,3 +1,4 @@
+import { soundIn } from '@/lib/audio';
 import {
   VOICE_SPEEDS,
   savedVoiceSpeeds,
@@ -309,6 +310,8 @@ export interface LannerState {
   switchAccount: (accountId: AccountId) => Promise<void>;
   selectChat: (chatId: ChatId) => Promise<void>;
   setChatFilter: (filter: ChatFilter) => Promise<void>;
+  /** Every chat, whatever filter is on: for searching. */
+  listEveryChat: () => Promise<ChatSummary[]>;
   setChatSearchQuery: (query: string) => void;
   searchMessages: (query: string, chatId?: ChatId, limit?: number) => Promise<SearchHit[]>;
 
@@ -371,6 +374,11 @@ export interface LannerState {
   /** One that was looked at through its link, and may not be followed. */
   lookedChannel: Channel | null;
   openChannel: string | null;
+  /** A channel lies over the open chat, or a narrow window shows the list: nobody sees what comes in it. */
+  chatCovered: boolean;
+  /** Counts up when something from outside brings a chat to the front. */
+  chatCalled: number;
+  callChat: () => void;
   setOpenChannel: (id: string | null) => void;
   refreshChannels: () => Promise<void>;
   /** The newest posts, or older ones before a post; says whether there were any. */
@@ -590,6 +598,8 @@ function createInitialDataState() {
     channels: null as Channel[] | null,
     lookedChannel: null as Channel | null,
     openChannel: null as string | null,
+    chatCovered: false,
+    chatCalled: 0,
     statuses: [] as StatusPerson[],
     watching: null as { personId: string; postId?: string } | null,
     postingStatus: false,
@@ -722,7 +732,7 @@ export function canDeleteForEveryone(message: MessageRecord): boolean {
 /** WhatsApp takes a change for 15 minutes; a later one would only be seen here. */
 export function canEdit(message: MessageRecord): boolean {
   const { fromMe, deleted, kind, body, viewOnce } = message;
-  const words = kind === 'text' || ((kind === 'image' || kind === 'video' || kind === 'document') && body !== '');
+  const words = kind === 'text' || ((kind === 'image' || kind === 'video' || kind === 'document' || kind === 'audio') && body !== '');
   return fromMe && !deleted && !viewOnce && words && Date.now() - Date.parse(message.createdAt) < 15 * 60_000;
 }
 
@@ -740,6 +750,13 @@ function tellKept(kept: { id: string; name: string } | null): void {
 /** Where a message that was taken back is kept, one account apart from the other. */
 export const takenBackKey = (accountId: AccountId | null, messageId: MessageId) => `${accountId}/${messageId}`;
 
+/** Something pressed that didn't work is said: otherwise a chat seems muted, or a vote given, that isn't. */
+const orSay =
+  <A extends unknown[]>(run: (...args: A) => Promise<void>) =>
+  (...args: A): Promise<void> =>
+    run(...args).catch(() => useLannerStore.getState().showNotice(NOT_DONE));
+export const NOT_DONE = 'That didn’t work. Check your connection and try again.';
+
 /** What it takes to send the same thing once more. */
 function asOutgoing(m: MessageRecord): OutgoingMessage {
   return {
@@ -753,6 +770,8 @@ function asOutgoing(m: MessageRecord): OutgoingMessage {
       multiSelect: m.poll.multiSelect,
     },
     link: m.link,
+    // The names in it are the ones saved here. With these they go out as numbers. Not "all": that is another group
+    mentions: m.mentions?.filter((one) => one.id !== 'all'),
   };
 }
 
@@ -826,7 +845,8 @@ async function readMessages(transport: Transport, input: { accountId: AccountId;
         // Loaded further up: that stays, as long as the two pieces meet
         const meet = items.length ? now.findIndex((m) => m.id === items[0]!.id) : -1;
         const once = new Set(list.map((m) => m.id));
-        return meet > 0 ? { list: withDeletes([...now.slice(0, meet).filter((m) => !once.has(m.id)), ...list]), older } : { list: withDeletes(list), older: prevCursor };
+        // Without older ones the page is the whole chat: what stands above it was cleared on the phone
+        return meet > 0 && prevCursor ? { list: withDeletes([...now.slice(0, meet).filter((m) => !once.has(m.id)), ...list]), older } : { list: withDeletes(list), older: prevCursor };
       },
     };
   } catch (error) {
@@ -925,6 +945,9 @@ export function bubbleComes(messageId: string): void {
 /** Is somebody in front of this window? */
 export const isLooking = () => typeof document === 'undefined' || (!document.hidden && document.hasFocus());
 
+/** Is somebody looking at the open chat? */
+const seesChat = (s: Pick<LannerState, 'chatCovered'>) => isLooking() && !s.chatCovered;
+
 /** A look at another window isn't leaving. */
 const LEFT_AFTER = 10_000;
 let leaving: ReturnType<typeof setTimeout> | undefined;
@@ -951,10 +974,10 @@ if (typeof window !== 'undefined') {
     tellLooking();
     const now = useLannerStore.getState();
     const { activeChatId, markChatRead, initialized } = now;
-    if (initialized && activeChatId && (chatOf(now, activeChatId)?.unreadCount ?? 0) > 0) {
+    if (initialized && activeChatId && !now.chatCovered && (chatOf(now, activeChatId)?.unreadCount ?? 0) > 0) {
       void markChatRead(activeChatId).catch(() => {});
     }
-    useLannerStore.setState((s) => (s.newFrom && !s.newFrom.seen ? { newFrom: { ...s.newFrom, seen: true } } : s));
+    useLannerStore.setState((s) => (s.newFrom && !s.newFrom.seen && !s.chatCovered ? { newFrom: { ...s.newFrom, seen: true } } : s));
   });
 }
 
@@ -1280,7 +1303,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           !event.message.fromMe &&
           event.message.kind !== 'system' &&
           event.chatId === state.activeChatId &&
-          isLooking() &&
+          seesChat(state) &&
           Date.now() - Date.parse(event.message.createdAt) < 60_000 &&
           state.messagesByChat[event.chatId]?.every((m) => m.id !== event.message.id) &&
           beginsTurn(state.messagesByChat[event.chatId]?.at(-1), false) &&
@@ -1307,7 +1330,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           if (!current || shown) {
             return typingByChat === prev.typingByChat ? prev : { typingByChat };
           }
-          const behind = !fromMe && event.message.kind !== 'system' && event.chatId === prev.activeChatId && !isLooking();
+          const behind = !fromMe && event.message.kind !== 'system' && event.chatId === prev.activeChatId && !seesChat(prev);
           const line = prev.newFrom?.chatId === event.chatId && !prev.newFrom.seen ? prev.newFrom : null;
           const list = byTime(current, event.message);
           // It may be older than the one the line stands above
@@ -1322,7 +1345,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         });
 
         // Not while the window is somewhere behind: nobody has seen it then
-        if (!event.message.fromMe && event.chatId === state.activeChatId && isLooking()) {
+        if (!event.message.fromMe && event.chatId === state.activeChatId && seesChat(state)) {
           const transport = activeTransport;
           if (transport) {
             void transport
@@ -1332,7 +1355,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
         }
 
         // Your own too: it may come from the phone or another computer
-        if (event.message.media || event.message.voiceNote || URL_TEST_REGEX.test(event.message.body)) {
+        // Another chat's list is read when that chat is opened
+        if (event.chatId === state.activeChatId && (event.message.media || event.message.voiceNote || URL_TEST_REGEX.test(event.message.body))) {
           const transport = activeTransport;
           if (transport) {
             void refreshChatMetaAndMedia(transport, event.accountId, event.chatId);
@@ -1368,7 +1392,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         if (message.status === 'failed' && before && before.status !== 'failed') sound('failed');
         // Another file, a sharper one, or the same with another caption
         const { media } = message;
-        if (activeTransport && media && (before?.media?.mediaId !== media.mediaId || before?.media?.sizeBytes !== media.sizeBytes || before?.media?.caption !== media.caption)) {
+        if (activeTransport && media && event.chatId === state.activeChatId && (before?.media?.mediaId !== media.mediaId || before?.media?.sizeBytes !== media.sizeBytes || before?.media?.caption !== media.caption)) {
           void refreshChatMetaAndMedia(activeTransport, event.accountId, event.chatId);
         }
         return;
@@ -1509,7 +1533,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
       case 'chat.open': {
         void (async () => {
           if (get().activeAccountId !== event.accountId) await get().switchAccount(event.accountId);
-          if (get().activeAccountId === event.accountId) await get().selectChat(event.chatId);
+          if (get().activeAccountId !== event.accountId) return;
+          get().callChat();
+          await get().selectChat(event.chatId);
         })();
         return;
       }
@@ -1653,7 +1679,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
     const [messagesRes, details, mediaRes] = await Promise.all([
       page,
       transport.getChat({ accountId, chatId }),
-      transport.listMedia({ accountId, chatId }),
+      // An extra: the chat opens without it
+      transport.listMedia({ accountId, chatId }).catch(() => null),
     ]).finally(() => void page.then((p) => p.done(), () => {}));
 
     // Guard against stale async completion after account switch or newer chat selection
@@ -1678,7 +1705,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       },
       mediaByChat: {
         ...prev.mediaByChat,
-        [chatId]: mediaRes.items,
+        [chatId]: mediaRes?.items ?? prev.mediaByChat[chatId] ?? [],
       },
       ...(details.unreadCount > 0 && { newFrom: newFromOf(chatId, details.unreadCount, list, Boolean(older)) }),
     }));
@@ -2034,6 +2061,17 @@ export const useLannerStore = create<LannerState>((set, get) => {
       }
       set({ chats });
     },
+
+    listEveryChat: async () => {
+      const accountId = get().activeAccountId;
+      if (!accountId) return [];
+      const read = (filter: ChatFilter) => ensureTransport().listChats({ accountId, filter });
+      const [all, archived] = await Promise.all([read('all'), read('archived')]);
+      return [...all.items, ...archived.items];
+    },
+
+    /** Brings the chats forward, over a channel or the list of a narrow window. */
+    callChat: () => set((prev) => ({ openChannel: null, chatCalled: prev.chatCalled + 1 })),
 
     setChatSearchQuery: (query: string) => {
       set({ chatSearchQuery: query });
@@ -2466,7 +2504,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       }
     },
 
-    starMessage: async (chatId, messageId, starred) => {
+    starMessage: orSay(async (chatId, messageId, starred) => {
       const { activeAccountId } = get();
       if (!activeAccountId) return;
       const transport = ensureTransport();
@@ -2477,9 +2515,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
         starred,
       });
       await refreshChatMetaAndMedia(transport, activeAccountId, chatId);
-    },
+    }),
 
-    votePoll: async (chatId, messageId, optionId) => {
+    votePoll: orSay(async (chatId, messageId, optionId) => {
       const { activeAccountId } = get();
       if (!activeAccountId) return;
       const transport = ensureTransport();
@@ -2489,7 +2527,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         messageId,
         optionId,
       });
-    },
+    }),
 
     listStickers: async () => {
       const { activeAccountId } = get();
@@ -2719,14 +2757,14 @@ export const useLannerStore = create<LannerState>((set, get) => {
       return chat.id;
     },
 
-    togglePin: async (chatId) => {
+    togglePin: orSay(async (chatId) => {
       const { activeAccountId } = get();
       if (!activeAccountId) return;
       const transport = ensureTransport();
       await transport.togglePin({ accountId: activeAccountId, chatId });
-    },
+    }),
 
-    toggleArchive: async (chatId) => {
+    toggleArchive: orSay(async (chatId) => {
       const { activeAccountId } = get();
       if (!activeAccountId) return;
       const transport = ensureTransport();
@@ -2751,17 +2789,17 @@ export const useLannerStore = create<LannerState>((set, get) => {
                 });
               }
             })
-            .catch(() => {});
+            .catch(() => get().showNotice(NOT_DONE));
         },
       );
-    },
+    }),
 
-    toggleMute: async (chatId, until) => {
+    toggleMute: orSay(async (chatId, until) => {
       const { activeAccountId } = get();
       if (!activeAccountId) return;
       const transport = ensureTransport();
       await transport.toggleMute({ accountId: activeAccountId, chatId, mutedUntil: until });
-    },
+    }),
 
     updateChat: async (chatId, change) => {
       const { activeAccountId: accountId } = get();
@@ -2872,10 +2910,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
       set({ activeChatId: null, rightDrawer: null, selected: null, lightboxMediaId: null });
     },
 
-    pinMessage: async (chatId, messageId, pinned) => {
+    pinMessage: orSay(async (chatId, messageId, pinned) => {
       const { activeAccountId: accountId } = get();
       if (accountId) await ensureTransport().pinMessage({ accountId, chatId, messageId, pinned });
-    },
+    }),
 
     getMessageInfo: async (chatId, messageId) => {
       const { activeAccountId: accountId } = get();
@@ -2917,7 +2955,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
       await transport.markRead({ accountId: activeAccountId, chatId });
     },
 
-    setComposerMode: (mode, targetMessage = null) => {
+    setComposerMode: (asked, targetMessage = null) => {
+      const recording = get().composer.mode === 'voice';
+      if (recording && asked === 'edit') return get().showNotice('Send the recording or throw it away first');
+      // A recording can be the answer: it goes on
+      const mode = recording && asked === 'reply' ? 'voice' : asked;
       set((prev) => {
         const accountId = prev.activeAccountId;
         let nextDrafts = { ...prev.composer.draftByChat };
@@ -3147,12 +3189,14 @@ export const useLannerStore = create<LannerState>((set, get) => {
       get().findSpeaker();
       const { voicePlayback, messagesByChat, activeChatId } = get();
       const same = voicePlayback.activeMessageId === messageId;
-      const note = same
+      const said = same
         ? voicePlayback.note
         : [messagesByChat[activeChatId ?? ''], ...Object.values(messagesByChat)]
             .flatMap((list) => list ?? [])
             .find((m) => m.id === messageId);
-      if (!note?.voiceNote) return;
+      const voiceNote = said && soundIn(said);
+      if (!voiceNote) return;
+      const note = { ...said, voiceNote };
       if (!note.chatId.endsWith('@newsletter') && !note.fromMe && !note.voiceNote.listened && !get().heardVoice[messageId]) {
         const { accountId, chatId } = note;
         void activeTransport?.markPlayed({ accountId, chatId, messageId }).catch(() => {});
@@ -3213,6 +3257,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
           voicePlayback: {
             ...v,
             note: { ...v.note, voiceNote: { ...v.note.voiceNote, durationMs: ms } },
+            // Pressed in the middle before anybody knew how long it is: now the sound can go there
+            moved: v.note.voiceNote.durationMs < 1 && place > 0 ? v.moved + 1 : v.moved,
             progress: place,
             since: v.since === null ? null : performance.now(),
           },

@@ -52,15 +52,16 @@ export function withDesktop(engine: Transport): Transport {
     const update = state.availableUpdate;
     if (!update) return;
     const events: TransportEvent[] = [{ ...head(), type: 'update.available', update }];
-    if (['downloading', 'verifying', 'ready', 'restarting'].includes(state.phase)) {
+    if (['downloading', 'verifying', 'ready', 'restarting', 'error'].includes(state.phase)) {
       events.push({
         ...head(),
         type: 'update.progress',
         version: update.version,
-        phase: state.phase as 'downloading' | 'verifying' | 'ready' | 'restarting',
+        phase: state.phase as 'downloading' | 'verifying' | 'ready' | 'restarting' | 'error',
         progress: state.progress,
         bytesDownloaded: state.bytesDownloaded,
         totalBytes: state.totalBytes,
+        error: state.error,
       });
     }
     for (const event of events) for (const listener of listeners) listener(event);
@@ -182,10 +183,13 @@ export function fitIntoWindow(): void {
   // A file dropped beside the chat would replace the whole app
   for (const type of ['dragover', 'drop'] as const) window.addEventListener(type, (e) => e.preventDefault());
   // A link opens in the person's own browser
-  document.addEventListener('click', (e) => {
+  const openOutside = (e: MouseEvent) => {
+    if (e.type === 'auxclick' && e.button !== 1) return;
     const link = (e.target as Element | null)?.closest?.('a[target="_blank"]');
     if (!(link instanceof HTMLAnchorElement) || e.defaultPrevented) return;
     e.preventDefault();
     void fetch('/api/desktop/open', { method: 'POST', body: JSON.stringify({ url: link.href }) });
-  });
+  };
+  document.addEventListener('click', openOutside);
+  document.addEventListener('auxclick', openOutside); // the middle button
 }

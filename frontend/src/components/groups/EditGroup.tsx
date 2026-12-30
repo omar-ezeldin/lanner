@@ -16,7 +16,7 @@ const said = (error: unknown) => (error instanceof Error && error.message ? erro
 export function EditGroup({ chat, open, onClose }: { chat: ChatDetails; open: boolean; onClose: () => void }) {
   return createPortal(
     <Dialog open={open} title="Edit group" width={420} onClose={onClose}>
-      <EditBody chat={chat} onDone={onClose} />
+      <EditBody key={chat.id} chat={chat} onDone={onClose} />
     </Dialog>,
     document.body,
   );
@@ -29,6 +29,8 @@ const RULES = [
 ] as const;
 
 function EditBody({ chat, onDone }: { chat: ChatDetails; onDone: () => void }) {
+  // As it was when this opened: what somebody else changes meanwhile isn't changed back
+  const [was] = useState(chat);
   const [title, setTitle] = useState(chat.title);
   const [words, setWords] = useState(chat.description ?? '');
   const [picture, setPicture] = useState<string | null>(null);
@@ -38,10 +40,10 @@ function EditBody({ chat, onDone }: { chat: ChatDetails; onDone: () => void }) {
   const { admin } = rightsIn(chat);
 
   const change: GroupChange = {
-    ...(title.trim() !== chat.title && { title: title.trim() }),
-    ...(words.trim() !== (chat.description ?? '') && { description: words.trim() }),
+    ...(title.trim() !== was.title && { title: title.trim() }),
+    ...(words.trim() !== (was.description ?? '') && { description: words.trim() }),
     ...(picture !== null && { picture }),
-    ...Object.fromEntries(RULES.flatMap(([id]) => (Boolean(rules[id]) !== Boolean(chat.rules?.[id]) ? [[id, Boolean(rules[id])]] : []))),
+    ...Object.fromEntries(RULES.flatMap(([id]) => (Boolean(rules[id]) !== Boolean(was.rules?.[id]) ? [[id, Boolean(rules[id])]] : []))),
   };
   const same = Object.keys(change).length === 0;
   const save = async () => {
@@ -104,7 +106,7 @@ function EditBody({ chat, onDone }: { chat: ChatDetails; onDone: () => void }) {
 export function AddMembers({ chat, open, onClose }: { chat: ChatDetails; open: boolean; onClose: () => void }) {
   return createPortal(
     <Dialog open={open} title="Add people" width={420} onClose={onClose}>
-      <AddBody chat={chat} onDone={onClose} />
+      <AddBody key={chat.id} chat={chat} onDone={onClose} />
     </Dialog>,
     document.body,
   );

@@ -380,7 +380,7 @@ interface SendMessageInput {
   chatId: ChatId;
   /** The id it gets, if it looks like one of WhatsApp's (3EB0 and 18 hex digits): so it can be shown before the answer. */
   clientTempId?: string;
-  kind?: 'text' | 'image' | 'video' | 'sticker' | 'document' | 'voice' | 'poll';
+  kind?: 'text' | 'image' | 'video' | 'sticker' | 'audio' | 'document' | 'voice' | 'poll';
   body: string;
   replyToMessageId?: MessageId;
   /** The chat that message is in, when it is another one. */

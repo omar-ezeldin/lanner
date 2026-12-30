@@ -19,9 +19,12 @@ const NAMES = { '*': 'bold', _: 'italic', '~': 'struck' } as const;
 // A mark counts only at the edge of a word: 2*3*4 and snake_case_name stay as they are
 const EMPHASIS = '(?<![\\p{L}\\p{N}])([*_~])(?!\\s|\\1)((?:(?!\\1)[^\\n])+)(?<!\\s)\\1(?![\\p{L}\\p{N}])';
 const INLINE = new RegExp(
-  `\`\`\`([^]+?)\`\`\`|\`([^\`\\n]+)\`|(https?:\\/\\/[^\\s<>)"']+)|(\\b\\d+(?:\\.\\d+)?[×x](?![\\p{L}\\p{N}]))|([\\ue000-\\uefff])|${EMPHASIS.replaceAll('\\1', '\\6')}`,
+  `\`\`\`([^]+?)\`\`\`|\`([^\`\\n]+)\`|(https?:\\/\\/[^\\s<>)"']+)|(\\b\\d+(?:\\.\\d+)?[×x](?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}+]|\\d[ -])(?:\\+|0)\\d(?:[ -]?\\d){7,14}(?![\\p{L}\\p{N}]))|([\\ue000-\\uefff])|${EMPHASIS.replaceAll('\\1', '\\6')}`,
   'gu',
 );
+
+/** What ends the sentence around an address isn't part of it. */
+const AFTER_LINK = /(?<![.,;:!?…*_~،؛؟۔»”])[.,;:!?…*_~،؛؟۔»”]+$/;
 
 export function parseInline(text: string): Inline[] {
   const out: Inline[] = [];
@@ -31,7 +34,11 @@ export function parseInline(text: string): Inline[] {
     from = m.index + m[0].length;
     const code = m[1] ?? m[2];
     if (code !== undefined) out.push({ kind: 'code', text: code.replace(/^\n|\n$/g, '') });
-    else if (m[3]) out.push({ kind: 'link', text: m[3] });
+    else if (m[3]) {
+      const address = m[3].replace(AFTER_LINK, '');
+      out.push({ kind: 'link', text: address });
+      from = m.index + address.length;
+    }
     else if (m[4]) out.push({ kind: 'size', text: m[4] });
     else if (m[5]) out.push({ kind: 'mention', at: m[5].charCodeAt(0) - PLACE });
     else out.push({ kind: NAMES[m[6] as keyof typeof NAMES], inside: parseInline(m[7]!) });
@@ -50,7 +57,7 @@ export function firstLink(text: string): string | null {
     }
     return null;
   };
-  return find(parseInline(text))?.replace(/[.,;:!?…*_~]+$/, '') ?? null;
+  return find(parseInline(text))?? null;
 }
 
 export function parseBlocks(text: string): Block[] {

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"github.com/omar-ezeldin/lanner/backend/internal/media"
 	"net/http"
 	"net/url"
 	"os"
@@ -299,7 +300,7 @@ func done(w http.ResponseWriter, err error) {
 var shown = map[string]bool{
 	"image/jpeg": true, "image/png": true, "image/webp": true, "image/gif": true,
 	"video/mp4": true, "video/webm": true, "video/3gpp": true, "video/quicktime": true,
-	"audio/ogg": true, "audio/mpeg": true, "audio/mp4": true, "audio/aac": true, "audio/webm": true, "audio/wav": true, "audio/amr": true,
+	"audio/ogg": true, "audio/mpeg": true, "audio/mp4": true, "audio/aac": true, "audio/webm": true, "audio/wav": true, "audio/flac": true, "audio/opus": true, "audio/amr": true,
 }
 
 func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
@@ -310,6 +311,10 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind, _, _ := strings.Cut(strings.ToLower(mime), ";")
+	// Many programs send a song without saying what it is, or in their own words
+	if as := media.AudioByName(name); as != "" && !shown[strings.TrimSpace(kind)] && (kind == "" || kind == "application/octet-stream" || strings.HasPrefix(kind, "audio/")) {
+		mime, kind = as, as
+	}
 	h := w.Header()
 	if shown[strings.TrimSpace(kind)] {
 		h.Set("Content-Type", mime)

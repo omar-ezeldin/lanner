@@ -116,6 +116,9 @@ func oneLine(msg *domain.MessageRecord) string {
 	case domain.MessageKindVideo:
 		return "Video"
 	case domain.MessageKindVoice, domain.MessageKindAudio:
+		if msg.Media != nil && msg.Media.FileName != "" {
+			return msg.Media.FileName
+		}
 		return "Voice message"
 	case domain.MessageKindSticker:
 		return "Sticker"

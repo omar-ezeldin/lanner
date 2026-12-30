@@ -8,7 +8,7 @@ import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { Ticks } from '@/components/ui/Ticks';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
-import { formatSidebarTime } from '@/lib/format';
+import { firstName, formatSidebarTime } from '@/lib/format';
 import { messagePreview, reactionPreview } from '@/lib/preview';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary } from '@/transport';
@@ -49,7 +49,7 @@ export const ChatRow = memo(function ChatRow({
   const textDir = getBidiProps(text);
   const sender =
     chat.isGroup && last && !last.fromMe && !draft
-      ? `${last.senderName?.split(' ')[0] ?? ''}: `
+      ? `${firstName(last.senderName ?? '')}: `
       : '';
 
   return (
@@ -110,7 +110,7 @@ export const ChatRow = memo(function ChatRow({
                 {typing.people.length > 1
                   ? `${typing.people.length} people are `
                   : chat.isGroup && typing.participantName
-                  ? `${typing.participantName.split(' ')[0]} is `
+                  ? `${firstName(typing.participantName)} is `
                   : ''}
                 {typing.state === 'recording' ? 'recording…' : 'typing…'}
               </span>
@@ -122,14 +122,16 @@ export const ChatRow = memo(function ChatRow({
                   last?.fromMe &&
                   !last.deleted && last.kind !== 'system' && <Ticks status={last.status} className="shrink-0 text-ink3" />
                 )}
-                {sender && <bdi className="-me-0.5 max-w-[45%] shrink-0 truncate">{sender}</bdi>}
+                {sender && textDir.dir === 'ltr' && <bdi className="-me-0.5 max-w-[45%] shrink-0 truncate">{sender}</bdi>}
                 {/* Its own box with its own direction: cut off at its end, not its start */}
                 <span className="flex min-w-0 flex-1">
                   <span
                     dir={textDir.dir}
                     lang={textDir.lang}
-                    className={cn('min-w-0 truncate', last?.deleted && !draft && 'italic')}
+                    // Cut at a word: an ellipsis would take the start off an English word at the end of an Arabic line
+                    className={cn('min-w-0', textDir.dir === 'rtl' ? 'line-clamp-1 leading-5 break-words' : 'truncate', last?.deleted && !draft && 'italic')}
                   >
+                    {sender && textDir.dir === 'rtl' && <bdi>{sender}</bdi>}
                     {text}
                   </span>
                 </span>

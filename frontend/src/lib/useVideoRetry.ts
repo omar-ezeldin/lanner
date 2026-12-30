@@ -41,6 +41,7 @@ export function useVideoRetry(ref: RefObject<HTMLVideoElement | null>, mimeType:
   /** It plays: the next drop gets its own tries. */
   const onLoaded = useCallback(() => {
     tries.current = 0;
+    setFailed(false);
   }, []);
 
   return { failed, onError, onLoaded, retry };

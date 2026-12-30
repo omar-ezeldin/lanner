@@ -3,6 +3,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { getBidiProps } from '@/lib/bidi';
 import { findWords } from '@/lib/findWords';
 import { formatSidebarTime, normalizeSearchText } from '@/lib/format';
+import { useEveryChat } from '@/lib/useEveryChat';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary, SearchHit } from '@/transport';
 
@@ -27,8 +28,9 @@ interface SearchResultsProps {
 }
 
 /** One search for both: chats by name, and everything that was ever written. */
-export function SearchResults({ query, chats, onOpenChat, onOpenMessage }: SearchResultsProps) {
+export function SearchResults({ query, chats: listed, onOpenChat, onOpenMessage }: SearchResultsProps) {
   const searchMessages = useLannerStore((s) => s.searchMessages);
+  const chats = useEveryChat(listed);
   const [found, setFound] = useState<{ query: string; hits: SearchHit[] } | null>(null);
 
   useEffect(() => {

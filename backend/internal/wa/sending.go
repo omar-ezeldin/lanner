@@ -20,6 +20,7 @@ type sending struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	file   bool
+	chat   string   // with its account
 	before *sending // the one sent before it in the same chat
 }
 
@@ -81,7 +82,7 @@ func (s *sending) stopped() bool {
 
 func (m *Manager) startSending(accountID, chatID, id string, file bool, cancel context.CancelFunc) (*sending, func()) {
 	key, chat := accountID+" "+id, accountID+" "+chatID
-	job := &sending{cancel: cancel, done: make(chan struct{}), file: file}
+	job := &sending{cancel: cancel, done: make(chan struct{}), file: file, chat: chat}
 	m.jobs.Store(key, job)
 	m.turns.mu.Lock()
 	if m.turns.last == nil {
@@ -100,6 +101,16 @@ func (m *Manager) startSending(accountID, chatID, id string, file bool, cancel c
 		cancel()
 		close(job.done)
 	}
+}
+
+// stopChat stops what hasn't left yet in a chat that is being cleared or deleted.
+func (m *Manager) stopChat(accountID, chatID string) {
+	m.jobs.Range(func(_, v any) bool {
+		if job := v.(*sending); job.chat == accountID+" "+chatID {
+			job.stop()
+		}
+		return true
+	})
 }
 
 // stopSending says whether the message was stopped before it left. One that is just leaving is

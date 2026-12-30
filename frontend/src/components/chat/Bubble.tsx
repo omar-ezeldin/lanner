@@ -1,3 +1,5 @@
+import { AudioFile } from '@/components/chat/AudioFile';
+import { soundIn } from '@/lib/audio';
 import { AlertCircle, Ban, Check, Download, FileText, Forward, LoaderCircle, Pin, SmilePlus, Star } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -178,6 +180,7 @@ export const Bubble = memo(function Bubble({
   const photo = Boolean(image || gif);
   const wide = photo || Boolean(page);
   const voice = !deleted && !once ? message.voiceNote : undefined;
+  const sound = file && soundIn(message);
   const poll = !deleted && message.poll;
   const whole = deleted || poll || once ? '' : message.body.trim();
   const [more, setMore] = useState(() => readOn.get(message.id) ?? 0);
@@ -193,7 +196,7 @@ export const Bubble = memo(function Bubble({
     setMore(more + 1);
     onOpenUp?.(message.id);
   };
-  const dir = getBidiProps(message.body);
+  const dir = getBidiProps(message.body, message.mentions);
   // Not after the address was edited away
   const link = !deleted && message.kind === 'text' && message.link && message.body.includes(message.link.url.replace(/^https:\/\//, '')) ? message.link : null;
   const bigEmoji = Boolean(text) && !media && !quotedMessage && isFewEmoji(text);
@@ -590,7 +593,13 @@ export const Bubble = memo(function Bubble({
               </div>
             )}
 
-            {file && !page && (
+            {file && !page && sound && (
+              <Voice
+                message={message}
+                file={{ facts: <Facts id={message.id} way={way} name={file.fileName} size={file.sizeBytes} />, save: saveButton(file.fullUrl, fileTitle(file.fileName, file.mimeType)) }}
+              />
+            )}
+            {file && !page && !sound && (
               <div className="flex w-[300px] max-w-full min-w-full items-center rounded-lg bg-inset">
               <a
                 href={file.fullUrl}
@@ -924,7 +933,7 @@ export function Reactions({ message, hidden }: { message: MessageRecord; hidden:
   );
 }
 
-export function Voice({ message, meta }: { message: MessageRecord; meta?: React.ReactNode }) {
+export function Voice({ message, meta, file }: { message: MessageRecord; meta?: React.ReactNode; file?: { facts: React.ReactNode; save: React.ReactNode } }) {
   // Plain values for this message: another note playing must not render it
   const active = useLannerStore((s) => s.voicePlayback.activeMessageId === message.id);
   const playing = useLannerStore(
@@ -963,13 +972,40 @@ export function Voice({ message, meta }: { message: MessageRecord; meta?: React.
     }
     return () => setVoiceInView(null);
   }, [active, message.id, setVoiceInView]);
-  const voice = message.voiceNote!;
+  const voice = soundIn(message);
   // While it plays its real length is known
-  const lasts = useLannerStore((s) => (s.voicePlayback.activeMessageId === message.id ? s.voicePlayback.note?.voiceNote?.durationMs : undefined)) ?? voice.durationMs;
-  const bars = useMemo(() => resampleWaveform(voice.waveform, 34), [voice.waveform]);
+  const lasts = useLannerStore((s) => (s.voicePlayback.activeMessageId === message.id ? s.voicePlayback.note?.voiceNote?.durationMs : undefined)) ?? voice?.durationMs ?? 0;
+  const bars = useMemo(() => resampleWaveform(voice?.waveform ?? [], 34), [voice?.waveform]);
   const coming = useLannerStore((s) => comingOf(s, message.id));
   const way: Way = message.fromMe && message.status === 'sending' ? 'out' : typeof coming === 'number' && coming < 100 ? 'in' : undefined;
   const failed = message.status === 'failed' || coming === null;
+  const seek = (ratio: number) => {
+    if (!active) playVoiceNote(message.id);
+    seekVoiceNote(ratio);
+  };
+  if (file) {
+    return (
+      <div ref={ref}>
+        <AudioFile
+          id={message.id}
+          name={message.media?.fileName ?? ''}
+          facts={file.facts}
+          save={file.save}
+          durationMs={lasts}
+          fromMe={message.fromMe}
+          isActive={active}
+          isPlaying={playing}
+          storeProgress={progress}
+          since={since}
+          speed={speed}
+          way={way}
+          onTogglePlay={() => toggleVoicePlayback(message.id)}
+          onSeek={seek}
+          onCycleSpeed={() => cycleVoiceSpeed(message)}
+        />
+      </div>
+    );
+  }
   return (
     <div ref={ref}>
       <VoiceNote
@@ -986,10 +1022,7 @@ export function Voice({ message, meta }: { message: MessageRecord; meta?: React.
         way={way}
         failed={failed}
         onTogglePlay={() => toggleVoicePlayback(message.id)}
-        onSeek={(ratio) => {
-          if (!active) playVoiceNote(message.id);
-          seekVoiceNote(ratio);
-        }}
+        onSeek={seek}
         onCycleSpeed={() => cycleVoiceSpeed(message)}
       />
     </div>

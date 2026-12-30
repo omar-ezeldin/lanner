@@ -76,12 +76,26 @@ export function containsArabic(text: string): boolean {
   return ARABIC_CHAR_REGEX.test(text.slice(0, DECIDES));
 }
 
+/** Whom a message calls first says nothing about its own language, also when the name has two words. */
+function withoutNames(text: string, named: ReadonlyArray<{ name: string }>): string {
+  let rest = text;
+  for (;;) {
+    const at = rest.search(/[\p{L}@]/u);
+    if (at < 0 || rest[at] !== '@') return rest;
+    const hit = [...named].sort((a, b) => b.name.length - a.name.length).find((m) => m.name && rest.startsWith(m.name, at + 1));
+    if (!hit) return rest;
+    const after = rest.slice(at + 1 + hit.name.length);
+    if (!/\p{L}/u.test(after)) return text; // only names: they decide
+    rest = after;
+  }
+}
+
 /**
  * Returns HTML attributes (`dir` and optional `lang="ar"`) appropriate for
  * rendering a message body, caption, quote preview, or search snippet.
  */
-export function getBidiProps(text: string): BidiProps {
-  const dir = detectTextDirection(text);
+export function getBidiProps(text: string, named?: ReadonlyArray<{ name: string }>): BidiProps {
+  const dir = detectTextDirection(named?.length ? withoutNames(text, named) : text);
   if (dir === 'rtl' && containsArabic(text)) {
     return { dir, lang: 'ar' };
   }

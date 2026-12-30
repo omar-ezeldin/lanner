@@ -8,7 +8,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/IconButton';
 import { pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { focusMessageBox } from '@/lib/focus';
-import { formatLastSeen, isNumber } from '@/lib/format';
+import { firstName, formatLastSeen, isNumber } from '@/lib/format';
 import { shortNames } from '@/lib/reactions';
 import { useLannerStore } from '@/store/useLannerStore';
 import type { ChatDetails, ChatSummary, MessageRecord } from '@/transport';
@@ -63,7 +63,7 @@ export function Header({ chat, details, pinned, onBack, onJumpToMessage }: Heade
   else if (chat.isOfficial) status = 'Official account';
   else if (chat.isGroup) {
     const people =
-      details?.participants.map((p) => (p.id === 'me' ? 'You' : p.displayName.split(' ')[0])).join(', ') ??
+      details?.participants.map((p) => (p.id === 'me' ? 'You' : firstName(p.displayName))).join(', ') ??
       'Group';
     status = chat.community ? `${chat.community.title} · ${people}` : people;
   } else if (chat.presence === 'online') status = 'online';

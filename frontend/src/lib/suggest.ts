@@ -27,7 +27,7 @@ export function typedAt(text: string, cursor: number): Typed | null {
   // Alone it opens the list; stuck to a word (like this:) it is a colon
   const emoji = /(?:^|[\s(])(:([\p{L}\p{N}_+-]{0,30}))$/u.exec(before);
   if (emoji) return { kind: 'emoji', start: cursor - emoji[1]!.length, query: emoji[2]! };
-  const mention = /(?:^|[^\p{L}\p{N}_@.])(@([^@\n]{0,40}))$/u.exec(before);
+  const mention = /(?:^|[^\p{L}\p{N}_@.])[وفبلك]?(@([^@\n]{0,40}))$/u.exec(before);
   if (mention) return { kind: 'mention', start: cursor - mention[1]!.length, query: mention[2]! };
   return null;
 }
@@ -92,7 +92,8 @@ export function splitMentions(text: string, known: Mention[]): Array<string | Me
   const parts: Array<string | Mention> = [];
   let from = 0;
   for (let at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
-    if (at > 0 && /[\p{L}\p{N}_.]/u.test(text[at - 1]!)) continue;
+    // "و@name" is "and @name"
+    if (/[\p{L}\p{N}_.]$/u.test(text.slice(0, at)) && !/(?:^|[^\p{L}\p{N}_.@])[وفبلك]$/u.test(text.slice(0, at))) continue;
     const hit = known.find(
       (m) => text.startsWith(m.name, at + 1) && !/^[\p{L}\p{N}_]/u.test(text.slice(at + 1 + m.name.length)),
     );

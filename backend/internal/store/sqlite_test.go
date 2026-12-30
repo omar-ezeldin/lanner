@@ -456,3 +456,57 @@ func TestUseAfterClose(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSearchFindsAnArabicSenderAndAFile(t *testing.T) {
+	s, err := Open(t.TempDir(), "acc-names")
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	if err := s.UpsertChat(domain.ChatSummary{ID: "c", AccountID: "acc-names", Title: "Group", IsGroup: true}); err != nil {
+		t.Fatalf("UpsertChat: %v", err)
+	}
+	for i, name := range []string{"أحمد", "فاطمة", "منى"} {
+		if err := s.UpsertMessage(domain.MessageRecord{
+			ID: fmt.Sprintf("m-%d", i), ChatID: "c", AccountID: "acc-names", SenderID: fmt.Sprintf("u-%d", i), SenderName: name,
+			Kind: domain.MessageKindText, Body: "hello", CreatedAt: fmt.Sprintf("2026-12-0%dT10:00:00Z", i+1),
+		}); err != nil {
+			t.Fatalf("UpsertMessage: %v", err)
+		}
+		for _, words := range []string{name, name + " hello", text.NormalizeSearchText(name)} {
+			hits, _, err := s.SearchMessages(words, "c", "", 10)
+			if err != nil || len(hits) != 1 {
+				t.Errorf("%s: %d hits, err=%v", words, len(hits), err)
+			}
+		}
+	}
+	if err := s.UpsertMessage(domain.MessageRecord{ID: "doc", ChatID: "c", SenderID: "x", Kind: domain.MessageKindDocument,
+		Media: &domain.MediaAttachment{MediaID: "doc", Kind: "document", FileName: "thermal-sheet.pdf"}, CreatedAt: "2026-12-11T10:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
+	hits, _, err := s.SearchMessages("thermal", "c", "", 10)
+	if err != nil || len(hits) != 1 || hits[0].Snippet != "thermal-sheet.pdf" {
+		t.Fatalf("got %+v, err=%v", hits, err)
+	}
+}
+
+func TestExportOfAVeryLongChat(t *testing.T) {
+	s, err := Open(t.TempDir(), "acc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.UpsertChat(domain.ChatSummary{ID: "c", Title: "c"}); err != nil {
+		t.Fatal(err)
+	}
+	all := make([]domain.MessageRecord, 32767)
+	for i := range all {
+		all[i] = domain.MessageRecord{ID: fmt.Sprint("m", i), ChatID: "c", Body: "x"}
+	}
+	if err := s.UpsertMessagesBatch(all); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.AllMessagesForExport("c"); err != nil || len(got) != len(all) {
+		t.Fatal(len(got), err)
+	}
+}

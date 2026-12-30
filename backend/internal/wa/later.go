@@ -298,10 +298,10 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 		}
 		return all
 	}
-	var edit func(chatID, msgID, text, at string, by []string)
-	edit = func(chatID, msgID, text, at string, by []string) {
-		if !wait(false, msgID, false, func(acc *managedAccount) { edit(acc.now(chatID), msgID, text, at, same(acc, by)) }) {
-			edited(chatID, msgID, text, at, by)
+	var edit func(chatID, msgID, text, at string, who []domain.Mention, by []string)
+	edit = func(chatID, msgID, text, at string, who []domain.Mention, by []string) {
+		if !wait(false, msgID, false, func(acc *managedAccount) { edit(acc.now(chatID), msgID, text, at, who, same(acc, by)) }) {
+			edited(chatID, msgID, text, at, who, by)
 		}
 	}
 	var gone func(chatID, msgID, scope string, by []string)

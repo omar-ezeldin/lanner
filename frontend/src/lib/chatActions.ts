@@ -1,5 +1,5 @@
 import { copyText } from '@/lib/copy';
-import { useLannerStore } from '@/store/useLannerStore';
+import { NOT_DONE, useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary } from '@/transport';
 
 /** What the chat's menus and its details both offer. Each asks first when it can't be undone. */
@@ -7,10 +7,15 @@ import type { ChatSummary } from '@/transport';
 export async function toggleBlock(chat: ChatSummary) {
   const s = useLannerStore.getState();
   const was = Boolean(chat.isBlocked);
-  await s.updateChat(chat.id, { isBlocked: !was });
+  try {
+    await s.updateChat(chat.id, { isBlocked: !was });
+  } catch {
+    s.showNotice(NOT_DONE); // or somebody seems blocked who isn't
+    return;
+  }
   // In the open chat the bar at the bottom says it, with the way back
   if (useLannerStore.getState().activeChatId === chat.id) return;
-  s.showNotice(`${chat.title} ${was ? 'unblocked' : 'blocked'}`, () => void s.updateChat(chat.id, { isBlocked: was }));
+  s.showNotice(`${chat.title} ${was ? 'unblocked' : 'blocked'}`, () => void s.updateChat(chat.id, { isBlocked: was }).catch(() => s.showNotice(NOT_DONE)));
 }
 
 export async function copyNumber(chat: ChatSummary) {

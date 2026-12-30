@@ -7,7 +7,7 @@ import { copyText } from '@/lib/copy';
 import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
-import { canDeleteForEveryone, useLannerStore } from '@/store/useLannerStore';
+import { canDeleteForEveryone, NOT_DONE, useLannerStore } from '@/store/useLannerStore';
 import type { ChatSummary, MessageRecord } from '@/transport';
 
 export const PINNED_HEIGHT = 48;
@@ -65,7 +65,7 @@ export function BottomBar({ chat, messages }: { chat: ChatSummary; messages: Mes
           </p>
           <button
             type="button"
-            onClick={() => void updateChat(chat.id, { isBlocked: false })}
+            onClick={() => void updateChat(chat.id, { isBlocked: false }).catch(() => useLannerStore.getState().showNotice(NOT_DONE))}
             className="press focus-ring-in h-10 rounded-full px-4 text-[14px] font-semibold text-green-text hover:bg-hover"
           >
             Unblock

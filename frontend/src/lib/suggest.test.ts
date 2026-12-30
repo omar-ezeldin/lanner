@@ -44,6 +44,8 @@ describe('suggestions while typing', () => {
     expect(mentionsIn('@Sara Nabil and @أحمد فؤاد, not a@Sara Nabil', people).map((m) => m.id)).toEqual(['3', '2']);
     expect(mentionsIn('@allow @all', people).map((m) => m.id)).toEqual(['all']);
     expect(mentionsIn('@Sara Nabil', people, [{ id: 'other', name: 'Sara Nabil' }]).map((m) => m.id)).toEqual(['other']);
+    expect(mentionsIn('و@أحمد فؤاد', people).map((m) => m.id)).toEqual(['2']);
+    expect(mentionsIn('سو@أحمد فؤاد', people)).toEqual([]);
     expect(splitMentions('hi @Sara Nabil!', [{ id: '3', name: 'Sara Nabil' }])).toEqual(['hi ', { id: '3', name: 'Sara Nabil' }, '!']);
   });
 

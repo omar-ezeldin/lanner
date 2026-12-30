@@ -523,13 +523,6 @@ func ExportChat(st *store.AccountStore, chatID, format, outDir string, includeMe
 		return domain.ExportResult{}, err
 	}
 
-	if outDir == "" {
-		outDir = filepath.Join(st.AccountDir(), "exports")
-	}
-	if err := os.MkdirAll(outDir, 0o700); err != nil {
-		return domain.ExportResult{}, fmt.Errorf("backup: mkdir export dir: %w", err)
-	}
-
 	createdAt := domain.NowISO()
 	var content string
 	if format == "json" {
@@ -557,11 +550,18 @@ func ExportChat(st *store.AccountStore, chatID, format, outDir string, includeMe
 	}
 	shortID := uuid.NewString()[:8]
 	fileName := fmt.Sprintf("lanner-%s-%s-%s.%s", safeName, time.Now().UTC().Format("20060102-150405"), shortID, format)
-	outputPath := filepath.Join(outDir, fileName)
-	data := []byte(content)
-	if err := atomicWriteFile(outputPath, data, 0o600); err != nil {
-		return domain.ExportResult{}, err
+	// Without a folder it is only in the answer: a copy in here would outlive the chat
+	outputPath := ""
+	if outDir != "" {
+		if err := os.MkdirAll(outDir, 0o700); err != nil {
+			return domain.ExportResult{}, fmt.Errorf("backup: mkdir export dir: %w", err)
+		}
+		outputPath = filepath.Join(outDir, fileName)
+		if err := atomicWriteFile(outputPath, []byte(content), 0o600); err != nil {
+			return domain.ExportResult{}, err
+		}
 	}
+	data := []byte(content)
 
 	return domain.ExportResult{
 		OutputPath:    outputPath,
