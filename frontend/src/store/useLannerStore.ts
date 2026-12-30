@@ -825,6 +825,35 @@ async function readMessages(transport: Transport, input: { accountId: AccountId;
   }
 }
 
+/** What is heard about chats while a list of them is being read, by the same rule. Null: it is gone. */
+const chatReadings = new Set<{ accountId: AccountId; heard: Map<ChatId, ChatSummary | null> }>();
+const heardOfChat = (accountId: AccountId, id: ChatId, chat: ChatSummary | null) =>
+  chatReadings.forEach((r) => r.accountId === accountId && r.heard.set(id, chat));
+
+async function readChats(transport: Transport, input: { accountId: AccountId; filter: ChatFilter }): Promise<ChatSummary[]> {
+  const reading = { accountId: input.accountId, heard: new Map<ChatId, ChatSummary | null>() };
+  chatReadings.add(reading);
+  try {
+    const { items } = await transport.listChats(input);
+    if (reading.heard.size === 0) return items;
+    const there = new Set(items.map((c) => c.id));
+    const news = [...reading.heard.values()].filter(
+      (c): c is ChatSummary => c !== null && matchesChatFilter(c, input.filter) && (!c.isNew || there.has(c.id)),
+    );
+    return sortChats([...items.filter((c) => !reading.heard.has(c.id)), ...news]);
+  } finally {
+    chatReadings.delete(reading);
+  }
+}
+
+/** Puts a message where its time says; of the same time, what came first stands first. */
+function byTime(list: MessageRecord[], message: MessageRecord): MessageRecord[] {
+  const at = Date.parse(message.createdAt);
+  let i = list.length;
+  while (i > 0 && Date.parse(list[i - 1]!.createdAt) > at) i -= 1;
+  return [...list.slice(0, i), message, ...list.slice(i)];
+}
+
 const FIRST_PAGE = 80;
 /** As many as the engine gives at once. */
 const MOST_AT_ONCE = 200;
@@ -1124,6 +1153,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       }
 
       case 'chat.updated': {
+        heardOfChat(event.accountId, event.chat.id, event.chat);
         if (event.accountId !== state.activeAccountId) {
           return;
         }
@@ -1169,6 +1199,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       }
 
       case 'chat.removed': {
+        heardOfChat(event.accountId, event.chatId, null);
         if (event.accountId !== state.activeAccountId) return;
         set((prev) => {
           const without = <T>(map: Record<ChatId, T>) => {
@@ -1260,7 +1291,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
             typingByChat,
             messagesByChat: {
               ...prev.messagesByChat,
-              [event.chatId]: [...current, event.message],
+              [event.chatId]: byTime(current, event.message),
             },
             ...(behind && {
               newFrom: line ? { ...line, count: line.count + 1 } : { chatId: event.chatId, id: event.message.id, count: 1, seen: false },
@@ -1304,9 +1335,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
           return {
             messagesByChat: {
               ...prev.messagesByChat,
-              [event.chatId]: current.map((m) =>
-                m.id === message.id ? message : m,
-              ),
+              // It gets its real time when it leaves: a file may have been hours on its way
+              [event.chatId]:
+                before && before.createdAt !== message.createdAt
+                  ? byTime(current.filter((m) => m.id !== message.id), message)
+                  : current.map((m) => (m.id === message.id ? message : m)),
             },
           };
         });
@@ -1511,9 +1544,9 @@ export const useLannerStore = create<LannerState>((set, get) => {
       if (!transport || !accountId) return;
       const seq = accountSwitchSeq;
       const same = () => seq === accountSwitchSeq && get().activeAccountId === accountId;
-      transport.listChats({ accountId, filter }).then(
-        ({ items }) => {
-          if (same() && get().chatFilter === filter) set({ chats: items });
+      readChats(transport, { accountId, filter }).then(
+        (chats) => {
+          if (same() && get().chatFilter === filter) set({ chats });
         },
         () => {},
       );
@@ -1789,7 +1822,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
         (backups) => reqAccountSeq === accountSwitchSeq && get().activeAccountId === accountId && set({ backups }),
         () => {},
       );
-      const chatsRes = await transport.listChats({ accountId, filter: 'all' });
+      const chats = await readChats(transport, { accountId, filter: 'all' });
 
       if (
         reqAccountSeq !== accountSwitchSeq ||
@@ -1799,10 +1832,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
       }
 
       // Real chats are opened by the person: opening one also marks it as read
-      const firstChat = transport.demo ? (chatsRes.items[0] ?? null) : null;
+      const firstChat = transport.demo ? (chats[0] ?? null) : null;
 
       set({
-        chats: chatsRes.items,
+        chats,
         chatsKnown: true,
         starting: null,
         activeChatId: firstChat?.id ?? null,
@@ -1956,7 +1989,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       if (!activeAccountId) return;
 
       const transport = ensureTransport();
-      const res = await transport.listChats({ accountId: activeAccountId, filter });
+      const chats = await readChats(transport, { accountId: activeAccountId, filter });
       if (
         reqFilterSeq !== filterSeq ||
         reqAccountSeq !== accountSwitchSeq ||
@@ -1964,7 +1997,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       ) {
         return;
       }
-      set({ chats: res.items });
+      set({ chats });
     },
 
     setChatSearchQuery: (query: string) => {
