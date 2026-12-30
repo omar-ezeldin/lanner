@@ -132,6 +132,7 @@ type accountRegistry struct {
 type managedAccount struct {
 	handed   sync.Map // file -> when it was handed over for a message that isn't written down yet
 	dropping sync.Mutex
+	uploads  atomic.Int32
 	mu       sync.RWMutex
 	summary  domain.AccountSummary
 	store    *store.AccountStore

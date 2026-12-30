@@ -133,24 +133,18 @@ func (s *AccountStore) StatusSeenBy(id string, who domain.StatusViewer) (first b
 }
 
 // DropStatus takes a post away. With no id it takes all that are over.
-// It returns the files that nothing else uses.
-func (s *AccountStore) DropStatus(id string) (files []string, err error) {
+func (s *AccountStore) DropStatus(id string) error {
 	where, arg := "id = ?", id
 	if id == "" {
 		where, arg = "created_at <= ?", oldestStatus()
 	}
-	err = s.write(func(tx *sql.Tx) error {
-		all, err := shas(tx, "SELECT DISTINCT sha256 FROM statuses WHERE sha256 != '' AND "+where+";", arg)
-		if err != nil {
+	return s.write(func(tx *sql.Tx) error {
+		if err := leavingFrom(tx, "sha256", "statuses", where, arg); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("DELETE FROM statuses WHERE "+where+";", arg); err != nil {
-			return err
-		}
-		files, err = unused(tx, all)
+		_, err := tx.Exec("DELETE FROM statuses WHERE "+where+";", arg)
 		return err
 	})
-	return files, err
 }
 
 func (s *AccountStore) statusFile(id string) (File, error) {

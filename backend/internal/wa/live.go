@@ -904,10 +904,9 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 			return msg, mapStoreErr(err)
 		}
 		if once != "" {
-			if hash != "" && acc.store.SetFile(id, "") == nil && acc.store.Unused(hash) {
-				if blob, err := acc.media.FindByHash(hash); err == nil {
-					_ = acc.media.Delete(hash, blob.Ext)
-				}
+			if hash != "" && acc.store.Leave(hash) == nil && acc.store.SetFile(id, "") == nil {
+				acc.handed.Delete(hash) // not in ten minutes: now
+				m.dropFiles(acc)
 			}
 			hash = ""
 		}
@@ -940,7 +939,6 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	}
 	if hash != "" {
 		_ = acc.store.SetFile(id, hash)
-		acc.handed.Delete(hash)
 	}
 	stored, err := acc.store.GetMessage(id)
 	if err != nil {

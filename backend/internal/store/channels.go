@@ -235,25 +235,19 @@ func (s *AccountStore) SetPostReaction(id, emoji string) error {
 }
 
 // DropPosts takes posts away: one, or with no id all that are too many or of channels nobody follows.
-// It returns the files that nothing else uses.
-func (s *AccountStore) DropPosts(id string) (files []string, err error) {
+func (s *AccountStore) DropPosts(id string) error {
 	where, args := "id = ?", []any{id}
 	if id == "" {
 		where, args = `channel_id IN (SELECT id FROM channels WHERE followed = 0) OR id IN (
 			SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY channel_id ORDER BY server_id DESC) n FROM channel_posts) WHERE n > ?)`, []any{keepPosts}
 	}
-	err = s.write(func(tx *sql.Tx) error {
-		all, err := shas(tx, "SELECT DISTINCT sha256 FROM channel_posts WHERE sha256 != '' AND ("+where+");", args...)
-		if err != nil {
+	return s.write(func(tx *sql.Tx) error {
+		if err := leavingFrom(tx, "sha256", "channel_posts", where, args...); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("DELETE FROM channel_posts WHERE "+where+";", args...); err != nil {
-			return err
-		}
-		files, err = unused(tx, all)
+		_, err := tx.Exec("DELETE FROM channel_posts WHERE "+where+";", args...)
 		return err
 	})
-	return files, err
 }
 
 func shas(tx *sql.Tx, query string, args ...any) ([]string, error) {

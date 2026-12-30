@@ -168,6 +168,9 @@ func Create(st *store.AccountStore, opts Options) (domain.BackupInfo, error) {
 		mediaDir := opts.MediaCache.Dir()
 		err := filepath.WalkDir(mediaDir, func(path string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
+				if path != mediaDir && errors.Is(walkErr, fs.ErrNotExist) {
+					return nil
+				}
 				return walkErr
 			}
 			if d.IsDir() {
@@ -182,6 +185,9 @@ func Create(st *store.AccountStore, opts Options) (domain.BackupInfo, error) {
 			}
 			archiveName := "media/" + filepath.ToSlash(rel)
 			sum, addErr := addFileToZip(zw, path, archiveName)
+			if errors.Is(addErr, fs.ErrNotExist) {
+				return nil // its message was deleted a moment ago
+			}
 			if addErr != nil {
 				return addErr
 			}

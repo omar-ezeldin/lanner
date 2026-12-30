@@ -129,11 +129,18 @@ func (m *Manager) Upload(accountID string, r io.Reader, mime, name string) (medi
 	if err != nil {
 		return media.BlobInfo{}, err
 	}
+	// Nothing is deleted meanwhile: it could be the same file
+	acc.dropping.Lock()
+	acc.uploads.Add(1)
+	acc.dropping.Unlock()
+	defer acc.uploads.Add(-1)
 	blob, err := acc.media.Put(r, mime, name)
 	if err != nil {
 		return blob, domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
 	}
 	acc.handed.Store(blob.SHA256, time.Now())
+	// If no message ever has it, it goes again
+	_ = acc.store.Leave(blob.SHA256)
 	return blob, nil
 }
 
@@ -153,10 +160,6 @@ func (m *Manager) dropFiles(acc *managedAccount) {
 			return
 		}
 		for _, f := range files {
-			// The same file was just handed over for a new message
-			if at, ok := acc.handed.Load(f); ok && time.Since(at.(time.Time)) < handedFor {
-				continue
-			}
 			acc.dropFile(f)
 		}
 	}()
@@ -165,17 +168,26 @@ func (m *Manager) dropFiles(acc *managedAccount) {
 func (a *managedAccount) dropFile(hash string) {
 	a.dropping.Lock()
 	defer a.dropping.Unlock()
+	// The same file is just being handed over for a new message, or was a moment ago
+	if at, ok := a.handed.Load(hash); a.uploads.Load() > 0 || ok && time.Since(at.(time.Time)) < handedFor {
+		return
+	}
 	// Asked again: another message may have got the same file since the list was made
 	if !a.store.Unused(hash) {
 		return
 	}
-	blob, err := a.media.FindByHash(hash)
-	if err == nil {
-		err = os.Remove(blob.Path)
+	// It can be there more than once, with another ending
+	for {
+		blob, err := a.media.FindByHash(hash)
+		if errors.Is(err, media.ErrNotFound) {
+			break
+		}
+		if err != nil || os.Remove(blob.Path) != nil {
+			return
+		}
 	}
-	if err == nil || errors.Is(err, media.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
-		_ = a.store.FileLeft(hash)
-	}
+	a.handed.Delete(hash)
+	_ = a.store.FileLeft(hash)
 }
 
 // putFile keeps a file and notes whose it is, in one: between the two nobody deletes it as unused.

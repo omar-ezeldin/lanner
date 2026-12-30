@@ -217,12 +217,8 @@ func (m *Manager) statusChanged(acc *managedAccount) {
 }
 
 func (m *Manager) dropStatus(acc *managedAccount, id string) error {
-	files, err := acc.store.DropStatus(id)
-	for _, f := range files {
-		if blob, err := acc.media.FindByHash(f); err == nil {
-			_ = os.Remove(blob.Path)
-		}
-	}
+	err := acc.store.DropStatus(id)
+	m.dropFiles(acc)
 	return err
 }
 

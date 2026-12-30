@@ -508,8 +508,20 @@ func (s *AccountStore) SetFile(messageID, sha256 string) error {
 
 // leaving notes the files of messages that are being deleted.
 func leaving(tx *sql.Tx, where string, args ...any) error {
-	_, err := tx.Exec("INSERT OR IGNORE INTO leaving_files (sha256) SELECT DISTINCT media_sha256 FROM messages WHERE media_sha256 != '' AND "+where+";", args...)
+	return leavingFrom(tx, "media_sha256", "messages", where, args...)
+}
+
+func leavingFrom(tx *sql.Tx, column, table, where string, args ...any) error {
+	_, err := tx.Exec("INSERT OR IGNORE INTO leaving_files (sha256) SELECT DISTINCT "+column+" FROM "+table+" WHERE "+column+" != '' AND ("+where+");", args...)
 	return err
+}
+
+// Leave puts a file on the list of those that go unless something has them.
+func (s *AccountStore) Leave(sha256 string) error {
+	return s.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT OR IGNORE INTO leaving_files (sha256) VALUES (?);", sha256)
+		return err
+	})
 }
 
 // LeavingFiles are the files of deleted messages that nothing else has. One that is still used somewhere is off the list.

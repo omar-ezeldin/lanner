@@ -3,7 +3,6 @@ package wa
 import (
 	"context"
 	"errors"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -280,12 +279,8 @@ func (m *Manager) channelsChanged(acc *managedAccount) {
 }
 
 func (m *Manager) dropPosts(acc *managedAccount, id string) {
-	files, _ := acc.store.DropPosts(id)
-	for _, f := range files {
-		if blob, err := acc.media.FindByHash(f); err == nil {
-			_ = os.Remove(blob.Path)
-		}
-	}
+	_ = acc.store.DropPosts(id)
+	m.dropFiles(acc)
 }
 
 func (m *Manager) addChannelCallbacks(accountID string, c *ClientCallbacks) {
