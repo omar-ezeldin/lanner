@@ -34,7 +34,7 @@ import { playGrowFrom } from '@/motion/growFrom';
 import { EXIT, SLOW_MO_FACTOR, SPRING_BOUNCE, scaleTransitionForSlowMo } from '@/motion/springs';
 import { usePopPresence } from '@/motion/usePopPresence';
 import { Pop } from '@/motion/Pop';
-import { canWriteIn, comingOf, takenBackKey, useLannerStore, voiceSpeedOf } from '@/store/useLannerStore';
+import { canWriteIn, comingOf, takenBackKey, chatOf, useLannerStore, voiceSpeedOf } from '@/store/useLannerStore';
 import { STATUS_CHAT, type MessageRecord } from '@/transport';
 
 export type ClusterPosition = 'single' | 'first' | 'middle' | 'last';
@@ -241,7 +241,7 @@ export const Bubble = memo(function Bubble({
   );
 
   // In a chat of two a name after @ comes as plain text
-  const pair = useLannerStore((s) => (message.mentions?.length || !text.includes('@') ? undefined : s.chats.find((c) => c.id === message.chatId)));
+  const pair = useLannerStore((s) => (message.mentions?.length || !text.includes('@') ? undefined : chatOf(s, message.chatId)));
   const me = useLannerStore((s) => s.accounts.find((a) => a.id === s.activeAccountId)?.displayName ?? '');
   const mentions = pair ? mentionsIn(text, pairOf(pair, me), [], true) : message.mentions;
 

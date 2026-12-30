@@ -9,7 +9,7 @@ import { Swap } from '@/components/ui/Swap';
 import { Switch } from '@/components/ui/Switch';
 import { cn } from '@/lib/cn';
 import { formatBytes, formatCount, formatSidebarTime } from '@/lib/format';
-import { useLannerStore } from '@/store/useLannerStore';
+import { chatOf, useLannerStore } from '@/store/useLannerStore';
 import type { BackupPhase } from '@/transport';
 
 const PHASES: Record<BackupPhase, string> = {
@@ -39,7 +39,7 @@ function Body() {
   const exportChat = useLannerStore((s) => s.exportChat);
   const saveText = useLannerStore((s) => s.saveText);
   const showNotice = useLannerStore((s) => s.showNotice);
-  const chat = useLannerStore((s) => s.chats.find((c) => c.id === s.activeChatId));
+  const chat = useLannerStore((s) => chatOf(s, s.activeChatId));
 
   const [withPhotos, setWithPhotos] = useState(true);
   const [locked, setLocked] = useState(true);

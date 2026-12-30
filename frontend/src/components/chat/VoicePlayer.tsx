@@ -3,7 +3,7 @@ import { AnimatePresence } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { VoiceNote, resampleWaveform } from '@/components/chat/VoiceNote';
 import { Pop } from '@/motion/Pop';
-import { soundDelayOf, soundOf, useLannerStore, voicePlace } from '@/store/useLannerStore';
+import { soundDelayOf, soundOf, chatOf, useLannerStore, voicePlace } from '@/store/useLannerStore';
 
 export const PLAYER_HEIGHT = 56;
 
@@ -201,7 +201,7 @@ function Playing({
   const [last, setLast] = useState(playback);
   if (playback.note && playback !== last) setLast(playback);
   const { note, isPlaying, progress, since, speed } = playback.note ? playback : last;
-  const chat = useLannerStore((s) => s.chats.find((c) => c.id === note?.chatId));
+  const chat = useLannerStore((s) => chatOf(s, note?.chatId));
   const waveform = note?.voiceNote?.waveform;
   const bars = useMemo(() => resampleWaveform(waveform ?? [], small ? 14 : 34), [small, waveform]);
   const { toggleVoicePlayback, seekVoiceNote, cycleVoiceSpeed, stopVoiceNote } = useLannerStore.getState();

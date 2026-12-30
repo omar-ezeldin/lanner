@@ -122,9 +122,12 @@ export interface Question {
 }
 
 /** Can something be written in this chat? Not to somebody blocked, in a group you left, or where only admins write. */
+/** A chat, also when the list is filtered and it isn't in it. */
+export const chatOf = (s: Pick<LannerState, 'chats' | 'chatDetailsById'>, id: ChatId | null | undefined): ChatSummary | undefined =>
+  id ? (s.chats.find((c) => c.id === id) ?? s.chatDetailsById[id]) : undefined;
+
 export function canWriteIn(chatId: ChatId): boolean {
-  const { chats, chatDetailsById } = useLannerStore.getState();
-  const chat = chats.find((c) => c.id === chatId) ?? chatDetailsById[chatId];
+  const chat = chatOf(useLannerStore.getState(), chatId);
   return !chat?.isBlocked && !chat?.hasLeft && !chat?.adminsOnly && !chat?.isOfficial;
 }
 
@@ -176,7 +179,7 @@ export const soundDelayOf = (s: Pick<LannerState, 'speaker' | 'soundDelays'>): n
 
 /** Its own speed, then its chat's, then the one for all. */
 export function voiceSpeedOf(s: LannerState, message: MessageRecord): VoiceSpeed {
-  const chat = s.chats.find((c) => c.id === message.chatId)?.voiceSpeed as VoiceSpeed | undefined;
+  const chat = chatOf(s, message.chatId)?.voiceSpeed as VoiceSpeed | undefined;
   return s.voiceSpeeds.own[speedKey(s.activeAccountId, message.id)] ?? chat ?? s.voiceSpeeds.all;
 }
 
@@ -931,8 +934,9 @@ const typingEnds = new Map<string, ReturnType<typeof setTimeout>>();
 if (typeof window !== 'undefined') {
   window.addEventListener('focus', () => {
     tellLooking();
-    const { activeChatId, chats, markChatRead, initialized } = useLannerStore.getState();
-    if (initialized && activeChatId && (chats.find((c) => c.id === activeChatId)?.unreadCount ?? 0) > 0) {
+    const now = useLannerStore.getState();
+    const { activeChatId, markChatRead, initialized } = now;
+    if (initialized && activeChatId && (chatOf(now, activeChatId)?.unreadCount ?? 0) > 0) {
       void markChatRead(activeChatId).catch(() => {});
     }
     useLannerStore.setState((s) => (s.newFrom && !s.newFrom.seen ? { newFrom: { ...s.newFrom, seen: true } } : s));
@@ -1262,14 +1266,14 @@ export const useLannerStore = create<LannerState>((set, get) => {
           Date.now() - Date.parse(event.message.createdAt) < 60_000 &&
           state.messagesByChat[event.chatId]?.every((m) => m.id !== event.message.id) &&
           beginsTurn(state.messagesByChat[event.chatId]?.at(-1), false) &&
-          !state.chats.find((c) => c.id === event.chatId)?.isMuted;
+          !chatOf(state, event.chatId)?.isMuted;
         if (heard) withBubble.set(event.message.id, 'here');
         set((prev) => {
           const current = prev.messagesByChat[event.chatId];
           // What they were writing is here, even if nobody says that they stopped
           const { fromMe, senderId, senderName } = event.message;
           const typing = prev.typingByChat[event.chatId];
-          const group = prev.chats.find((c) => c.id === event.chatId)?.isGroup;
+          const group = chatOf(prev, event.chatId)?.isGroup;
           const typingByChat =
             typing && !fromMe
               ? { ...prev.typingByChat, [event.chatId]: group ? withoutTypist(typing, senderId, senderName) : null }
@@ -1607,7 +1611,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
     const reqChatSeq = ++chatLoadSeq;
     const reqAccountSeq = accountSwitchSeq;
     // The new ones and a few before them, so the line above the first can be shown
-    const unread = get().chats.find((c) => c.id === chatId)?.unreadCount ?? 0;
+    const unread = chatOf(get(), chatId)?.unreadCount ?? 0;
     const limit = Math.min(MOST_AT_ONCE, Math.max(FIRST_PAGE, unread + 20));
     const page = readMessages(transport, { accountId, chatId, limit });
     const [messagesRes, details, mediaRes] = await Promise.all([
@@ -1942,7 +1946,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
 
       if (get().activeChatId !== chatId) {
         set((s) => ({
-          newFrom: newFromOf(chatId, s.chats.find((c) => c.id === chatId)?.unreadCount ?? 0, s.messagesByChat[chatId], Boolean(s.olderByChat[chatId])),
+          newFrom: newFromOf(chatId, chatOf(s, chatId)?.unreadCount ?? 0, s.messagesByChat[chatId], Boolean(s.olderByChat[chatId])),
           found: s.found?.chatId === chatId ? s.found : null,
           // A search belongs to the chat it was opened in
           rightDrawer: s.rightDrawer === 'search' ? null : s.rightDrawer,

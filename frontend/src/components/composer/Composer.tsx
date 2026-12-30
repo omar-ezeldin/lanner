@@ -47,7 +47,7 @@ import { useReadyMicrophone } from '@/lib/useReadyMicrophone';
 import { messagePreview } from '@/lib/preview';
 import { Pop } from '@/motion/Pop';
 import { useSlidePresence } from '@/motion/useSlidePresence';
-import { canEdit, canWriteIn, isLooking, useLannerStore } from '@/store/useLannerStore';
+import { canEdit, canWriteIn, isLooking, chatOf, useLannerStore } from '@/store/useLannerStore';
 import type { ChatParticipant, ClipChoice, LinkPreview, Mention , MessageRecord } from '@/transport';
 
 const PRESENCE_THROTTLE_MS = 3000;
@@ -758,7 +758,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   const [shut, setShut] = useState<number | null>(null);
   const picked = useRef<Mention[]>([]);
   const members = useLannerStore((s) => s.chatDetailsById[chatId]?.participants) ?? NOBODY;
-  const chat = useLannerStore((s) => s.chats.find((c) => c.id === chatId));
+  const chat = useLannerStore((s) => chatOf(s, chatId));
   const isGroup = chat?.isGroup ?? false;
   const me = useLannerStore((s) => s.accounts.find((a) => a.id === s.activeAccountId)?.displayName ?? '');
   const people = useMemo(() => (isGroup || !chat ? members : pairOf(chat, me)), [chat, isGroup, me, members]);
