@@ -360,6 +360,21 @@ describe('the message box', () => {
     expect(box().value).toBe('one\ntwo\nsince');
   });
 
+  it('a failed text never lands in the middle of a sentence', async () => {
+    const q = hold('sendMessage');
+    for (const text of ['one', 'two']) {
+      type(text);
+      enter();
+      await settle();
+    }
+    q[0]!.no();
+    await settle();
+    type('one more thing');
+    q[1]!.no();
+    await settle();
+    expect(box().value).toBe('one more thing\ntwo');
+  });
+
   it('a recording that arrives leaves the next one alone', async () => {
     const q = hold('sendMessage');
     await record();

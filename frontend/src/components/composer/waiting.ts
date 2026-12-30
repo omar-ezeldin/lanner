@@ -77,6 +77,7 @@ export function offerChange(accountId: string, chatId: string, messageId: string
       const s = useLannerStore.getState();
       if (s.activeAccountId !== accountId) return;
       asked = { accountId, chatId, messageId };
+      s.setOpenChannel(null);
       if (s.activeChatId !== chatId) void s.selectChat(chatId).catch(() => {});
       tell();
     },

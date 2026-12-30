@@ -17,6 +17,7 @@ describe('recorder', () => {
 
   it('says why there is no microphone', () => {
     expect(whyNoMicrophone(new DOMException('', 'NotAllowedError'))).toMatch(/isn’t allowed/);
+    expect(whyNoMicrophone(new DOMException('', 'InvalidStateError'))).toMatch(/is finished/);
     expect(whyNoMicrophone(new Error('x'))).toMatch(/didn’t start/);
   });
 

@@ -2988,10 +2988,13 @@ export const useLannerStore = create<LannerState>((set, get) => {
       // Before what was typed since, after what came back a moment ago
       const place = `${activeAccountId} ${chatId}`;
       const before = cameBack.get(place);
-      const rest = before && since.startsWith(before) ? since.slice(before.length).replace(/^\n/, '') : since;
-      const first = before && since.startsWith(before) ? `${before}\n${text}` : text;
-      cameBack.set(place, first);
-      const both = rest.trim() ? `${first}\n${rest}` : first;
+      const untouched = before !== undefined && `${since}\n`.startsWith(`${before}\n`);
+      const first = untouched ? `${before}\n${text}` : text;
+      const rest = untouched ? since.slice(before.length + 1) : since;
+      // Written on in the same line: that sentence stays whole
+      const goesOn = !untouched && before !== undefined && since.startsWith(before);
+      const both = goesOn ? `${since}\n${text}` : rest.trim() ? `${first}\n${rest}` : first;
+      cameBack.set(place, goesOn ? both : first);
       if (editing) savedDraftBeforeEdit.set(key, both);
       else setDraft(chatId, both);
     },

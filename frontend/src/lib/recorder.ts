@@ -23,7 +23,7 @@ export interface Recorder {
    * word, and the noise of the key in it is made dull. False when it went on instead.
    */
   letGo: () => Promise<boolean>;
-  /** Rejects when the microphone doesn't come back. The recording stays. */
+  /** Rejects when the microphone doesn't come back, and once `stop` was called. The recording stays. */
   resume: () => Promise<void>;
   /** Runs already, so that a sound starts at once. Nothing played on it gets into the recording. */
   speaker: AudioContext;
@@ -39,6 +39,7 @@ export interface Recorder {
 export function whyNoMicrophone(error: unknown): string {
   const name = error instanceof DOMException ? error.name : '';
   if (name === 'NotAllowedError') return 'Lanner isn’t allowed to use the microphone. You can change that in the browser.';
+  if (name === 'InvalidStateError') return 'This recording is finished. Send it, then record the rest.';
   if (name === 'NotFoundError') return 'No microphone found';
   if (name === 'NotSupportedError') return 'The browser gives no microphone to this address. It needs https.';
   return 'The microphone didn’t start. Another program may be using it.';
@@ -288,7 +289,9 @@ export async function startRecording(dropped?: AbortSignal): Promise<Recorder> {
     const resume = async () => {
       // Pressed again before the last word was over: it just goes on
       lastWord?.(false);
-      if (since !== null || media.state === 'inactive') return;
+      // Handed over once already, and it didn't go out: there is nothing to add to any more
+      if (media.state === 'inactive') throw new DOMException('The recording is finished', 'InvalidStateError');
+      if (since !== null) return;
       const mine = (turn += 1);
       const again = performance.now();
       const back = await listen();
