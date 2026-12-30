@@ -79,8 +79,9 @@ export function AudioFile({
       const slider = sliderRef.current;
       if (slider && slider.getAttribute('aria-valuenow') !== percent) {
         slider.setAttribute('aria-valuenow', percent);
-        slider.setAttribute('aria-valuetext', timeWords(ratio, durationMs));
       }
+      const words = timeWords(ratio, durationMs);
+      if (slider && slider.getAttribute('aria-valuetext') !== words) slider.setAttribute('aria-valuetext', words);
       // Only when the text changes: each write lays the text out again
       const label = elapsedOf(ratio, durationMs);
       if (elapsedRef.current && elapsedRef.current.textContent !== label) {
@@ -134,7 +135,7 @@ export function AudioFile({
   };
 
   const initialRatio = isActive ? storeProgress : 0;
-  const title = name.trim() || 'Audio';
+  const title = name.trim() || 'Audio file';
   const filled = fromMe ? 'bg-green-text' : 'bg-ink';
 
   // The file card's glyph, and the button that plays it
@@ -187,7 +188,7 @@ export function AudioFile({
       {/* What kind of file: a note in the corner. The card's colour is see-through, so it lies on the bubble's */}
       <span aria-hidden="true" className={cn('absolute -right-1 -bottom-1 h-[18px] w-[18px] rounded-full', fromMe ? 'bg-out' : 'bg-in')}>
         <span className="flex h-full w-full items-center justify-center rounded-full bg-inset text-(--meta)">
-          <Music size={11} strokeWidth={2} />
+          <Music size={11} strokeWidth={1.75} />
         </span>
       </span>
     </button>
@@ -266,6 +267,8 @@ export function AudioFile({
           {' / '}
           {totalOf(durationMs)}
         </span>
+        {/* Its place is always there: the line must not get shorter under the pointer */}
+        <span className="flex w-10 shrink-0 justify-end">
         <AnimatePresence initial={false}>
           {isActive && (
             <motion.span
@@ -280,6 +283,7 @@ export function AudioFile({
             </motion.span>
           )}
         </AnimatePresence>
+        </span>
       </div>
     </div>
   );
