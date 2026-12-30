@@ -195,6 +195,15 @@ describe('files of a chat', () => {
     expect(useLannerStore.getState().mediaByChat[activeChatId!]).toEqual([]);
   });
 
+  it('a file leaves the half-written words saved, and archived groups can be forwarded to', async () => {
+    const send = vi.spyOn(engine, 'sendMessage');
+    await useLannerStore.getState().sendMessage('', { kind: 'document', keepDraft: true, media: { kind: 'document', mimeType: 'application/zip', fileName: 'a.zip', sizeBytes: 1, fullUrl: 'blob:x' } });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ keepDraft: true }));
+    const group = useLannerStore.getState().chats.find((c) => c.isGroup && !c.adminsOnly && !c.hasLeft)!;
+    await engine.toggleArchive({ accountId: useLannerStore.getState().activeAccountId!, chatId: group.id, archived: true });
+    expect((await useLannerStore.getState().listRecipients()).map((c) => c.id)).toContain(group.id);
+  });
+
   it('plays a sound that came as a file', () => {
     const { activeChatId, messagesByChat } = useLannerStore.getState();
     const old = messagesByChat[activeChatId!]![0]!;

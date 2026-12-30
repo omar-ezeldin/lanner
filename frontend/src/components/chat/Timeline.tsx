@@ -1042,10 +1042,8 @@ export const Timeline = memo(function Timeline({
                         clusterPosition={row.clusterPosition}
                         leaving={leaving.get(row.message.id) === row.message}
                         quotedMessage={
-                          row.message.quoted ? row.message.quoted : row.message.replyToMessageId
-                            ? messagesById.get(row.message.replyToMessageId) ??
-                              null
-                            : null
+                          // As it is now: it may have been edited or taken back since
+                          (row.message.replyToMessageId && messagesById.get(row.message.replyToMessageId)) || row.message.quoted || null
                         }
                         highlighted={highlightedId === row.message.id}
                         animateEntrance={freshIds.has(row.message.id) && grown?.id !== row.message.id}

@@ -2244,6 +2244,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
           poll: options?.poll,
           linkUrl: options?.linkUrl,
           viewOnce: options?.viewOnce,
+          keepDraft: options?.keepDraft,
           replyToMessageId,
           // A private reply answers a message from the group
           replyToChatId:
@@ -2698,8 +2699,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const { activeAccountId: accountId } = get();
       if (!accountId) return [];
       const transport = ensureTransport();
-      const [{ items }, contacts] = await Promise.all([
-        transport.listChats({ accountId, filter: 'all' }),
+      const [items, contacts] = await Promise.all([
+        get().listEveryChat(),
         transport.listContacts({ accountId }),
       ]);
       const known = new Set(items.flatMap((c) => (c.isGroup ? [c.id] : [c.id, c.title])));

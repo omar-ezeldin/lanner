@@ -501,7 +501,7 @@ func TestExportOfAVeryLongChat(t *testing.T) {
 	}
 	all := make([]domain.MessageRecord, 32767)
 	for i := range all {
-		all[i] = domain.MessageRecord{ID: fmt.Sprint("m", i), ChatID: "c", Body: "x"}
+		all[i] = domain.MessageRecord{ID: fmt.Sprint("m", i), ChatID: "c", Body: "x", CreatedAt: time.Unix(int64(1700000000+i), 0).UTC().Format(time.RFC3339Nano)}
 	}
 	if err := s.UpsertMessagesBatch(all); err != nil {
 		t.Fatal(err)

@@ -100,7 +100,17 @@ interface BubbleProps {
   leaving?: boolean;
 }
 
-export const Bubble = memo(function Bubble({
+/** A line of the chat, or a message. Two parts: the line for an unreadable message can turn into the message itself. */
+export const Bubble = memo(function Bubble(props: BubbleProps) {
+  if (props.message.kind !== 'system') return <MessageBubble {...props} />;
+  return (
+    <div className="flex justify-center py-1.5">
+      <span className="rounded-lg bg-in px-3 py-1.5 text-[12px] text-ink2"><span className="own-ink block">{props.message.body}</span></span>
+    </div>
+  );
+});
+
+function MessageBubble({
   message,
   isGroup,
   clusterPosition,
@@ -154,14 +164,6 @@ export const Bubble = memo(function Bubble({
   }
 
   const { fromMe, deleted } = message;
-  if (message.kind === 'system') {
-    return (
-      <div className="flex justify-center py-1.5">
-        <span className="rounded-lg bg-in px-3 py-1.5 text-[12px] text-ink2"><span className="own-ink block">{message.body}</span></span>
-      </div>
-    );
-  }
-
   const first = clusterPosition === 'single' || clusterPosition === 'first';
   // Told about, never shown: it can only be opened on a phone
   const once = deleted ? undefined : message.viewOnce;
@@ -747,7 +749,7 @@ export const Bubble = memo(function Bubble({
       )}
     </article>
   );
-});
+}
 
 /**
  * The time sits at the end of the last line when there is room for it. Left to
