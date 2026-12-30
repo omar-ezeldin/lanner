@@ -130,13 +130,15 @@ type accountRegistry struct {
 }
 
 type managedAccount struct {
-	mu      sync.RWMutex
-	summary domain.AccountSummary
-	store   *store.AccountStore
-	media   *media.Cache
-	client  AccountClient
-	dir     string
-	shelf   shelf
+	handed   sync.Map // file -> when it was handed over for a message that isn't written down yet
+	dropping sync.Mutex
+	mu       sync.RWMutex
+	summary  domain.AccountSummary
+	store    *store.AccountStore
+	media    *media.Cache
+	client   AccountClient
+	dir      string
+	shelf    shelf
 
 	syncTimer *time.Timer
 	readsMu   sync.Mutex // the senders are told once
@@ -596,6 +598,7 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 			if err != nil {
 				return
 			}
+			m.dropFiles(acc)
 			m.Emit(domain.TransportEvent{
 				Type:      "message.deleted",
 				AccountID: accountID,
@@ -1274,6 +1277,7 @@ func (m *Manager) DeleteMessage(ctx context.Context, accountID, chatID, messageI
 	if err != nil {
 		return domain.MessageRecord{}, mapStoreErr(err)
 	}
+	m.dropFiles(acc)
 	m.Emit(domain.TransportEvent{
 		Type:      "message.deleted",
 		AccountID: accountID,

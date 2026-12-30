@@ -30,6 +30,7 @@ Under the platform app data directory (channel-scoped — e.g. `com.lanner.stabl
 ### Isolation Guarantees
 - `accounts/<id>/` contains **everything** belonging to that account.
 - No cross-account joins or shared `messages.db` tables.
+- A deleted message takes its file with it. The hash is noted in `leaving_files` in the same transaction; the file goes once no message, status or channel post has it, and is tried again every 20 seconds and after a restart if it couldn't be deleted.
 - Removing an account with `deleteLocalData: true` cleanly closes its SQLite handles and removes only `accounts/<id>/`.
 
 ---

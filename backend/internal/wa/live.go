@@ -471,6 +471,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 	}
 	c.OnChatGone = func(chatID string, deleted bool, until string) {
 		with(func(acc *managedAccount) {
+			defer m.dropFiles(acc)
 			if !deleted {
 				_ = acc.store.ClearUntil(chatID, until)
 			} else if gone, err := acc.store.DeleteChatUntil(chatID, until); err == nil && gone {
@@ -911,10 +912,14 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 			hash = ""
 		}
 		now, err := acc.store.GetMessage(id)
-		if err != nil || now.Deleted || hash == "" {
+		if err != nil || hash == "" {
 			return now, err
 		}
 		_ = acc.store.SetFile(id, hash)
+		if now.Deleted {
+			m.dropFiles(acc)
+			return now, nil
+		}
 		return acc.store.GetMessage(id)
 	}
 	tell := func(kind string, one domain.MessageRecord) {
@@ -935,6 +940,7 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 	}
 	if hash != "" {
 		_ = acc.store.SetFile(id, hash)
+		acc.handed.Delete(hash)
 	}
 	stored, err := acc.store.GetMessage(id)
 	if err != nil {
@@ -1120,6 +1126,7 @@ func (m *Manager) ClearChat(accountID, chatID string) error {
 	if err := acc.store.Clear(chatID); err != nil {
 		return mapStoreErr(err)
 	}
+	m.dropFiles(acc)
 	m.emitChat(acc, chatID)
 	return nil
 }
@@ -1136,6 +1143,7 @@ func (m *Manager) DeleteChat(accountID, chatID string) error {
 	if err := acc.store.DeleteChat(chatID); err != nil {
 		return mapStoreErr(err)
 	}
+	m.dropFiles(acc)
 	m.Emit(domain.TransportEvent{Type: "chat.removed", AccountID: accountID, ChatID: chatID})
 	m.emitAccount(acc)
 	return nil

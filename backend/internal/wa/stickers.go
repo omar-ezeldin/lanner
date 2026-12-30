@@ -297,7 +297,9 @@ func (m *Manager) fetchSticker(ctx context.Context, acc *managedAccount, phone P
 		if err != nil {
 			return "", domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
 		}
-		return blob.Path, mapStoreErr(acc.store.SetFile(id, blob.SHA256))
+		err = acc.store.SetFile(id, blob.SHA256)
+		m.dropFiles(acc)
+		return blob.Path, mapStoreErr(err)
 	}
 	if err := acc.putSticker(id, data); err != nil {
 		return "", err

@@ -111,7 +111,10 @@ func (s *AccountStore) Close() error {
 const laterIndexes = "CREATE INDEX IF NOT EXISTS idx_reactions_time ON message_reactions (updated_at);" +
 	"CREATE INDEX IF NOT EXISTS idx_participants_person ON chat_participants (id);" +
 	// Read here, and the sender doesn't know yet
-	"CREATE TABLE IF NOT EXISTS unsent_reads (message_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, sender_jid TEXT NOT NULL, at INTEGER NOT NULL);"
+	"CREATE TABLE IF NOT EXISTS unsent_reads (message_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, sender_jid TEXT NOT NULL, at INTEGER NOT NULL);" +
+	"CREATE INDEX IF NOT EXISTS idx_messages_file ON messages (media_sha256) WHERE media_sha256 IS NOT NULL;" +
+	// Files whose message was deleted, until they are off the disk
+	"CREATE TABLE IF NOT EXISTS leaving_files (sha256 TEXT PRIMARY KEY);"
 
 func (s *AccountStore) migrate() error {
 	s.writeMu.Lock()
@@ -1247,6 +1250,14 @@ WHERE id = ?5;`)
 		if n, err := res.RowsAffected(); err == nil && n == 0 {
 			continue
 		}
+		if msg.Deleted {
+			if err := leaving(tx, "id = ?", msg.ID); err != nil {
+				return err
+			}
+			if _, err := tx.Exec("UPDATE messages SET media_sha256 = NULL WHERE id = ?;", msg.ID); err != nil {
+				return err
+			}
+		}
 
 		if msg.Reactions != nil {
 			if _, err := tx.Exec("DELETE FROM message_reactions WHERE message_id = ?;", msg.ID); err != nil {
@@ -1537,6 +1548,10 @@ func (s *AccountStore) DeleteMessage(chatID, messageID, scope string) (domain.Me
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := leaving(tx, "id = ?", messageID); err != nil {
+		s.writeMu.Unlock()
+		return domain.MessageRecord{}, err
+	}
 	res, err := tx.Exec(`
 UPDATE messages
 SET deleted_scope = ?, body = '', search_body = '', dir = 'ltr',

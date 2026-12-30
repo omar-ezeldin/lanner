@@ -743,6 +743,10 @@ export interface Transport {
     text: string;
     mentions?: Mention[];
   }): Promise<MessageRecord>;
+  /**
+   * Its file goes from the disk too, unless another message, a status or a channel post has the same one.
+   * The same holds for `clearChat`, `deleteChat` and what is deleted on the phone or by the sender.
+   */
   deleteMessage(input: {
     accountId: AccountId;
     chatId: ChatId;

@@ -185,6 +185,7 @@ func (m *Manager) endMutes() {
 			}
 			over, _ := acc.store.EndMutes()
 			acc.work.Done()
+			m.dropFiles(acc)
 			for _, id := range over {
 				m.emitChat(acc, id)
 			}

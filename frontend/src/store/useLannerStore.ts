@@ -2333,7 +2333,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
             }
             return { takenBack };
           });
-        keep(originals.filter((m) => !m.viewOnce), true);
+        // A photo, recording or sticker is deleted from the disk with its message: there is nothing left to send again
+        keep(originals.filter((m) => !m.viewOnce && !m.media && !m.voiceNote), true);
         const transport = ensureTransport();
         const done = await Promise.allSettled(
           originals.map((m) => transport.deleteMessage({ accountId, chatId, messageId: m.id, scope })),

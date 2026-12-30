@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/url"
 	"os"
@@ -92,6 +93,7 @@ func (m *Manager) File(ctx context.Context, accountID, msgID string) (path, mime
 			}
 			err = acc.store.SetFile(msgID, blob.SHA256)
 			here = err == nil
+			m.dropFiles(acc) // its message may be deleted by now
 			return err
 		}()
 		if err != nil {
@@ -135,7 +137,41 @@ func (m *Manager) Upload(accountID string, r io.Reader, mime, name string) (medi
 	if err != nil {
 		return blob, domain.NewTransportError(domain.ErrCodeStorage, err.Error(), false)
 	}
+	acc.handed.Store(blob.SHA256, time.Now())
 	return blob, nil
+}
+
+// handedFor is how long a file that was handed over waits for its message.
+const handedFor = 10 * time.Minute
+
+// dropFiles deletes the files of deleted messages, unless something else has them. What can't be deleted now, like a
+// video that is still playing on Windows, is tried again a little later, also after a restart.
+func (m *Manager) dropFiles(acc *managedAccount) {
+	if !acc.begin() {
+		return
+	}
+	go func() {
+		defer acc.work.Done()
+		acc.dropping.Lock()
+		defer acc.dropping.Unlock()
+		files, err := acc.store.LeavingFiles()
+		if err != nil {
+			return
+		}
+		for _, f := range files {
+			// The same file was just handed over for a new message
+			if at, ok := acc.handed.Load(f); ok && time.Since(at.(time.Time)) < handedFor {
+				continue
+			}
+			blob, err := acc.media.FindByHash(f)
+			if err == nil {
+				err = os.Remove(blob.Path)
+			}
+			if err == nil || errors.Is(err, media.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
+				_ = acc.store.FileLeft(f)
+			}
+		}
+	}()
 }
 
 const avatarAge = 3 * 24 * time.Hour

@@ -484,13 +484,69 @@ func (s *AccountStore) Nameless() ([]string, error) {
 // SetFile notes under which hash a message's file is kept.
 func (s *AccountStore) SetFile(messageID, sha256 string) error {
 	return s.write(func(tx *sql.Tx) error {
-		if _, err := tx.Exec("UPDATE messages SET media_sha256 = ? WHERE id = ?;", sha256, messageID); err != nil {
+		var has int64
+		for _, q := range []string{
+			"UPDATE messages SET media_sha256 = ? WHERE id = ? AND deleted_scope IS NULL;",
+			"UPDATE statuses SET sha256 = ? WHERE id = ?;",
+			"UPDATE channel_posts SET sha256 = ? WHERE id = ?;",
+		} {
+			res, err := tx.Exec(q, sha256, messageID)
+			if err != nil {
+				return err
+			}
+			n, _ := res.RowsAffected()
+			has += n
+		}
+		if has > 0 || sha256 == "" {
+			return nil
+		}
+		// Deleted while its file was on the way
+		_, err := tx.Exec("INSERT OR IGNORE INTO leaving_files (sha256) VALUES (?);", sha256)
+		return err
+	})
+}
+
+// leaving notes the files of messages that are being deleted.
+func leaving(tx *sql.Tx, where string, args ...any) error {
+	_, err := tx.Exec("INSERT OR IGNORE INTO leaving_files (sha256) SELECT DISTINCT media_sha256 FROM messages WHERE media_sha256 != '' AND "+where+";", args...)
+	return err
+}
+
+// LeavingFiles are the files of deleted messages that nothing else has. One that is still used somewhere is off the list.
+func (s *AccountStore) LeavingFiles() (files []string, err error) {
+	// Mostly there is nothing, and then nobody has to wait
+	if all, err := s.ids("SELECT sha256 FROM leaving_files LIMIT 1;"); err != nil || len(all) == 0 {
+		return nil, err
+	}
+	err = s.write(func(tx *sql.Tx) error {
+		all, err := shas(tx, "SELECT sha256 FROM leaving_files WHERE ? = '';", "")
+		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec("UPDATE statuses SET sha256 = ? WHERE id = ?;", sha256, messageID); err != nil {
+		if files, err = unused(tx, all); err != nil {
 			return err
 		}
-		_, err := tx.Exec("UPDATE channel_posts SET sha256 = ? WHERE id = ?;", sha256, messageID)
+		free := make(map[string]bool, len(files))
+		for _, f := range files {
+			free[f] = true
+		}
+		for _, f := range all {
+			if free[f] {
+				continue
+			}
+			if _, err := tx.Exec("DELETE FROM leaving_files WHERE sha256 = ?;", f); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return files, err
+}
+
+// FileLeft is for when a file is off the disk.
+func (s *AccountStore) FileLeft(sha256 string) error {
+	return s.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("DELETE FROM leaving_files WHERE sha256 = ?;", sha256)
 		return err
 	})
 }
@@ -572,6 +628,9 @@ func (s *AccountStore) ClearUntil(chatID, at string) error {
 }
 
 func clearUntil(tx *sql.Tx, chatID, at string) error {
+	if err := leaving(tx, "chat_id = ?1 AND (?2 = '' OR created_at <= ?2)", chatID, at); err != nil {
+		return err
+	}
 	if _, err := tx.Exec("DELETE FROM messages WHERE chat_id = ?1 AND (?2 = '' OR created_at <= ?2);", chatID, at); err != nil {
 		return err
 	}
