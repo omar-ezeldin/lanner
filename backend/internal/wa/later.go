@@ -3,6 +3,7 @@ package wa
 import (
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
 	"github.com/omar-ezeldin/lanner/backend/internal/store"
@@ -52,10 +53,33 @@ func isLine(msg domain.MessageRecord) bool {
 
 // now is the address a chat has by now.
 func (a *managedAccount) now(chatID string) string {
-	if to, ok := a.moves.Load(chatID); ok {
-		return to.(string)
+	for range 3 {
+		to, ok := a.moves.Load(chatID)
+		if !ok {
+			break
+		}
+		chatID = to.(string)
 	}
 	return chatID
+}
+
+// wasReadTo keeps how far a chat was read on the phone, for what comes later and is older than that. Never further than
+// now: the phone's clock may be ahead. Of the same second as the last one read, another message may be new.
+func (a *managedAccount) wasReadTo(chatID, until string, before bool) {
+	at, err := time.Parse(time.RFC3339, until)
+	if err != nil {
+		return
+	}
+	if before {
+		at = at.Add(-time.Millisecond)
+	}
+	if now := time.Now().Truncate(time.Second); !at.Before(now) {
+		at = now.Add(-time.Millisecond)
+	}
+	until = domain.FormatTimestamp(at)
+	if to, _ := a.readTo.Load(chatID); to == nil || to.(string) < until {
+		a.readTo.Store(chatID, until)
+	}
 }
 
 // readLater is for a message that was read on the phone and isn't here yet, or can't be read here yet.
@@ -160,7 +184,8 @@ func (m *Manager) letChangesWait(accountID string, c *ClientCallbacks) {
 			return
 		}
 		if acc, err := m.getAccount(accountID); err == nil {
-			if msg, err := acc.store.GetMessage(msgID); err == nil && msg.Deleted {
+			// Nobody reacts from one chat to a message in another
+			if msg, err := acc.store.GetMessage(msgID); err == nil && (msg.Deleted || msg.ChatID != chatID) {
 				return
 			}
 		}

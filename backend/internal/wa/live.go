@@ -304,7 +304,11 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			}
 			for _, msg := range h.Messages {
 				if lines[msg.ID] {
-					_ = acc.store.UpsertMessage(msg) // the line in its place gives way
+					// The line in its place gives way, and what it counted for
+					_ = acc.store.ReadOne(msg.ChatID, msg.ID)
+					if acc.store.UpsertMessage(msg) == nil && !msg.FromMe && msg.Status != domain.MessageStatusRead {
+						_ = acc.store.IncrementUnread(msg.ChatID)
+					}
 				}
 			}
 			progress = max(0, min(progress, 100))
@@ -449,8 +453,8 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			}
 			if read {
 				_ = acc.store.MarkReadUntil(chatID, until)
-				if to, _ := acc.readTo.Load(chatID); (last != "" || len(msgIDs) == 0) && (to == nil || to.(string) < until) {
-					acc.readTo.Store(chatID, until)
+				if last != "" || len(msgIDs) == 0 {
+					acc.wasReadTo(chatID, until, last != "")
 				}
 			}
 			_ = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) { e.MarkedUnread = !read })
@@ -479,6 +483,9 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 	c.OnSameChat = func(oldID string, chat domain.ChatSummary) {
 		with(func(acc *managedAccount) {
 			acc.moves.Store(oldID, chat.ID)
+			if to, ok := acc.readTo.LoadAndDelete(oldID); ok {
+				acc.wasReadTo(chat.ID, to.(string), false)
+			}
 			if !acc.store.HasChat(oldID) {
 				return
 			}

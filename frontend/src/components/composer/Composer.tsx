@@ -19,7 +19,7 @@ import { loadEmojiList } from '@/lib/emojiList';
 import { firstLink } from '@/lib/markup';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { keepRecording, keepUnsent, onWaiting, takeRecording, takeUnsent, waitingRound } from '@/components/composer/waiting';
+import { askedChange, keepRecording, keepUnsent, offerChange, onWaiting, takeChange, takeRecording, takeUnsent, waitingChange, waitingRound } from '@/components/composer/waiting';
 import { Picker, type ClipKind } from '@/components/composer/Picker';
 import { NewPoll } from '@/components/composer/NewPoll';
 import { PhotoEditor } from '@/components/modals/PhotoEditor';
@@ -354,6 +354,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
     () => () => {
       asked.current += 1;
       if (recorderRef.current) keep(recorderRef.current);
+      recorderRef.current = null;
       const now = useLannerStore.getState();
       if (now.composer.mode === 'voice') now.clearComposerTarget();
       early.current?.drop();
@@ -565,30 +566,42 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
 
   const mentioned = (text: string) => (people.length ? mentionsIn(text, people, picked.current, !isGroup) : undefined);
 
+  const sameAccountNow = (id: string) => useLannerStore.getState().activeAccountId === id;
   /** A change that wasn't made is still a change: as a draft, Enter would send it as a new message. */
   const changeAgain = (message: MessageRecord, text: string) => {
     setComposerMode('edit', message);
     setDraft(chatId, text);
   };
   // What waits for this chat comes in when it is opened, when something is added, and when there is room again. Never into
-  // a change that is being made. After the effect that empties the box for another chat
+  // a change that is being made, and a change only when the chat is opened or its button was pressed.
+  // After the effect that empties the box for another chat
   const lastTaken = useRef('');
   useEffect(() => {
-    if (!account || composer.mode === 'edit') return;
-    const now = `${account} ${chatId} ${waiting}`;
-    const news = lastTaken.current !== now;
-    const idle = composer.mode === 'idle';
-    if (idle) lastTaken.current = now;
-    const back = takeUnsent(account, chatId, MOST_FILES - attachedNow.current, idle && attachedNow.current === 0 && (news || nothingWritten));
-    if (!back) return;
-    if (back.text) wordsBack(chatId, back.text);
-    if (back.files.length > 0) {
+    if (!account) return;
+    if (composer.mode === 'edit') {
+      const other = askedChange(account, chatId);
+      if (other) offerChange(account, chatId, other, 'Finish this change first');
+      return;
+    }
+    const opened = lastTaken.current !== `${account} ${chatId}`;
+    lastTaken.current = `${account} ${chatId}`;
+    const pressed = askedChange(account, chatId);
+    const back = takeUnsent(account, chatId, MOST_FILES - attachedNow.current);
+    if (back?.text) wordsBack(chatId, back.text);
+    if (back && back.files.length > 0) {
       attachedNow.current += back.files.length;
       setAttached((is) => [...back.files, ...is]);
     }
-    if (back.change) changeAgain(back.change.message, back.change.text);
+    const change = pressed ?? (opened ? waitingChange(account, chatId) : undefined);
+    if (!change) return;
+    if (composer.mode === 'voice' || attachedNow.current > 0) {
+      offerChange(account, chatId, change, pressed ? 'Finish what’s in the box first' : 'A change to a message wasn’t made');
+      return;
+    }
+    const again = takeChange(account, chatId, change);
+    if (again) changeAgain(again.message, again.text);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account, chatId, waiting, composer.mode, attached.length, nothingWritten]);
+  }, [account, chatId, waiting, composer.mode, attached.length]);
 
   const submit = async () => {
     // Asked again: a second press can come before this was drawn anew
@@ -672,16 +685,15 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
       if (!accountId) return;
       if (from.mode === 'edit' && from.targetMessage) {
         if (here && mode === 'edit' && targetMessage?.id === from.targetMessage.id) {
-          showNotice('Couldn’t change it. Your text is still in the box.');
+          // Begun again since, and nothing written yet: the box shows the old text
+          const back = inBox().trim() === from.targetMessage.body.trim();
+          if (back) setDraft(chatId, text);
+          showNotice(`Couldn’t change it. Your text is ${back ? 'back' : 'still'} in the box.`);
           return;
         }
-        const free = here && mode === 'idle' && attachedNow.current === 0;
         keepUnsent(accountId, chatId, { changes: [{ message: from.targetMessage, text }] });
-        showNotice(
-          free ? 'Couldn’t change it. Your text is back in the box.'
-          : here ? 'Couldn’t change it. Your text comes back when the box is empty.'
-          : 'A message wasn’t changed. Your text is waiting in the box of its chat.',
-        );
+        if (sameAccountNow(accountId)) offerChange(accountId, chatId, from.targetMessage.id, here ? 'Couldn’t change the message' : 'A message in another chat wasn’t changed');
+        else showNotice('A message wasn’t changed. Your text is waiting in the box of its chat.');
         return;
       }
       // The text can go back at once, as a draft; another account's drafts are not at hand
@@ -715,6 +727,9 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
         replyToMessageId: target?.id,
         voiceNote: { url, mimeType, durationMs, waveform, listened: false },
         viewOnce: voiceOnce || undefined,
+        // By now another one may be recorded, or something typed
+        stillThere: () => recorderRef.current === recorder,
+        keepDraft: true,
       });
     } catch {
       const now = useLannerStore.getState();

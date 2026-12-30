@@ -142,9 +142,10 @@ type managedAccount struct {
 	readsMu   sync.Mutex // the senders are told once
 	later     later
 	// Ticks, reads and "deleted for me": there are many of them, and they must not push a take-back out
-	small  later
-	readTo sync.Map // chat -> how far it was read on the phone
-	moves  sync.Map // the address a chat had -> the one it has
+	small    later
+	editedAt sync.Map // message -> when it was changed elsewhere
+	readTo   sync.Map // chat -> how far it was read on the phone
+	moves    sync.Map // the address a chat had -> the one it has
 
 	channelsAt     atomic.Int64 // when WhatsApp was last asked which ones are followed
 	channelsFilled atomic.Bool
@@ -556,13 +557,15 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				return
 			}
 			// The newest one counts, not the one that came last
-			if now, err := acc.store.GetMessage(msgID); err == nil && editedAt != "" && now.EditedAt > editedAt {
+			// Not against a change made here: this computer's clock may be ahead of the phone's
+			if last, ok := acc.editedAt.Load(msgID); ok && editedAt != "" && last.(string) > editedAt {
 				return
 			}
 			updated, err := acc.store.EditMessageAt(chatID, msgID, newText, editedAt)
 			if err != nil {
 				return
 			}
+			acc.editedAt.Store(msgID, editedAt)
 			m.Emit(domain.TransportEvent{
 				Type:      "message.updated",
 				AccountID: accountID,

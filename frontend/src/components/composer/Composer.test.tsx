@@ -10,7 +10,7 @@ const recorder = {
   time: () => 1000, live: () => true, levels: [0.5], pause: vi.fn(), letGo: () => Promise.resolve(true), resume: () => Promise.resolve(),
   sound: () => Promise.resolve([]), cancel: vi.fn(), stop: () => Promise.resolve({ url: 'blob:v', mimeType: 'audio/ogg', durationMs: 1000, waveform: [1] }),
 } as unknown as Recorder;
-vi.mock('@/lib/recorder', async (real) => ({ ...(await real<object>()), startRecording: () => Promise.resolve(recorder) }));
+vi.mock('@/lib/recorder', async (real) => ({ ...(await real<object>()), startRecording: () => Promise.resolve({ ...recorder }) }));
 
 const A = 'chat-youssef';
 const s = () => useLannerStore.getState();
@@ -249,22 +249,173 @@ describe('the message box', () => {
     expect(screen.getAllByText(/f\d\.zip/)).toHaveLength(10);
   });
 
-  it('a change that failed beside a new file comes back when the file is gone', async () => {
-    let no = () => {};
-    engine.editMessage = () => new Promise((_, reject) => (no = () => reject(new Error('offline'))));
+  /** Everything sent or changed waits here until it is let through or refused. */
+  const hold = (what: 'sendMessage' | 'editMessage') => {
+    const real = engine[what].bind(engine) as (i: never) => Promise<MessageRecord>;
+    const q: { text: string; ok: () => void; no: () => void }[] = [];
+    engine[what] = ((input: { text?: string; body?: string }) =>
+      new Promise((ok, no) =>
+        q.push({ text: input.text ?? input.body ?? '', ok: () => ok(real(input as never)), no: () => no(new Error('offline')) }),
+      )) as never;
+    return q;
+  };
+  const type = (text: string) => act(() => s().setDraft(A, text));
+  const change = async (text?: string) => {
     act(() => s().setComposerMode('edit', mine));
-    act(() => s().setDraft(A, 'better'));
+    if (text) type(text);
+    await settle();
+  };
+  const esc = async () => {
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    await settle();
+  };
+  const press = async (label: string) => {
+    expect(s().notice?.next?.label).toBe(label);
+    act(() => s().notice!.next!.run());
+    await settle();
+  };
+  const sendIt = async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^send/i }));
+    await settle();
+  };
+
+  it('a change that failed beside a new file waits for its button, and for the file', async () => {
+    const q = hold('editMessage');
+    await change('better');
     enter();
     await settle();
     paste(1);
     await settle();
-    no();
+    q[0]!.no();
     await settle();
+    await press('Edit again');
     expect(s().composer.mode).toBe('idle');
-    fireEvent.keyDown(box(), { key: 'Escape' });
-    await settle();
+    await esc();
+    expect(s().composer.mode).toBe('idle');
+    await press('Edit again');
     expect(s().composer).toMatchObject({ mode: 'edit', targetMessage: { id: mine.id } });
     expect(box().value).toBe('better');
+  });
+
+  it('a failed change never opens under the fingers', async () => {
+    const q = hold('editMessage');
+    await change('better');
+    enter();
+    await settle();
+    await esc();
+    type('see you at');
+    q[0]!.no();
+    await settle();
+    expect(s().composer.mode).toBe('idle');
+    expect(box().value).toBe('see you at');
+    enter();
+    await settle();
+    expect(s().composer.mode).toBe('idle');
+    expect(q).toHaveLength(1);
+    await act(() => s().selectChat(B));
+    await act(() => s().selectChat(A));
+    await settle();
+    expect(box().value).toBe('better');
+  });
+
+  it('a failed change doesn’t open after an answer either', async () => {
+    const q = hold('editMessage');
+    await change('better');
+    enter();
+    await settle();
+    act(() => s().setComposerMode('reply', mine));
+    type('answer');
+    q[0]!.no();
+    await settle();
+    enter();
+    await settle();
+    expect(s().composer.mode).toBe('idle');
+    expect(box().value).toBe('');
+  });
+
+  it('a change begun again shows what the failed one said', async () => {
+    const q = hold('editMessage');
+    await change('better');
+    enter();
+    await settle();
+    await esc();
+    await change();
+    q[0]!.no();
+    await settle();
+    expect(box().value).toBe('better');
+  });
+
+  it('two texts that failed come back in their order, before what was typed since', async () => {
+    const q = hold('sendMessage');
+    for (const text of ['one', 'two']) {
+      type(text);
+      enter();
+      await settle();
+    }
+    type('since');
+    q[0]!.no();
+    await settle();
+    q[1]!.no();
+    await settle();
+    expect(box().value).toBe('one\ntwo\nsince');
+  });
+
+  it('a recording that arrives leaves the next one alone', async () => {
+    const q = hold('sendMessage');
+    await record();
+    await sendIt();
+    await act(() => s().selectChat(B));
+    await settle();
+    await record();
+    vi.mocked(recorder.cancel).mockClear();
+    q[0]!.ok();
+    await settle();
+    await settle();
+    expect(s().composer.mode).toBe('voice');
+    expect(recorder.cancel).not.toHaveBeenCalled();
+  });
+
+  it('a recording that arrives leaves what is typed alone, and closes its own box', async () => {
+    const q = hold('sendMessage');
+    await record();
+    await sendIt();
+    await act(() => s().selectChat(B));
+    await act(() => s().selectChat(A));
+    type('half a message');
+    q[0]!.ok();
+    await settle();
+    await settle();
+    expect(box().value).toBe('half a message');
+    type('');
+    await settle();
+    await record();
+    await sendIt();
+    q[1]!.ok();
+    await settle();
+    expect(s().composer.mode).toBe('idle');
+  });
+
+  it('the way back to a recording outlives other notices and another account', async () => {
+    await record();
+    await act(() => s().selectChat(B));
+    await settle();
+    act(() => s().showNotice('Something else'));
+    act(() => s().hideNotice());
+    await settle();
+    expect(s().notice?.text).toBe('Your recording was not sent');
+    await act(() => s().switchAccount(s().accounts.find((a) => a.id !== s().activeAccountId)!.id));
+    await settle();
+    expect(s().notice?.undo).toBeDefined();
+    act(() => {
+      const { undo } = s().notice!;
+      s().hideNotice();
+      undo!();
+    });
+    await settle();
+    await settle();
+    expect(s().activeChatId).toBe(A);
+    expect(s().composer.mode).toBe('voice');
+    expect(s().notice?.text).toBeUndefined();
   });
 
   it('what is written after Enter on a change stays', async () => {

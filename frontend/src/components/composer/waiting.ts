@@ -1,6 +1,6 @@
 import type { Attached } from '@/lib/attached';
 import type { Recorder } from '@/lib/recorder';
-import { chatOf, useLannerStore } from '@/store/useLannerStore';
+import { chatOf, DELETE_UNDO_MS, useLannerStore } from '@/store/useLannerStore';
 import type { MessageRecord } from '@/transport';
 
 /**
@@ -41,18 +41,52 @@ export function keepUnsent(accountId: string, chatId: string, more: Partial<Unse
   tell();
 }
 
-/** As many files as there is room for, all words, and one change when the box is free for it. */
-export function takeUnsent(accountId: string, chatId: string, room: number, freeForChange: boolean) {
+/** As many files as there is room for, and all words. */
+export function takeUnsent(accountId: string, chatId: string, room: number) {
   const place = placeOf(accountId, chatId);
   const all = unsent.get(place);
   if (!all) return null;
   const files = all.files.slice(0, Math.max(0, room));
   const left = all.files.slice(files.length);
-  const change = freeForChange && all.files.length === 0 ? all.changes[0] : undefined;
-  const changes = change ? all.changes.slice(1) : all.changes;
-  if (left.length || changes.length) unsent.set(place, { files: left, text: '', changes });
+  if (left.length || all.changes.length) unsent.set(place, { files: left, text: '', changes: all.changes });
   else unsent.delete(place);
-  return { files, text: all.text, change };
+  return { files, text: all.text };
+}
+
+export const waitingChange = (accountId: string, chatId: string) => unsent.get(placeOf(accountId, chatId))?.changes[0]?.message.id;
+
+export function takeChange(accountId: string, chatId: string, messageId: string) {
+  const all = unsent.get(placeOf(accountId, chatId));
+  const change = all?.changes.find((c) => c.message.id === messageId);
+  if (all && change) {
+    all.changes = all.changes.filter((c) => c !== change);
+    if (!all.changes.length && !all.files.length && !all.text) unsent.delete(placeOf(accountId, chatId));
+  }
+  return change;
+}
+
+let asked: { accountId: string; chatId: string; messageId: string } | null = null;
+/**
+ * A change that wasn't made never opens by itself while its chat is: the next words would go into the old message.
+ * It opens with this button, or when the chat is opened.
+ */
+export function offerChange(accountId: string, chatId: string, messageId: string, text: string): void {
+  useLannerStore.getState().showNotice(text, undefined, {
+    label: 'Edit again',
+    run: () => {
+      const s = useLannerStore.getState();
+      if (s.activeAccountId !== accountId) return;
+      asked = { accountId, chatId, messageId };
+      if (s.activeChatId !== chatId) void s.selectChat(chatId).catch(() => {});
+      tell();
+    },
+  });
+}
+export function askedChange(accountId: string, chatId: string): string | null {
+  if (asked?.accountId !== accountId || asked.chatId !== chatId) return null;
+  const { messageId } = asked;
+  asked = null;
+  return messageId;
 }
 
 export interface KeptRecording {
@@ -67,11 +101,37 @@ let wanted: KeptRecording | null = null;
 /** A recording that didn't go out: it stays a while, with a way back into the chat it was made in and into no other. */
 export function keepRecording(one: KeptRecording): void {
   one.recorder.pause();
-  // Let go of once the way back is gone
-  const forget = window.setTimeout(() => one.recorder.cancel(), 12_000);
+  offerRecording(one);
+}
+
+/** The notice is the only way back: when something else takes its place, it comes once more after that. */
+function offerRecording(one: KeptRecording): void {
+  let settled = false;
+  let displaced = false;
+  const since = Date.now();
   useLannerStore.getState().showNotice('Your recording was not sent', () => {
-    window.clearTimeout(forget);
+    settled = true;
+    stop();
     void goBack(one);
+  });
+  const mine = useLannerStore.getState().notice?.id;
+  const stop = useLannerStore.subscribe(({ notice, accounts }) => {
+    if (!accounts.some((a) => a.id === one.accountId)) {
+      stop();
+      one.recorder.cancel();
+      return;
+    }
+    if (notice?.id === mine) return;
+    if (notice) displaced = true;
+    else {
+      stop();
+      // Its button hides the notice before it does its work
+      window.setTimeout(() => {
+        if (settled) return;
+        if (displaced || Date.now() - since < DELETE_UNDO_MS - 500) offerRecording(one);
+        else window.setTimeout(() => settled || one.recorder.cancel(), 1500);
+      });
+    }
   });
 }
 

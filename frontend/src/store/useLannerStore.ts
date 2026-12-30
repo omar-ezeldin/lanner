@@ -326,6 +326,8 @@ export interface LannerState {
       accountId?: AccountId;
       /** What it answers or changes: what stood in the box when it was sent. Unsaid, what stands there now. */
       from?: Pick<ComposerState, 'mode' | 'targetMessage'>;
+      /** Whether what goes out still stands in the box. Asked when it is out; a recording looks like any other. */
+      stillThere?: () => boolean;
     },
   ) => Promise<MessageRecord | null>;
   editMessage: (
@@ -823,7 +825,8 @@ async function readMessages(transport: Transport, input: { accountId: AccountId;
         for (const m of reading.heard.values()) if (!there.has(m.id) && (m.status === 'sending' || !prevCursor || m.createdAt >= first)) list = byTime(list, m);
         // Loaded further up: that stays, as long as the two pieces meet
         const meet = items.length ? now.findIndex((m) => m.id === items[0]!.id) : -1;
-        return meet > 0 ? { list: withDeletes([...now.slice(0, meet), ...list]), older } : { list: withDeletes(list), older: prevCursor };
+        const once = new Set(list.map((m) => m.id));
+        return meet > 0 ? { list: withDeletes([...now.slice(0, meet).filter((m) => !once.has(m.id)), ...list]), older } : { list: withDeletes(list), older: prevCursor };
       },
     };
   } catch (error) {
@@ -834,6 +837,8 @@ async function readMessages(transport: Transport, input: { accountId: AccountId;
 
 /** What is heard about chats while a list of them is being read, by the same rule. Null: it is gone. */
 const chatReadings = new Set<{ accountId: AccountId; heard: Map<ChatId, ChatSummary | null>; status: Map<MessageId, MessageRecord['status']> }>();
+/** What didn't go out and stands in the box again, per account and chat: the next one that fails goes after it. */
+const cameBack = new Map<string, string>();
 /** Counts the chats that went away. */
 let removals = 0;
 const heardOfChat = (accountId: AccountId, id: ChatId, chat: ChatSummary | null) =>
@@ -2062,7 +2067,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const composer = options?.from ?? (isOpen ? get().composer : NOTHING_BEGUN);
       /** What is begun since, here or in another chat, stays. */
       const afterwards = (now: ComposerState): Pick<ComposerState, 'mode' | 'targetMessage'> =>
-        now.mode === composer.mode && now.targetMessage?.id === composer.targetMessage?.id ? NOTHING_BEGUN : { mode: now.mode, targetMessage: now.targetMessage };
+        now.mode === composer.mode && now.targetMessage?.id === composer.targetMessage?.id && (options?.stillThere?.() ?? true) ? NOTHING_BEGUN : { mode: now.mode, targetMessage: now.targetMessage };
 
       const transport = ensureTransport();
 
@@ -2976,7 +2981,13 @@ export const useLannerStore = create<LannerState>((set, get) => {
       const key = editing ? editDraftKey(activeAccountId, chatId) : '';
       const since = (editing ? savedDraftBeforeEdit.get(key) : composer.draftByChat[chatId]) ?? '';
       if (since.trim() === text) return;
-      const both = since.trim() ? `${text}\n${since}` : text;
+      // Before what was typed since, after what came back a moment ago
+      const place = `${activeAccountId} ${chatId}`;
+      const before = cameBack.get(place);
+      const rest = before && since.startsWith(before) ? since.slice(before.length).replace(/^\n/, '') : since;
+      const first = before && since.startsWith(before) ? `${before}\n${text}` : text;
+      cameBack.set(place, first);
+      const both = rest.trim() ? `${first}\n${rest}` : first;
       if (editing) savedDraftBeforeEdit.set(key, both);
       else setDraft(chatId, both);
     },

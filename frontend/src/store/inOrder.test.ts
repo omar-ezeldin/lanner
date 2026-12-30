@@ -155,4 +155,21 @@ describe('what comes while something else is on its way', () => {
     await useLannerStore.getState().selectChat(other);
     expect(useLannerStore.getState().composer.draftByChat[other]).toBe('from yesterday');
   });
+
+  it('a message older than all, heard while a whole chat is read again, stands there once', async () => {
+    const first = shown()[0]!;
+    const real = engine.listMessages.bind(engine);
+    let go = () => {};
+    engine.listMessages = async (input) => {
+      const page = await real(input);
+      await new Promise<void>((ok) => (go = ok));
+      return { ...page, prevCursor: undefined };
+    };
+    const reading = useLannerStore.getState().selectChat(CHAT);
+    await settle();
+    tell({ type: 'message.created', chatId: CHAT, message: { ...at('old', 0), createdAt: new Date(Date.parse(first.createdAt) - 1000).toISOString() } });
+    go();
+    await reading;
+    expect(shown().filter((m) => m.id === 'old')).toHaveLength(1);
+  });
 });
