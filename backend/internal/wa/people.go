@@ -505,6 +505,29 @@ func (a *WhatsmeowAdapter) muted(ctx context.Context, evt *events.Mute) {
 	}
 }
 
+// placed does the same for a pin and the archive.
+func (a *WhatsmeowAdapter) placed(ctx context.Context, jid types.JID, what string, on bool, at time.Time, put func(context.Context, types.JID, bool) error) {
+	if jid.Server != types.HiddenUserServer && jid.Server != types.DefaultUserServer {
+		return
+	}
+	id := a.known(ctx, jid, types.EmptyJID)
+	key, word := what+" "+id.String(), placeWord{on, at}
+	if old, ok := a.places.Load(key); ok && old.(placeWord).at.After(at) {
+		word = old.(placeWord)
+	}
+	a.places.Store(key, word)
+	for _, j := range a.addresses(ctx, id) {
+		if s, err := a.cli.Store.ChatSettings.GetChatSettings(ctx, j); err == nil && s.Found {
+			_ = put(ctx, j, word.on)
+		}
+	}
+}
+
+type placeWord struct {
+	on bool
+	at time.Time
+}
+
 // addresses are the ones a chat may be kept under: a person has a hidden one too.
 func (a *WhatsmeowAdapter) addresses(ctx context.Context, jid types.JID) []types.JID {
 	all := []types.JID{jid}

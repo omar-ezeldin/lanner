@@ -547,25 +547,43 @@ func (s *AccountStore) Mend() error {
 }
 
 // Clear takes all messages of a chat away.
-func (s *AccountStore) Clear(chatID string) error {
-	return s.write(func(tx *sql.Tx) error {
-		if _, err := tx.Exec("DELETE FROM messages WHERE chat_id = ?;", chatID); err != nil {
-			return err
-		}
-		_, err := tx.Exec("UPDATE chats SET last_message_id = NULL, unread_count = 0 WHERE id = ?;", chatID)
+func (s *AccountStore) Clear(chatID string) error { return s.ClearUntil(chatID, "") }
+
+// ClearUntil takes away what was written until then; "" is everything.
+func (s *AccountStore) ClearUntil(chatID, at string) error {
+	return s.write(func(tx *sql.Tx) error { return clearUntil(tx, chatID, at) })
+}
+
+func clearUntil(tx *sql.Tx, chatID, at string) error {
+	if _, err := tx.Exec("DELETE FROM messages WHERE chat_id = ?1 AND (?2 = '' OR created_at <= ?2);", chatID, at); err != nil {
 		return err
-	})
+	}
+	_, err := tx.Exec(`UPDATE chats SET unread_count = `+stillUnread+`,
+		last_message_id = (SELECT id FROM messages WHERE chat_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1) WHERE id = ?1;`, chatID)
+	return err
 }
 
 // DeleteChat takes a chat away with everything in it.
 func (s *AccountStore) DeleteChat(chatID string) error {
-	return s.write(func(tx *sql.Tx) error {
-		if _, err := tx.Exec("DELETE FROM messages WHERE chat_id = ?;", chatID); err != nil {
+	_, err := s.DeleteChatUntil(chatID, "")
+	return err
+}
+
+// DeleteChatUntil takes away what was written until then, and the chat with it if nothing newer is there.
+func (s *AccountStore) DeleteChatUntil(chatID, at string) (gone bool, err error) {
+	err = s.write(func(tx *sql.Tx) error {
+		if err := clearUntil(tx, chatID, at); err != nil {
 			return err
 		}
-		_, err := tx.Exec("DELETE FROM chats WHERE id = ?;", chatID)
-		return err
+		res, err := tx.Exec("DELETE FROM chats WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM messages WHERE chat_id = ?1);", chatID)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		gone = n > 0
+		return nil
 	})
+	return gone, err
 }
 
 // MoveChat puts a chat under another address: WhatsApp has two for the same person,
@@ -580,9 +598,23 @@ func (s *AccountStore) MoveChat(from string, to domain.ChatSummary) error {
 	if err := s.AddChat(to, !old.IsNew); err != nil {
 		return err
 	}
+	extra := together(to.ChatExtra, old.ChatExtra)
+	if now, err := s.GetChat(to.ID); err == nil {
+		extra = together(now.ChatExtra, old.ChatExtra)
+	}
 	return s.write(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE chats SET extra = ? WHERE id = ?;", writeExtra(extra), to.ID); err != nil {
+			return err
+		}
 		for _, q := range []string{
 			"UPDATE messages SET chat_id = ?2 WHERE chat_id = ?1;",
+			"UPDATE unsent_reads SET chat_id = ?2 WHERE chat_id = ?1;",
+			// Its own word comes first, what it doesn't know comes from the old one
+			`UPDATE chats SET (draft_text, is_pinned, is_archived, is_muted, muted_until) =
+				(SELECT iif(chats.draft_text = '', o.draft_text, chats.draft_text), max(chats.is_pinned, o.is_pinned),
+					iif(chats.is_new, o.is_archived, chats.is_archived AND o.is_archived), max(chats.is_muted, o.is_muted), coalesce(chats.muted_until, o.muted_until)
+				FROM chats o WHERE o.id = ?1)
+				WHERE id = ?2 AND EXISTS (SELECT 1 FROM chats WHERE id = ?1);`,
 			"UPDATE messages SET sender_id = ?2 WHERE sender_id = ?1;",
 			`UPDATE chats SET unread_count = unread_count + COALESCE((SELECT unread_count FROM chats WHERE id = ?1), 0) WHERE id = ?2;`,
 			`UPDATE chats SET (last_message_id, last_activity_at) =
@@ -597,6 +629,25 @@ func (s *AccountStore) MoveChat(from string, to domain.ChatSummary) error {
 		}
 		return nil
 	})
+}
+
+// together adds what is kept about a chat under its old address.
+func together(now, old domain.ChatExtra) domain.ChatExtra {
+	now.MarkedUnread = now.MarkedUnread || old.MarkedUnread
+	now.IsFavorite = now.IsFavorite || old.IsFavorite
+	now.IsBlocked = now.IsBlocked || old.IsBlocked
+	for _, l := range old.Labels {
+		if !slices.Contains(now.Labels, l) {
+			now.Labels = append(now.Labels, l)
+		}
+	}
+	if now.VoiceSpeed == 0 {
+		now.VoiceSpeed = old.VoiceSpeed
+	}
+	if now.DisappearAfter == 0 {
+		now.DisappearAfter = old.DisappearAfter
+	}
+	return now
 }
 
 // PutGroups takes over names, members and rules of groups. The rest of the chat stays.

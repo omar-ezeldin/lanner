@@ -12,6 +12,7 @@ import (
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -82,6 +83,7 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) {
 			go a.callbacks.OnSettled()
 		}
 	case *events.Pin:
+		a.placed(ctx, evt.JID, "pin", evt.Action.GetPinned(), evt.Timestamp, a.cli.Store.ChatSettings.PutPinned)
 		a.moved(ctx, evt.JID, evt.FromFullSync)
 	case *events.AppStateSyncError:
 		go a.mend(evt)
@@ -89,6 +91,7 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) {
 		a.muted(ctx, evt)
 		a.moved(ctx, evt.JID, evt.FromFullSync)
 	case *events.Archive:
+		a.placed(ctx, evt.JID, "archive", evt.Action.GetArchived(), evt.Timestamp, a.cli.Store.ChatSettings.PutArchived)
 		a.moved(ctx, evt.JID, evt.FromFullSync)
 	case *events.Star:
 		if a.callbacks.OnStar != nil {
@@ -100,15 +103,15 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) {
 		}
 	case *events.MarkChatAsRead:
 		if a.callbacks.OnReadElsewhere != nil && !evt.FromFullSync {
-			a.callbacks.OnReadElsewhere(a.known(ctx, evt.JID, types.EmptyJID).String(), evt.Action.GetRead())
+			a.callbacks.OnReadElsewhere(a.known(ctx, evt.JID, types.EmptyJID).String(), evt.Action.GetRead(), wentTo(evt.Action.GetMessageRange(), evt.Timestamp), nil)
 		}
 	case *events.ClearChat:
 		if a.callbacks.OnChatGone != nil && !evt.FromFullSync {
-			a.callbacks.OnChatGone(a.known(ctx, evt.JID, types.EmptyJID).String(), false)
+			a.callbacks.OnChatGone(a.known(ctx, evt.JID, types.EmptyJID).String(), false, wentTo(evt.Action.GetMessageRange(), evt.Timestamp))
 		}
 	case *events.DeleteChat:
 		if a.callbacks.OnChatGone != nil && !evt.FromFullSync {
-			a.callbacks.OnChatGone(a.known(ctx, evt.JID, types.EmptyJID).String(), true)
+			a.callbacks.OnChatGone(a.known(ctx, evt.JID, types.EmptyJID).String(), true, wentTo(evt.Action.GetMessageRange(), evt.Timestamp))
 		}
 	case *events.MediaRetry:
 		if ch, ok := a.retries.LoadAndDelete(evt.MessageID); ok {
@@ -118,6 +121,18 @@ func (a *WhatsmeowAdapter) handleEvent(raw any) {
 		a.handleConnection(raw)
 		a.handlePeople(ctx, raw)
 	}
+}
+
+// wentTo is how far a word from the phone about a whole chat goes. What was written later often comes before it.
+func wentTo(r *waSyncAction.SyncActionMessageRange, at time.Time) string {
+	if last := max(r.GetLastMessageTimestamp(), r.GetLastSystemMessageTimestamp()); last > 0 {
+		at = time.Unix(last, 0)
+	}
+	if at.IsZero() {
+		return ""
+	}
+	// WhatsApp counts in seconds: all of the last one
+	return domain.FormatTimestamp(at.Truncate(time.Second).Add(999 * time.Millisecond))
 }
 
 func (a *WhatsmeowAdapter) moved(ctx context.Context, jid types.JID, full bool) {
@@ -139,6 +154,13 @@ func (a *WhatsmeowAdapter) chatOf(ctx context.Context, s types.MessageSource) ty
 		other = types.EmptyJID
 	}
 	return a.known(ctx, s.Chat, other)
+}
+
+// sameChat is told when somebody's number became known: what is here under the hidden address belongs to it.
+func (a *WhatsmeowAdapter) sameChat(ctx context.Context, was, now types.JID, name string) {
+	if from := was.ToNonAD(); from.Server == types.HiddenUserServer && from != now && a.callbacks.OnSameChat != nil {
+		a.callbacks.OnSameChat(from.String(), a.chatWith(ctx, now, name))
+	}
 }
 
 func ignored(chat types.JID) bool {
@@ -167,13 +189,11 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 	shown := a.waiting.came(evt.Info.ID)
 	chatJID := a.chatOf(ctx, evt.Info.MessageSource)
 	chat := chatJID.String()
-	if from := evt.Info.Chat.ToNonAD(); from.Server == types.HiddenUserServer && from != chatJID && a.callbacks.OnSameChat != nil {
-		a.callbacks.OnSameChat(from.String(), a.chatWith(ctx, chatJID, evt.Info.PushName))
-	}
+	a.sameChat(ctx, evt.Info.Chat, chatJID, evt.Info.PushName)
 	sender := a.personID(ctx, evt.Info.Sender, evt.Info.SenderAlt)
 	if shown {
 		// A reaction or a change after all: nothing to wait for
-		if _, ok := a.record(ctx, evt, msg); !ok && a.callbacks.OnMessageDeleted != nil {
+		if _, ok := a.line(ctx, evt, msg); !ok && a.callbacks.OnMessageDeleted != nil {
 			a.callbacks.OnMessageDeleted(chat, evt.Info.ID, "me", nil)
 		}
 	}
@@ -226,7 +246,7 @@ func (a *WhatsmeowAdapter) handleMessage(ctx context.Context, evt *events.Messag
 		}
 		return
 	}
-	if rec, ok := a.record(ctx, evt, msg); ok && a.callbacks.OnMessage != nil {
+	if rec, ok := a.line(ctx, evt, msg); ok && a.callbacks.OnMessage != nil {
 		a.callbacks.OnMessage(rec)
 	}
 }
@@ -261,11 +281,13 @@ func (a *WhatsmeowAdapter) handleReceipt(ctx context.Context, evt *events.Receip
 		a.statusReceipt(ctx, evt)
 		return
 	}
-	chat := a.chatOf(ctx, evt.MessageSource).String()
+	chatJID := a.chatOf(ctx, evt.MessageSource)
+	chat := chatJID.String()
+	a.sameChat(ctx, evt.Chat, chatJID, "")
 	// Read on the phone or on another computer
 	if evt.IsFromMe || a.isMe(evt.Sender) {
 		if (evt.Type == types.ReceiptTypeRead || evt.Type == types.ReceiptTypeReadSelf) && a.callbacks.OnReadElsewhere != nil {
-			a.callbacks.OnReadElsewhere(chat, true)
+			a.callbacks.OnReadElsewhere(chat, true, domain.FormatTimestamp(evt.Timestamp), evt.MessageIDs)
 		}
 		if (evt.Type == types.ReceiptTypePlayed || evt.Type == types.ReceiptTypePlayedSelf) && a.callbacks.OnPlayedElsewhere != nil {
 			a.callbacks.OnPlayedElsewhere(chat, evt.MessageIDs)
@@ -371,9 +393,8 @@ func (a *WhatsmeowAdapter) oldMessage(ctx context.Context, jid, chat types.JID, 
 	var rec domain.MessageRecord
 	ok := false
 	if evt.Message != nil {
-		if msg := evt.UnwrapRaw().Message; msg != nil {
-			rec, ok = a.record(ctx, evt, msg)
-		}
+		// Not unwrapped once more: of an edited one that would give the change, not what it says now
+		rec, ok = a.line(ctx, evt, evt.Message)
 	}
 	if wm.GetMessageStubType() == waWeb.WebMessageInfo_REVOKE {
 		rec, ok = a.head(ctx, evt), true
@@ -447,6 +468,15 @@ func (a *WhatsmeowAdapter) head(ctx context.Context, evt *events.Message) domain
 		rec.Status = domain.MessageStatusRead // nobody else will ever answer
 	}
 	return rec
+}
+
+// line is a message as it stands in a chat. One that Lanner can't show says so.
+func (a *WhatsmeowAdapter) line(ctx context.Context, evt *events.Message, msg *waE2E.Message) (domain.MessageRecord, bool) {
+	rec, ok := a.record(ctx, evt, msg)
+	if !ok && notYetShown(msg) {
+		rec.Kind, rec.Body, ok = domain.MessageKindSystem, unknownText, true
+	}
+	return rec, ok
 }
 
 func (a *WhatsmeowAdapter) record(ctx context.Context, evt *events.Message, msg *waE2E.Message) (domain.MessageRecord, bool) {
@@ -587,6 +617,12 @@ func (a *WhatsmeowAdapter) fill(rec *domain.MessageRecord, msg *waE2E.Message) (
 			msg = inner
 		}
 	}
+	if m := msg.GetInstantImageMessage(); m != nil {
+		msg = &waE2E.Message{ImageMessage: m}
+	}
+	if m := msg.GetInstantVideoMessage(); m != nil {
+		msg = &waE2E.Message{VideoMessage: m}
+	}
 	isRound := false
 	if round := msg.GetPtvMessage(); round != nil {
 		isRound = true
@@ -680,6 +716,19 @@ func (a *WhatsmeowAdapter) fill(rec *domain.MessageRecord, msg *waE2E.Message) (
 	say, ci := inWords(msg)
 	rec.Body = say
 	return ci, say != ""
+}
+
+const unknownText = "Lanner can’t show this kind of message yet. Open it on your phone."
+
+// notYetShown is what somebody sent to be looked at, and Lanner knows nothing of. Everything else that comes as a
+// message is work between the devices, and nobody has to hear of it.
+func notYetShown(m *waE2E.Message) bool {
+	return m.GetStickerPackMessage() != nil || m.GetAudioStickerPackMessage() != nil || m.GetProductMessage() != nil || m.GetOrderMessage() != nil ||
+		m.GetInvoiceMessage() != nil || m.GetSendPaymentMessage() != nil || m.GetRequestPaymentMessage() != nil || m.GetPaymentInviteMessage() != nil ||
+		m.GetPaymentReminderMessage() != nil || m.GetSplitPaymentMessage() != nil || m.GetPaymentDetailsMessage() != nil ||
+		m.GetEventInviteMessage() != nil || m.GetMusicMessage() != nil || m.GetRichResponseMessage() != nil || m.GetHighlyStructuredMessage() != nil ||
+		m.GetNewsletterAdminInviteMessage() != nil || m.GetNewsletterFollowerInviteMessageV2() != nil || m.GetRequestLocationMessage() != nil ||
+		m.GetRequestPhoneNumberMessage() != nil || m.GetScheduledCallCreationMessage() != nil || m.GetCommentMessage() != nil
 }
 
 // inWords is for messages Lanner has no picture of its own for: what they say, as text.

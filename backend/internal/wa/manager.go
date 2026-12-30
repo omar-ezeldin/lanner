@@ -72,9 +72,9 @@ type ClientCallbacks struct {
 	OnStar            func(msgID string, starred bool)
 	OnPin             func(chatID, msgID string, pinned bool)
 	OnPersonReceipt   func(chatID string, r store.Receipt)
-	OnReadElsewhere   func(chatID string, read bool)
+	OnReadElsewhere   func(chatID string, read bool, until string, msgIDs []string) // until: what is newer stays; or the messages it was about
 	OnPlayedElsewhere func(chatID string, msgIDs []string)
-	OnChatGone        func(chatID string, deleted bool)
+	OnChatGone        func(chatID string, deleted bool, until string)
 	OnSameChat        func(oldID string, chat domain.ChatSummary)
 	OnDisappear       func(chatID string, seconds uint32)
 	OnStatus          func(posts []domain.StatusPost)
@@ -139,6 +139,7 @@ type managedAccount struct {
 
 	syncTimer *time.Timer
 	readsMu   sync.Mutex // the senders are told once
+	later     later
 
 	channelsAt     atomic.Int64 // when WhatsApp was last asked which ones are followed
 	channelsFilled atomic.Bool
@@ -513,7 +514,7 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 				}
 			} else {
 				// Whoever answers on the phone has read it there
-				_ = acc.store.MarkRead(msg.ChatID, "")
+				_ = acc.store.MarkReadUntil(msg.ChatID, msg.CreatedAt)
 			}
 			stored, err := acc.store.GetMessage(msg.ID)
 			if err != nil {

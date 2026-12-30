@@ -425,10 +425,15 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			}
 		})
 	}
-	c.OnReadElsewhere = func(chatID string, read bool) {
+	c.OnReadElsewhere = func(chatID string, read bool, until string, msgIDs []string) {
 		with(func(acc *managedAccount) {
+			for i, id := range msgIDs {
+				if msg, err := acc.store.GetMessage(id); err == nil && (i == 0 || msg.CreatedAt > until) {
+					until = msg.CreatedAt
+				}
+			}
 			if read {
-				_ = acc.store.MarkRead(chatID, "")
+				_ = acc.store.MarkReadUntil(chatID, until)
 			}
 			_ = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) { e.MarkedUnread = !read })
 			m.emitChat(acc, chatID)
@@ -442,14 +447,14 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			}
 		})
 	}
-	c.OnChatGone = func(chatID string, deleted bool) {
+	c.OnChatGone = func(chatID string, deleted bool, until string) {
 		with(func(acc *managedAccount) {
-			if deleted {
-				_ = acc.store.DeleteChat(chatID)
+			if !deleted {
+				_ = acc.store.ClearUntil(chatID, until)
+			} else if gone, err := acc.store.DeleteChatUntil(chatID, until); err == nil && gone {
 				m.Emit(domain.TransportEvent{Type: "chat.removed", AccountID: accountID, ChatID: chatID})
 				return
 			}
-			_ = acc.store.Clear(chatID)
 			m.changed(acc)
 		})
 	}
@@ -464,6 +469,7 @@ func (m *Manager) addLiveCallbacks(accountID string, c *ClientCallbacks) {
 			}
 		})
 	}
+	m.letChangesWait(accountID, c)
 	c.OnDisappear = func(chatID string, seconds uint32) {
 		with(func(acc *managedAccount) {
 			_ = acc.store.ChangeExtra(chatID, func(e *domain.ChatExtra) { e.DisappearAfter = seconds })
@@ -886,6 +892,10 @@ func (m *Manager) sendLive(ctx context.Context, acc *managedAccount, phone Phone
 		return acc.store.GetMessage(id)
 	}
 	tell := func(kind string, one domain.MessageRecord) {
+		// Its ticks may have changed since it was read
+		if now, err := acc.store.GetMessage(id); err == nil {
+			one = now
+		}
 		one = acc.withQuotes([]domain.MessageRecord{one})[0]
 		m.Emit(domain.TransportEvent{Type: kind, AccountID: input.AccountID, ChatID: input.ChatID, ClientTempID: input.ClientTempID, Message: &one})
 		m.emitChat(acc, input.ChatID)

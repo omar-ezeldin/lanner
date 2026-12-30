@@ -56,6 +56,7 @@ type WhatsmeowAdapter struct {
 	hidden  sync.Map
 	retries sync.Map // message ID -> chan *events.MediaRetry
 	mutes   sync.Map // chat ID -> the newest *events.Mute
+	places  sync.Map // "pin" or "archive", chat ID -> the newest placeWord
 	lost    lostStickers
 	waiting waiting
 	mended  sync.Map // parts of the phone's settings asked for again since the start

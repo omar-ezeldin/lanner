@@ -1030,42 +1030,35 @@ func statusRank(status domain.MessageStatus) int {
 	}
 }
 
-// MarkRead clears unread count for a chat and marks incoming messages up to upToMessageID as read.
+// MarkRead marks incoming messages up to upToMessageID as read, or all without one. What came later stays unread.
 func (s *AccountStore) MarkRead(chatID, upToMessageID string) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	res, err := tx.Exec("UPDATE chats SET unread_count = 0, updated_at = ? WHERE id = ?;", nowISO(), chatID)
-	if err != nil {
-		return err
-	}
-	if affected, _ := res.RowsAffected(); affected == 0 {
-		return ErrNotFound
-	}
-
+	at := ""
 	if upToMessageID != "" {
-		var cutoffTime string
-		if err := tx.QueryRow("SELECT created_at FROM messages WHERE id = ? AND chat_id = ?;", upToMessageID, chatID).Scan(&cutoffTime); err == nil {
-			_, _ = tx.Exec(`
-UPDATE messages
-SET status = 'read'
-WHERE chat_id = ? AND from_me = 0 AND created_at <= ? AND status != 'read';`, chatID, cutoffTime)
-		}
-	} else {
-		_, _ = tx.Exec(`
-UPDATE messages
-SET status = 'read'
-WHERE chat_id = ? AND from_me = 0 AND status != 'read';`, chatID)
+		_ = s.db.QueryRow("SELECT created_at FROM messages WHERE id = ? AND chat_id = ?;", upToMessageID, chatID).Scan(&at)
 	}
-
-	return tx.Commit()
+	return s.MarkReadUntil(chatID, at)
 }
+
+// MarkReadUntil marks what came until then as read; "" is everything.
+func (s *AccountStore) MarkReadUntil(chatID, at string) error {
+	return s.write(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE messages SET status = 'read'
+			WHERE chat_id = ?1 AND from_me = 0 AND status != 'read' AND (?2 = '' OR created_at <= ?2);`, chatID, at); err != nil {
+			return err
+		}
+		res, err := tx.Exec("UPDATE chats SET unread_count = "+stillUnread+", updated_at = ?2 WHERE id = ?1;", chatID, nowISO())
+		if err != nil {
+			return err
+		}
+		if affected, _ := res.RowsAffected(); affected == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
+// stillUnread is a chat's number after some of its messages were read or taken away.
+const stillUnread = "min(unread_count, (SELECT COUNT(*) FROM messages m WHERE m.chat_id = chats.id AND m.from_me = 0 AND m.status != 'read'))"
 
 // --- Messages ---
 
@@ -1133,7 +1126,9 @@ ON CONFLICT(id) DO UPDATE SET
 	body            = excluded.body,
 	search_body     = excluded.search_body,
 	dir             = excluded.dir,
-	status          = excluded.status,
+	-- A receipt can be faster than what is written down about the sending: a tick never goes back
+	status          = CASE WHEN messages.from_me = 1 AND (messages.status = 'read' OR messages.status = 'delivered' AND excluded.status != 'read')
+		THEN messages.status ELSE excluded.status END,
 	reply_to_id     = excluded.reply_to_id,
 	media_sha256    = COALESCE(excluded.media_sha256, messages.media_sha256),
 	media_json      = excluded.media_json,
