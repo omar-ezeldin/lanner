@@ -152,7 +152,7 @@ func pretend(t *testing.T) (*Manager, *managedAccount, *pretendPhone) {
 
 func until(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	for range 200 {
+	for range 2000 { // Only as long as it takes: a slow computer with -race needs more than two seconds for thousands of files
 		if ok() {
 			return
 		}
