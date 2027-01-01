@@ -9,17 +9,19 @@ import { usePopPresence } from '@/motion/usePopPresence';
 export interface MenuPoint {
   x: number;
   y: number;
+  /** Where its lower edge goes when it has to open upwards: over what it was opened from, not on it. */
+  over?: number;
   /** Opened with the keyboard: the first item takes the focus. */
   byKey?: boolean;
   /** Hangs above the point, even with room under it. */
   up?: boolean;
 }
 
-/** Where a menu opened from a button hangs: under it, from the side it is near. */
+/** Where a menu opened from a button hangs: under it, or over it without room there, from the side it is near. */
 export function pointBelow(el: Element, byKey = false): MenuPoint {
   const box = el.getBoundingClientRect();
   const right = box.left + box.width / 2 > window.innerWidth / 2;
-  return { x: right ? box.right : box.left, y: box.bottom + 4, byKey };
+  return { x: right ? box.right : box.left, y: box.bottom + 4, over: box.top - 4, byKey };
 }
 
 interface MenuProps {
@@ -43,18 +45,39 @@ function MenuBody({ at, label, onClose, children }: MenuProps & { at: MenuPoint 
   const { ref, isPresent } = usePopPresence<HTMLDivElement>('scale(0.86)');
   const cameFrom = useRef<Element | null>(null);
 
-  // Before the first paint: keep it inside the window
+  // Before the first paint, and again when it grows (all the emoji) or the window changes: keep it inside
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const { offsetWidth: w, offsetHeight: h } = el;
-    const fitsRight = at.x + w + 8 <= window.innerWidth;
-    const x = Math.max(8, fitsRight ? at.x : at.x - w);
-    const fitsDown = !at.up && at.y + h + 8 <= window.innerHeight;
-    const y = Math.max(8, fitsDown ? at.y : Math.min(at.y - h, window.innerHeight - h - 8));
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    el.style.transformOrigin = `${at.x - x}px ${at.y - y}px`;
+    const place = () => {
+      el.style.maxHeight = '';
+      const most = window.innerHeight - 16;
+      const { offsetWidth: w, offsetHeight: whole } = el;
+      const h = Math.min(whole, most);
+      // Only then: a menu beside this one would be cut off too
+      el.style.maxHeight = whole > most ? `${most}px` : '';
+      el.style.overflowY = whole > most ? 'auto' : '';
+      const fitsRight = at.x + w + 8 <= window.innerWidth;
+      const x = Math.max(8, Math.min(fitsRight ? at.x : at.x - w, window.innerWidth - w - 8));
+      const over = at.over ?? at.y;
+      const under = Math.max(8, Math.min(at.y, window.innerHeight - h - 8));
+      const above = Math.max(8, Math.min(over - h, window.innerHeight - h - 8));
+      // Under it, or the side it has to be pushed back from the least
+      const down = !at.up && Math.abs(at.y - under) <= Math.abs(above - (over - h));
+      const from = down ? at.y : over;
+      const y = down ? under : above;
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      el.style.transformOrigin = `${at.x - x}px ${from - y}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    const size = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    size?.observe(el);
+    return () => {
+      window.removeEventListener('resize', place);
+      size?.disconnect();
+    };
   }, [at, ref]);
 
   useEffect(() => {
