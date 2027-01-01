@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { initStore, resetStore, useLannerStore, voicePlace } from '@/store/useLannerStore';
+import { chatOf, initStore, resetStore, useLannerStore, voicePlace } from '@/store/useLannerStore';
 import { MockEngine } from '@/transport/mockEngine';
 import { answerFromNotice } from '@/transport/notice';
 import type { MessageRecord, TransportEvent } from '@/transport';
@@ -50,6 +50,13 @@ describe('what somebody has seen, and what goes out', () => {
     tell({ type: 'typing.changed', chatId: CHAT, participantId: CHAT, state: 'online' });
     tell({ type: 'account.connection', state: 'reconnecting' });
     expect(now().presence).toBe('offline');
+    // Open, and not in the list: in the archive
+    useLannerStore.setState((s) => ({ chatDetailsById: { [CHAT]: { ...now(), ...s.chatDetailsById[CHAT] } as never }, chats: s.chats.filter((c) => c.id !== CHAT) }));
+    const open = () => chatOf(useLannerStore.getState(), CHAT)!.presence;
+    tell({ type: 'typing.changed', chatId: CHAT, participantId: CHAT, state: 'online' });
+    expect(open()).toBe('online');
+    tell({ type: 'account.connection', state: 'reconnecting' });
+    expect(open()).toBe('offline');
   });
 
   it('the line of a sound nobody knows the length of stands still', () => {

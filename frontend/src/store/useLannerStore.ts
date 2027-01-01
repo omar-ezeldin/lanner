@@ -124,6 +124,8 @@ export interface Question {
 
 /** Can something be written in this chat? Not to somebody blocked, in a group you left, or where only admins write. */
 /** A chat, also when the list is filtered and it isn't in it. */
+const notOnline = <T extends { presence?: ChatSummary['presence'] }>(c: T): T => (c.presence === 'online' ? { ...c, presence: 'offline' } : c);
+
 export const chatOf = (s: Pick<LannerState, 'chats' | 'chatDetailsById'>, id: ChatId | null | undefined): ChatSummary | undefined =>
   id ? (s.chats.find((c) => c.id === id) ?? s.chatDetailsById[id]) : undefined;
 
@@ -1141,8 +1143,11 @@ export const useLannerStore = create<LannerState>((set, get) => {
               : acc,
           ),
           // Without a connection nobody tells who leaves
-          ...(event.state !== 'connected' && event.accountId === prev.activeAccountId && prev.chats.some((c) => c.presence === 'online')
-            ? { chats: prev.chats.map((c) => (c.presence === 'online' ? { ...c, presence: 'offline' as const } : c)) }
+          ...(event.state !== 'connected' && event.accountId === prev.activeAccountId
+            ? {
+                chats: prev.chats.some((c) => c.presence === 'online') ? prev.chats.map(notOnline) : prev.chats,
+                chatDetailsById: Object.fromEntries(Object.entries(prev.chatDetailsById).map(([id, c]) => [id, notOnline(c)])),
+              }
             : {}),
         }));
         return;
@@ -1291,11 +1296,16 @@ export const useLannerStore = create<LannerState>((set, get) => {
         set((prev) => {
           const rest = withoutTypist(prev.typingByChat[chatId], id);
           // Of the person the chat is with, not of somebody in a group
-          const presence = writes ? 'online' : now;
           const { lastSeenAt } = event;
+          const seen = { presence: writes ? ('online' as const) : now, ...(lastSeenAt ? { lastSeenAt } : {}) };
+          // An open chat can be outside the list: in the archive, or left out by the filter
+          const details = prev.chatDetailsById[chatId];
           return {
             ...(id === chatId
-              ? { chats: prev.chats.map((c) => (c.id === chatId ? { ...c, presence, ...(lastSeenAt ? { lastSeenAt } : {}) } : c)) }
+              ? {
+                  chats: prev.chats.map((c) => (c.id === chatId ? { ...c, ...seen } : c)),
+                  ...(details ? { chatDetailsById: { ...prev.chatDetailsById, [chatId]: { ...details, ...seen } } } : {}),
+                }
               : {}),
             typingByChat: {
               ...prev.typingByChat,
@@ -2269,6 +2279,8 @@ export const useLannerStore = create<LannerState>((set, get) => {
       } catch (error) {
         withBubble.delete(id);
         sound('failed');
+        // The words never left the box, so there is nothing that came back
+        if (!early && !options?.keepDraft) cameBack.delete(`${activeAccountId} ${activeChatId}`);
         // It never left: back into the box with it
         if (early && get().activeAccountId === activeAccountId) {
           set((prev) => ({

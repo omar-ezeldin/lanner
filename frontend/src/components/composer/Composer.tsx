@@ -31,6 +31,7 @@ import { Menu, MenuItem, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
 import { Once } from '@/components/ui/Once';
 import { quietNow } from '@/lib/oneSound';
+import { audioType } from '@/lib/audio';
 import { canBeOnce, previewOf, readAttached, release, type Attached } from '@/lib/attached';
 import { getBidiProps } from '@/lib/bidi';
 import { cn } from '@/lib/cn';
@@ -343,6 +344,10 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
   useEffect(() => {
     recorderRef.current = recorder;
   });
+  // What it answers can change while it runs; kept for later, it goes along
+  useEffect(() => {
+    if (isRecording && madeIn.current?.chatId === chatId && madeIn.current.accountId === account) madeIn.current.answering = target ?? null;
+  }, [account, chatId, isRecording, target]);
   // Thrown away, another chat, or sent: the microphone is never left on
   useEffect(() => {
     if (isRecording) return;
@@ -674,7 +679,7 @@ export function Composer({ chatId, away = false, onHeightChange, onShowMessage, 
           mentions: i === 0 ? names : undefined,
           media: {
             kind,
-            mimeType: file.type || 'application/octet-stream',
+            mimeType: (kind === 'audio' && audioType(file.type, file.name)) || file.type || 'application/octet-stream',
             fileName: file.name,
             caption: caption || undefined,
             sizeBytes: file.size,

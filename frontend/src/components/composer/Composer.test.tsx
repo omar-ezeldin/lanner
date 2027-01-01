@@ -374,6 +374,24 @@ describe('the message box', () => {
     expect(box().value).toBe('ok\nok');
   });
 
+  it('words that fail again without a connection stay as they are', async () => {
+    const q = hold('sendMessage');
+    type('hi');
+    enter();
+    await settle();
+    q[0]!.no();
+    await settle();
+    expect(box().value).toBe('hi');
+    act(() => useLannerStore.setState((s) => ({ accounts: s.accounts.map((a) => ({ ...a, connectionState: 'reconnecting' as const })) })));
+    for (const i of [1, 2]) {
+      enter();
+      await settle();
+      q[i]!.no();
+      await settle();
+      expect(box().value).toBe('hi');
+    }
+  });
+
   it('a failed text never lands in the middle of a sentence', async () => {
     const q = hold('sendMessage');
     for (const text of ['one', 'two']) {

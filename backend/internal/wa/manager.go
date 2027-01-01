@@ -446,6 +446,9 @@ func (m *Manager) messageCallbacks(accountID string) ClientCallbacks {
 			acc.summary.Problem = reason
 			acc.mu.Unlock()
 			snap := acc.setConnection(state)
+			if state != domain.ConnectionStateConnected {
+				_ = acc.store.NobodyOnline()
+			}
 			m.Emit(domain.TransportEvent{
 				Type:      "account.connection",
 				AccountID: accountID,

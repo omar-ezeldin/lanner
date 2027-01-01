@@ -53,7 +53,7 @@ export function VoiceSound() {
     };
     const failed = () => {
       stopVoiceNote();
-      showNotice('This voice message couldn’t be loaded. It may be gone from your phone.');
+      showNotice('This couldn’t be played. It may be gone from your phone.');
     };
     // The headphones still say the end of it
     const ended = () => {
@@ -229,7 +229,7 @@ function Playing({
             type="button"
             onClick={() => onOpenMessage(note.chatId, note.id)}
             title="Go to the message"
-            aria-label={`Go to the voice message from ${who}${where ? ` in ${where}` : ''}`}
+            aria-label={`Go to the message from ${who}${where ? ` in ${where}` : ''}`}
             className="focus-ring-in w-[30%] max-w-44 min-w-20 shrink-0 rounded-lg px-1.5 py-1 text-start hover:bg-hover"
           >
             <bdi className="block truncate text-[14px] leading-[18px] font-semibold">{who}</bdi>

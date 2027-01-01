@@ -802,11 +802,21 @@ func (s *AccountStore) Fail(messageID string) error {
 	})
 }
 
+const nobodyOnline = "UPDATE chats SET presence = 'offline' WHERE presence IN ('online', 'typing', 'recording');"
+
+// NobodyOnline is for when the connection goes: nobody tells any more who leaves.
+func (s *AccountStore) NobodyOnline() error {
+	return s.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec(nobodyOnline)
+		return err
+	})
+}
+
 // FailUnsent is for the start: what was on its way when the program ended didn't arrive, and who
 // was online then needn't be now.
 func (s *AccountStore) FailUnsent() error {
 	return s.write(func(tx *sql.Tx) error {
-		if _, err := tx.Exec("UPDATE chats SET presence = 'offline' WHERE presence IN ('online', 'typing', 'recording');"); err != nil {
+		if _, err := tx.Exec(nobodyOnline); err != nil {
 			return err
 		}
 		_, err := tx.Exec("UPDATE messages SET status = 'failed' WHERE status = 'sending';")

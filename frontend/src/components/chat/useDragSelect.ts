@@ -57,8 +57,11 @@ export function useDragSelect(
       const s = useLannerStore.getState();
       // Esc in the middle of it
       if (drag.going && s.selected === null) return end();
+      const began = now.current.place(first);
+      // The message it began at is gone: what is chosen stays as it is
+      if (began === undefined) return end();
       drag.going = true;
-      const over = now.current.between(drag.from + (now.current.place(first) ?? 0), height(drag.y));
+      const over = now.current.between(drag.from + began, height(drag.y));
       const next = drag.takes ? drag.before.filter((id) => !over.includes(id)) : [...drag.before, ...over.filter((id) => !drag.before.includes(id))];
       if (s.selected?.length !== next.length || next.some((id, i) => id !== s.selected![i])) s.setSelected(next);
     };
