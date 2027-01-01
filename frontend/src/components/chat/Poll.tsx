@@ -12,7 +12,7 @@ export function Poll({ message }: { message: MessageRecord }) {
   const dir = getBidiProps(poll.question);
   return (
     <div dir={dir.dir} lang={dir.lang} className="w-[300px] max-w-full pt-1">
-      <p data-find className="text-[15px] font-semibold">{poll.question}</p>
+      <p data-find className="own-ink text-[15px] font-semibold">{poll.question}</p>
       <p className="text-[12px] text-(--meta)">
         {dir.dir === 'rtl'
           ? poll.multiSelect
@@ -60,7 +60,7 @@ export function Poll({ message }: { message: MessageRecord }) {
                     style={{ transform: option.votedByMe ? 'none' : 'scale(0.3)', opacity: option.votedByMe ? 1 : 0 }}
                   />
                 </span>
-                <span className="flex-1">{option.label}</span>
+                <span className="own-ink flex-1">{option.label}</span>
                 <span className="text-[12px] text-(--meta) tabular-nums">{formatCount(votes)}</span>
               </span>
             </button>

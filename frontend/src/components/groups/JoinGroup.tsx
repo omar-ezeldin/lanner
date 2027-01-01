@@ -79,7 +79,7 @@ function Body({ start, onOpenChat }: { start: string; onOpenChat: (chatId: strin
           {found ? (
             <div className="content-in flex w-full flex-col items-center">
               <Avatar name={found.title} seed={found.id} url={found.avatarUrl} isGroup size={88} />
-              <h3 className="mt-3 max-w-full text-[20px] leading-7 font-semibold break-words text-ink">
+              <h3 className="own-ink mt-3 max-w-full text-[20px] leading-7 font-semibold break-words text-ink">
                 <bdi>{found.title}</bdi>
               </h3>
               <p className="text-[14px] text-ink2 tabular-nums">

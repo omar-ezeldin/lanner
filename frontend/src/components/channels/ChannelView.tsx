@@ -174,7 +174,7 @@ function Body({ channel, onBack }: { channel: Channel; onBack: () => void }) {
       <div ref={list} role="log" aria-label={`Posts of ${channel.name}`} tabIndex={-1} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 outline-none">
         <div ref={inside} className="mx-auto flex min-h-full max-w-[560px] flex-col justify-end pt-4">
           {(first || (posts.length > 0 && posts.length < 10)) && channel.description && (
-            <p {...getBidiProps(channel.description)} className="content-in mx-auto mb-2 max-w-[440px] text-center text-[14px] leading-5 break-words whitespace-pre-wrap text-ink2">
+            <p {...getBidiProps(channel.description)} className="own-ink content-in mx-auto mb-2 max-w-[440px] text-center text-[14px] leading-5 break-words whitespace-pre-wrap text-ink2">
               {channel.description}
             </p>
           )}
@@ -254,7 +254,7 @@ function Post({ post, onPicture }: { post: ChannelPost; onPicture: (media: Media
         )}
         {post.poll && (
           <div className="px-2 pt-1">
-            <p {...getBidiProps(post.poll.question)} className="text-[15px] font-semibold">
+            <p {...getBidiProps(post.poll.question)} className="own-ink text-[15px] font-semibold">
               {post.poll.question}
             </p>
             <ul className="pt-1 text-[14px] leading-6">
@@ -268,7 +268,7 @@ function Post({ post, onPicture }: { post: ChannelPost; onPicture: (media: Media
           </div>
         )}
         {post.body && !post.poll && (
-          <div {...getBidiProps(post.body)} data-selectable className="px-2 pt-1.5 text-[15px] leading-[22px] break-words whitespace-pre-wrap select-text">
+          <div {...getBidiProps(post.body)} data-selectable className="own-ink px-2 pt-1.5 text-[15px] leading-[22px] break-words whitespace-pre-wrap select-text">
             {renderText(post.body, post.mentions)}
           </div>
         )}

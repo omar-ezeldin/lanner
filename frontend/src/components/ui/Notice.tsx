@@ -48,7 +48,7 @@ function NoticeBody({ notice }: { notice: Notice }) {
       onPointerLeave={() => (held.current = false)}
       className="pointer-events-auto absolute bottom-0 flex min-h-11 w-max max-w-[calc(100vw-24px)] items-center gap-2 rounded-xl bg-ink py-1.5 ps-4 pe-1.5 text-[14px] text-bg shadow-(--c-shadow)"
     >
-      <span className={button ? '' : 'pe-2.5'}><bdi>{notice.text}</bdi></span>
+      <span className={button ? 'own-ink' : 'own-ink pe-2.5'}><bdi>{notice.text}</bdi></span>
       {button && (
         <button
           type="button"

@@ -155,7 +155,7 @@ export const Bubble = memo(function Bubble({
   if (message.kind === 'system') {
     return (
       <div className="flex justify-center py-1.5">
-        <span className="rounded-lg bg-in px-3 py-1.5 text-[12px] text-ink2">{message.body}</span>
+        <span className="rounded-lg bg-in px-3 py-1.5 text-[12px] text-ink2"><span className="own-ink block">{message.body}</span></span>
       </div>
     );
   }
@@ -787,7 +787,7 @@ function TextWithTime({
         dir={dir.dir}
         lang={dir.lang}
         className={cn(
-          'min-w-0 break-words whitespace-pre-wrap select-text',
+          'own-ink min-w-0 break-words whitespace-pre-wrap select-text',
           big ? 'text-[34px] leading-[44px]' : 'text-[15px] leading-[21px]',
           rtl ? 'flex-auto text-right' : 'text-left',
         )}

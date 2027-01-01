@@ -147,7 +147,7 @@ export function NewChat({ onOpenChat, onNewGroup }: { onOpenChat: (chatId: strin
           />
         )}
         {contacts && found.length === 0 && !isNumber && !inviteCode(typed) && (
-          <p className="px-4 pt-12 text-center text-[14px] text-ink2">
+          <p className="own-ink px-4 pt-12 text-center text-[14px] text-ink2">
             {typed ? (
               <>
                 Nobody called “<bdi>{typed}</bdi>”. You can also type a whole phone number.

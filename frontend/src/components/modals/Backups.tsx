@@ -207,7 +207,7 @@ function Body() {
 
       {chat && (
         <>
-          <h3 className="pt-4 pb-2 text-[12px] font-semibold text-green-text">
+          <h3 className="own-ink pt-4 pb-2 text-[12px] font-semibold text-green-text">
             Only the chat with <bdi>{chat.title}</bdi>
           </h3>
           <div className="flex flex-wrap gap-2">

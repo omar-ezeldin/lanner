@@ -172,7 +172,7 @@ export function ChatSearch({
       </p>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
         {found && hits.length === 0 && (
-          <p className="px-3 pt-8 text-center text-[14px] text-ink2">
+          <p className="own-ink px-3 pt-8 text-center text-[14px] text-ink2">
             Nothing found for “<bdi>{found.query.trim()}</bdi>”
           </p>
         )}

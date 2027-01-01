@@ -35,7 +35,7 @@ function Body({ question, onDone }: { question: Question; onDone: () => void }) 
         });
       }}
     >
-      <p className="text-[14px] leading-5 text-ink2">{question.text}</p>
+      <p className="own-ink text-[14px] leading-5 text-ink2">{question.text}</p>
       {question.field && (
         <div className="relative mt-4">
           <input

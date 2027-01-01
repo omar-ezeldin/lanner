@@ -113,7 +113,7 @@ function Body({ id, name, onOpenChat }: { id: string; name: string; onOpenChat: 
                 </p>
               )}
               {person?.about && (
-                <p dir="auto" className="mt-1 text-[14px] leading-5 break-words text-ink2">
+                <p dir="auto" className="own-ink mt-1 text-[14px] leading-5 break-words text-ink2">
                   {person.about}
                 </p>
               )}

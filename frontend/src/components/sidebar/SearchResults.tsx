@@ -119,7 +119,7 @@ export function SearchResults({ query, chats, onOpenChat, onOpenMessage }: Searc
       })}
 
       {done && named.length === 0 && hits.length === 0 && (
-        <p className="px-3 pt-10 text-center text-[14px] text-ink2">
+        <p className="own-ink px-3 pt-10 text-center text-[14px] text-ink2">
           Nothing found for “<bdi>{query.trim()}</bdi>”
         </p>
       )}

@@ -265,7 +265,7 @@ function Body({ close, onNewChat, onOpenChat, onOpenMessage }: QuickSearchProps 
           </Fragment>
         ))}
         {rows.length === 0 && !waiting && (
-          <p className="px-3 pt-16 text-center text-[14px] text-ink2">
+          <p className="own-ink px-3 pt-16 text-center text-[14px] text-ink2">
             Nothing found for “<bdi>{typed}</bdi>”
           </p>
         )}

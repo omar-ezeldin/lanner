@@ -141,7 +141,7 @@ export function Details({
             isGroup={chat.isGroup}
             size={112}
           />
-          <h3 className="mt-3 flex items-center gap-1.5 text-[20px] leading-7 font-semibold">
+          <h3 className="own-ink mt-3 flex items-center gap-1.5 text-[20px] leading-7 font-semibold">
             <bdi>{chat.title}</bdi>
             {chat.isOfficial && <Official size={20} />}
           </h3>
@@ -158,7 +158,7 @@ export function Details({
             </button>
           )}
           {details?.description && (
-            <p dir="auto" className="mt-2 max-w-full text-[14px] break-words whitespace-pre-wrap text-ink2">
+            <p dir="auto" className="own-ink mt-2 max-w-full text-[14px] break-words whitespace-pre-wrap text-ink2">
               {details.description}
             </p>
           )}

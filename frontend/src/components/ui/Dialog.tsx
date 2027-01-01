@@ -102,7 +102,7 @@ export function Dialog({ open, onClose, title, bare, high, width, children }: Di
             >
               {!bare && (
                 <div className="flex shrink-0 items-center justify-between ps-6 pe-3 pt-3">
-                  <h2 className="text-[20px] font-semibold text-ink">{title}</h2>
+                  <h2 className="own-ink text-[20px] font-semibold text-ink">{title}</h2>
                   <IconButton label="Close" onClick={onClose}>
                     <X size={20} strokeWidth={1.75} aria-hidden="true" />
                   </IconButton>

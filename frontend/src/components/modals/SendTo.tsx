@@ -152,7 +152,7 @@ function Body({ first, withText, onSend }: Omit<SendToProps, 'open'>) {
           );
         })}
         {all && shown.length === 0 && (
-          <p dir="auto" className="pt-14 text-center text-[14px] text-ink2">
+          <p dir="auto" className="own-ink pt-14 text-center text-[14px] text-ink2">
             Nobody called “{query.trim()}”
           </p>
         )}
