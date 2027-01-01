@@ -168,6 +168,7 @@ function Viewer({ start }: { start: { personId: string; postId?: string } }) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (useLannerStore.getState().commandPaletteOpen) return;
       const typing = e.target instanceof HTMLTextAreaElement;
       if (e.key === 'Escape') {
         if (asking) setAsking(false);

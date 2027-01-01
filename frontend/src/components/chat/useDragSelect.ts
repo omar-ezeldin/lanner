@@ -7,7 +7,7 @@ const EDGE_PX = 56;
 const FASTEST_PX = 16;
 
 interface Drag {
-  /** Where it began, in the list: that place stays when the list scrolls. */
+  /** Where it began, measured from the message that was there: older ones that load above push both down. */
   from: number;
   x: number;
   y: number;
@@ -26,11 +26,13 @@ export function useDragSelect(
   scroll: RefObject<HTMLElement | null>,
   between: (a: number, b: number) => string[],
   insets: { top: number; bottom: number },
+  /** Where a message begins now, in the list. */
+  place: (id: string) => number | undefined,
 ): (e: PointerEvent<HTMLElement>) => void {
-  const now = useRef({ between, insets });
+  const now = useRef({ between, insets, place });
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => {
-    now.current = { between, insets };
+    now.current = { between, insets, place };
   });
   useEffect(() => () => stop.current?.(), []);
 
@@ -47,7 +49,7 @@ export function useDragSelect(
     const { selected } = useLannerStore.getState();
     const first = now.current.between(height(e.clientY), height(e.clientY))[0];
     if (!first) return;
-    const drag: Drag = { from: height(e.clientY), x: e.clientX, y: e.clientY, before: selected ?? [], takes: selected?.includes(first) ?? false, going: false };
+    const drag: Drag = { from: height(e.clientY) - (now.current.place(first) ?? 0), x: e.clientX, y: e.clientY, before: selected ?? [], takes: selected?.includes(first) ?? false, going: false };
     const start = { x: e.clientX, y: e.clientY };
     let frame = 0;
 
@@ -56,7 +58,7 @@ export function useDragSelect(
       // Esc in the middle of it
       if (drag.going && s.selected === null) return end();
       drag.going = true;
-      const over = now.current.between(drag.from, height(drag.y));
+      const over = now.current.between(drag.from + (now.current.place(first) ?? 0), height(drag.y));
       const next = drag.takes ? drag.before.filter((id) => !over.includes(id)) : [...drag.before, ...over.filter((id) => !drag.before.includes(id))];
       if (s.selected?.length !== next.length || next.some((id, i) => id !== s.selected![i])) s.setSelected(next);
     };

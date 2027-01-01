@@ -948,7 +948,10 @@ export const Timeline = memo(function Timeline({
     return [];
   };
   useFoundWords(contentRef, chatId);
-  const dragSelect = useDragSelect(scrollRef, between, { top: insetNow, bottom: insetBelow });
+  const dragSelect = useDragSelect(scrollRef, between, { top: insetNow, bottom: insetBelow }, (id) => {
+    const i = rows.findIndex((row) => row.type === 'message' && row.message.id === id);
+    return virtualizer.measurementsCache[i]?.start;
+  });
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">

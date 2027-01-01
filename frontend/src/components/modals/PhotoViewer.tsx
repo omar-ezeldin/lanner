@@ -373,8 +373,8 @@ function Viewer({
     if (!isPresent) return;
     const onKeyDown = (e: KeyboardEvent) => {
       // The open menu, and a bar that is held with the keys, come first
-      const { editingPhoto, forwarding } = useLannerStore.getState();
-      if (reactAt || menuAt || editingPhoto || forwarding) return;
+      const { editingPhoto, forwarding, commandPaletteOpen } = useLannerStore.getState();
+      if (reactAt || menuAt || editingPhoto || forwarding || commandPaletteOpen) return;
       if (e.key === 'Escape' && document.fullscreenElement) void document.exitFullscreen();
       else if (e.key === 'Escape') setLightboxMediaId(null);
       else if ((e.target as HTMLElement).closest('[role="slider"]')) return;

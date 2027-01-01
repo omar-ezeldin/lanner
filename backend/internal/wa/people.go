@@ -550,6 +550,18 @@ func (a *WhatsmeowAdapter) again(ctx context.Context, part appstate.WAPatchName)
 	return a.cli.FetchAppState(ctx, part, true, false)
 }
 
+// forget takes the saved name from a person's other address too. The library empties only the one
+// the phone names, and whoever still has a saved name gets every status.
+func (a *WhatsmeowAdapter) forget(ctx context.Context, jid types.JID) {
+	other, err := a.cli.Store.LIDs.GetLIDForPN(ctx, jid)
+	if jid.Server == types.HiddenUserServer {
+		other, err = a.cli.Store.LIDs.GetPNForLID(ctx, jid)
+	}
+	if err == nil && !other.IsEmpty() {
+		_ = a.cli.Store.Contacts.PutContactName(ctx, other.ToNonAD(), "", "")
+	}
+}
+
 func (a *WhatsmeowAdapter) handlePeople(ctx context.Context, raw any) {
 	named := func(jid types.JID) {
 		if a.callbacks.OnNames != nil {
@@ -561,6 +573,9 @@ func (a *WhatsmeowAdapter) handlePeople(ctx context.Context, raw any) {
 	case *events.Contact:
 		if evt.Action.GetUsername() != "" {
 			a.usernames.put(evt.JID, evt.Action.GetUsername())
+		}
+		if evt.Action == nil {
+			a.forget(ctx, evt.JID)
 		}
 		if !evt.FromFullSync {
 			named(evt.JID)

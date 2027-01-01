@@ -153,7 +153,11 @@ export interface VoicePlaybackState {
   moved: number;
 }
 
-const voicePerMs = (v: VoicePlaybackState) => v.speed / Math.max(1000, v.note?.voiceNote?.durationMs ?? 1000);
+const voicePerMs = (v: VoicePlaybackState) => {
+  const lasts = v.note?.voiceNote?.durationMs ?? 1000;
+  // Nobody knows how long it is: the line stands still instead of filling in a second
+  return lasts < 1 ? 0 : v.speed / Math.max(1000, lasts);
+};
 
 /** Real sound, where there is one: the demo's own notes have none. */
 export const soundOf = (url: string | undefined): string | undefined =>
@@ -1136,6 +1140,10 @@ export const useLannerStore = create<LannerState>((set, get) => {
               ? { ...acc, connectionState: event.state, problem: event.reason }
               : acc,
           ),
+          // Without a connection nobody tells who leaves
+          ...(event.state !== 'connected' && event.accountId === prev.activeAccountId && prev.chats.some((c) => c.presence === 'online')
+            ? { chats: prev.chats.map((c) => (c.presence === 'online' ? { ...c, presence: 'offline' as const } : c)) }
+            : {}),
         }));
         return;
       }
@@ -1282,7 +1290,13 @@ export const useLannerStore = create<LannerState>((set, get) => {
         }
         set((prev) => {
           const rest = withoutTypist(prev.typingByChat[chatId], id);
+          // Of the person the chat is with, not of somebody in a group
+          const presence = writes ? 'online' : now;
+          const { lastSeenAt } = event;
           return {
+            ...(id === chatId
+              ? { chats: prev.chats.map((c) => (c.id === chatId ? { ...c, presence, ...(lastSeenAt ? { lastSeenAt } : {}) } : c)) }
+              : {}),
             typingByChat: {
               ...prev.typingByChat,
               [chatId]: writes
@@ -3273,7 +3287,7 @@ export const useLannerStore = create<LannerState>((set, get) => {
       set(({ voicePlayback: v }) => ({
         voicePlayback: {
           ...v,
-          progress: Math.min(1, atMs / Math.max(1, v.note?.voiceNote?.durationMs ?? 0)),
+          progress: (v.note?.voiceNote?.durationMs ?? 0) < 1 ? v.progress : Math.min(1, atMs / v.note!.voiceNote!.durationMs),
           since: v.isPlaying ? performance.now() : null,
         },
       })),

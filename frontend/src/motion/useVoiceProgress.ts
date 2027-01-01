@@ -96,7 +96,7 @@ export function useVoiceProgress({ durationMs, playing: on, saved, since, speed,
 
   const start = useCallback(
     (ratio: number, glide = true) => {
-      const perMs = playing ? speed / Math.max(1000, durationMs) : 0;
+      const perMs = playing && durationMs > 0 ? speed / Math.max(1000, durationMs) : 0;
       place.current = { ratio: clamp(ratio), since: playing ? performance.now() : null, perMs };
       show(place.current.ratio, perMs, glide);
       onShow(place.current.ratio);
@@ -106,7 +106,7 @@ export function useVoiceProgress({ durationMs, playing: on, saved, since, speed,
 
   // Play, pause, another speed, or another place from outside
   useLayoutEffect(() => {
-    const passed = playing ? (performance.now() - since) * (speed / Math.max(1000, durationMs)) : 0;
+    const passed = playing && durationMs > 0 ? (performance.now() - since) * (speed / Math.max(1000, durationMs)) : 0;
     start(saved + passed);
     return () => {
       place.current = { ratio: now(), since: null, perMs: 0 };

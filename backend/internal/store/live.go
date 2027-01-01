@@ -802,9 +802,13 @@ func (s *AccountStore) Fail(messageID string) error {
 	})
 }
 
-// FailUnsent is for the start: what was on its way when the program ended didn't arrive.
+// FailUnsent is for the start: what was on its way when the program ended didn't arrive, and who
+// was online then needn't be now.
 func (s *AccountStore) FailUnsent() error {
 	return s.write(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE chats SET presence = 'offline' WHERE presence IN ('online', 'typing', 'recording');"); err != nil {
+			return err
+		}
 		_, err := tx.Exec("UPDATE messages SET status = 'failed' WHERE status = 'sending';")
 		return err
 	})

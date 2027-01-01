@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { initStore, resetStore, useLannerStore } from '@/store/useLannerStore';
+import { initStore, resetStore, useLannerStore, voicePlace } from '@/store/useLannerStore';
 import { MockEngine } from '@/transport/mockEngine';
 import { answerFromNotice } from '@/transport/notice';
 import type { MessageRecord, TransportEvent } from '@/transport';
@@ -37,6 +37,27 @@ describe('what somebody has seen, and what goes out', () => {
     comes('seen');
     await settle();
     expect(read).toHaveBeenCalled();
+  });
+
+  it('online follows what WhatsApp tells, and ends with the connection', () => {
+    const now = () => useLannerStore.getState().chats.find((c) => c.id === CHAT)!;
+    tell({ type: 'typing.changed', chatId: CHAT, participantId: CHAT, state: 'online' });
+    expect(now().presence).toBe('online');
+    tell({ type: 'typing.changed', chatId: CHAT, participantId: CHAT, state: 'offline', lastSeenAt: '2026-12-31T10:00:00Z' });
+    expect(now()).toMatchObject({ presence: 'offline', lastSeenAt: '2026-12-31T10:00:00Z' });
+    tell({ type: 'typing.changed', chatId: CHAT, participantId: 'somebody', state: 'online' });
+    expect(now().presence).toBe('offline');
+    tell({ type: 'typing.changed', chatId: CHAT, participantId: CHAT, state: 'online' });
+    tell({ type: 'account.connection', state: 'reconnecting' });
+    expect(now().presence).toBe('offline');
+  });
+
+  it('the line of a sound nobody knows the length of stands still', () => {
+    const note = { ...shown()[0]!, voiceNote: { durationMs: 0, waveform: [] } } as unknown as MessageRecord;
+    useLannerStore.setState((s) => ({ voicePlayback: { ...s.voicePlayback, note, activeMessageId: note.id, isPlaying: true, progress: 0, since: performance.now() - 5000 } }));
+    expect(voicePlace(useLannerStore.getState().voicePlayback)).toBe(0);
+    useLannerStore.getState().voiceGoesOn(3000);
+    expect(voicePlace(useLannerStore.getState().voicePlayback)).toBe(0);
   });
 
   it('a pressed notification comes over an open channel', async () => {

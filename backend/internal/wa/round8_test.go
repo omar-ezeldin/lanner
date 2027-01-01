@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/omar-ezeldin/lanner/backend/internal/domain"
@@ -165,5 +167,40 @@ func TestAClearedChatSendsNothingMore(t *testing.T) {
 	time.Sleep(400 * time.Millisecond)
 	if sent := p.got(&p.sent); len(sent) != 0 {
 		t.Fatalf("sent after the chat was cleared: %v", sent)
+	}
+}
+
+func TestAContactDeletedOnThePhoneGetsNoStatus(t *testing.T) {
+	_, _, a := linkedPhone(t) // knows that annaLID is annaJID
+	ctx := context.Background()
+	a.namesInHistory(ctx, &waHistorySync.HistorySync{InlineContacts: []*waHistorySync.InlineContact{
+		{PnJID: proto.String(annaJID.String()), LidJID: proto.String(annaLID.String()), FullName: proto.String("Anna")}}})
+	// What the library does before it tells
+	_ = a.cli.Store.Contacts.PutContactName(ctx, annaJID, "", "")
+	a.handlePeople(ctx, &events.Contact{JID: annaJID})
+	all, err := a.cli.Store.Contacts.GetAllContacts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for jid, c := range all {
+		if c.FullName != "" && (jid == annaJID || jid == annaLID) {
+			t.Fatalf("%s would still get a status", jid)
+		}
+	}
+}
+
+func TestNobodyIsOnlineFromLastTime(t *testing.T) {
+	_, acc, _ := linkedPhone(t)
+	if err := acc.store.UpsertChat(domain.ChatSummary{ID: annaJID.String(), AccountID: "acc", Title: "Anna"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := acc.store.SetChatPresence(annaJID.String(), domain.PresenceStateOnline, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := acc.store.FailUnsent(); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := acc.store.GetChat(annaJID.String()); c.Presence != domain.PresenceStateOffline {
+		t.Fatalf("still %q", c.Presence)
 	}
 }
