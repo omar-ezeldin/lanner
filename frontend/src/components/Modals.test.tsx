@@ -153,6 +153,40 @@ describe('Windows over the app', () => {
       },
     ];
 
+    it('shows the caption as the chat does, and a click in it leaves the photo open', async () => {
+      const user = userEvent.setup();
+      useLannerStore.setState({
+        activeChatId: 'chat-test',
+        mediaByChat: { 'chat-test': [{ ...sampleMedia[0]!, caption: '*1. The tank is rigid.*\nIt stays the same.\nhttps://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv' }] },
+        lightboxMediaId: 'img-1',
+      });
+      wrapMotion(<PhotoViewer onJumpToMessage={() => {}} />);
+      const bold = screen.getByText('1. The tank is rigid.');
+      expect(bold.tagName).toBe('STRONG');
+      expect(screen.queryByText(/\*/)).toBeNull();
+      await user.click(bold);
+      expect(useLannerStore.getState().lightboxMediaId).toBe('img-1');
+      // The group is shown in Lanner, which lies behind the photo
+      await user.click(screen.getByRole('link', { name: /chat.whatsapp/ }));
+      expect(useLannerStore.getState().joining).toContain('chat.whatsapp.com');
+      expect(useLannerStore.getState().lightboxMediaId).toBeNull();
+      useLannerStore.setState({ joining: null });
+    });
+
+    it('a photo on its way shows how far it is, and no words', () => {
+      const { activeAccountId } = useLannerStore.getState();
+      useLannerStore.setState({
+        activeChatId: 'chat-test',
+        mediaByChat: { 'chat-test': sampleMedia },
+        lightboxMediaId: 'img-1',
+        downloads: { [`${activeAccountId} m-1`]: 43 },
+      });
+      wrapMotion(<PhotoViewer onJumpToMessage={() => {}} />);
+      expect(screen.getByRole('progressbar', { name: 'Getting the file' })).toHaveTextContent('43%');
+      expect(screen.queryByText(/Getting the photo/)).toBeNull();
+      useLannerStore.setState({ downloads: {} });
+    });
+
     it('renders image, navigates prev/next with buttons and arrow keys, toggles zoom, and closes on Escape', async () => {
       const user = userEvent.setup();
       useLannerStore.setState({

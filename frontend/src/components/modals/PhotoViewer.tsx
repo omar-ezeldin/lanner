@@ -3,7 +3,8 @@ import { AnimatePresence, usePresence } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Reactions } from '@/components/chat/Bubble';
 import { MessageMenu } from '@/components/chat/MessageMenu';
-import { VideoPlayer } from '@/components/modals/VideoPlayer';
+import { renderText } from '@/components/chat/text';
+import { VideoPlayer, Waiting } from '@/components/modals/VideoPlayer';
 import { Menu, MenuItem, pointBelow, type MenuPoint } from '@/components/ui/Menu';
 import { Swap } from '@/components/ui/Swap';
 import { getBidiProps } from '@/lib/bidi';
@@ -14,7 +15,7 @@ import { formatSidebarTime } from '@/lib/format';
 import { canOpen } from '@/lib/openable';
 import { WHOLE, within, zoomAt, type Places, type Zoom } from '@/lib/zoom';
 import { DRAG_FROM_PX, playGlide, prefersReducedMotion } from '@/motion/springs';
-import { comingWords, photoToEdit, useLannerStore } from '@/store/useLannerStore';
+import { photoToEdit, useLannerStore } from '@/store/useLannerStore';
 import type { MediaItem, MessageRecord } from '@/transport';
 
 const NOTHING: MediaItem[] = [];
@@ -69,7 +70,6 @@ function Picture({
   ...rest
 }: { photo: MediaItem; imgRef?: React.Ref<HTMLImageElement> } & React.ImgHTMLAttributes<HTMLImageElement>) {
   const [state, setState] = useState<'loading' | 'there' | 'gone'>('loading');
-  const far = useLannerStore((s) => comingWords(s, photo.messageId));
   const small = photo.thumbUrl && photo.thumbUrl !== photo.url ? photo.thumbUrl : undefined;
   return (
     <div className="relative flex h-full min-h-0 w-full items-center justify-center">
@@ -93,12 +93,74 @@ function Picture({
         className={className}
         style={state === 'gone' ? { visibility: 'hidden', position: 'absolute' } : undefined}
       />
-      {state !== 'there' && (
-        <p role="status" className="content-in absolute flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-[14px] tabular-nums">
-          {state === 'loading' ? `Getting the photo${far}` : 'This photo couldn’t be loaded'}
+      {state === 'loading' && (
+        // Only a wait that lasts is shown
+        <span className="content-in absolute" style={{ animationDelay: 'calc(400ms * var(--slow, 1))' }}>
+          <Waiting messageId={photo.messageId} what="photo" />
+        </span>
+      )}
+      {state === 'gone' && (
+        <p role="status" className="content-in absolute rounded-full bg-black/70 px-4 py-2 text-[14px]">
+          This photo couldn’t be loaded
         </p>
       )}
     </div>
+  );
+}
+
+/** A line of space for the caption's edges to fade in, when there is more of it that way. */
+const EDGE = '28px';
+
+/**
+ * What was written with it, as in the chat. One line sits quietly in the middle, a longer one reads as
+ * text; past a few lines it scrolls, with its edges fading where there is more, and the photo keeps its room.
+ */
+function Caption({ text, here, onPointerDown }: { text: string; here: boolean; onPointerDown: () => void }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [more, setMore] = useState<{ up: boolean; down: boolean } | null>(null);
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const next =
+      el.scrollHeight > el.clientHeight + 1
+        ? { up: el.scrollTop > 1, down: el.scrollTop + el.clientHeight < el.scrollHeight - 1 }
+        : null;
+    setMore((was) => (was?.up === next?.up && was?.down === next?.down ? was : next));
+  }, []);
+  useLayoutEffect(() => {
+    measure();
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [measure, text]);
+  return (
+    <p
+      ref={ref}
+      {...getBidiProps(text)}
+      data-caption
+      // The viewer is dark in both themes: links, code, selection and the scrollbar take the dark colours
+      data-theme="obsidian"
+      role={more ? 'region' : undefined}
+      aria-label={more ? 'Caption' : undefined}
+      tabIndex={here && more ? 0 : undefined}
+      onScroll={measure}
+      onPointerDown={onPointerDown}
+      // A link to a group or a channel opens in Lanner, which lies behind the photo
+      onClick={(e) => e.defaultPrevented && useLannerStore.getState().setLightboxMediaId(null)}
+      className="mb-2 max-h-[min(25vh,239px)] w-fit max-w-[min(100%,38rem)] overflow-y-auto overscroll-contain rounded-md px-2 py-1 text-start leading-[22px] break-words whitespace-pre-wrap outline-none select-text [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white/60 focus-visible:outline-solid"
+      style={
+        {
+          '--c-inset': 'rgb(255 255 255 / 0.14)',
+          maskImage: more
+            ? `linear-gradient(transparent, #000 ${more.up ? EDGE : '0px'}, #000 calc(100% - ${more.down ? EDGE : '0px'}), transparent)`
+            : undefined,
+        } as React.CSSProperties
+      }
+    >
+      {renderText(text)}
+    </p>
   );
 }
 
@@ -210,6 +272,9 @@ function Viewer({
   const onWheel = useRef<(e: WheelEvent) => void>(() => {});
   onWheel.current = (e) => {
     if (photo.kind === 'video' || !isPresent) return;
+    // A caption that is longer than its room scrolls; Ctrl and the wheel still zoom
+    const caption = (e.target as Element).closest?.('[data-caption]');
+    if (caption && !e.ctrlKey && caption.scrollHeight > caption.clientHeight + 1) return;
     // Not passive: Ctrl and the wheel would make all of Lanner larger
     e.preventDefault();
     const px = e.deltaY * (e.deltaMode === 1 ? 33 : 1);
@@ -472,12 +537,19 @@ function Viewer({
                     />
                   )}
                 </div>
-                <figcaption className={cn('fade flex flex-col items-center px-6 pb-4 text-[15px]', here && zoomed && 'pointer-events-none opacity-0')} inert={here && zoomed}>
+                <figcaption
+                  className={cn('fade relative flex flex-col items-center px-6 pb-4 text-[15px] max-[760px]:px-3', p.caption && 'pt-3', here && zoomed && 'pointer-events-none opacity-0')}
+                  inert={!here || zoomed}
+                >
                   {p.caption && (
-                    <p {...getBidiProps(p.caption)} className="pb-2 text-center">
-                      {p.caption}
-                    </p>
+                    // Darker under the words, so the chat behind doesn't shine through them. It fades out upwards behind the photo, never over it
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 -top-10 bottom-0 -z-10"
+                      style={{ background: 'linear-gradient(to top, rgb(5 9 7 / 0.95) calc(100% - 64px), rgb(5 9 7 / 0.55) calc(100% - 32px), transparent)' }}
+                    />
                   )}
+                  {p.caption && <Caption text={p.caption} here={here} onPointerDown={() => (dragged.current = true)} />}
                   <div className="flex h-9 items-center gap-1">
                     {here && message && (
                       <>

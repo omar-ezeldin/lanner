@@ -1,12 +1,13 @@
 import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { Ring } from '@/components/chat/OnItsWay';
 import { SpeedWheel } from '@/components/ui/SpeedWheel';
 import { Swap } from '@/components/ui/Swap';
 import { useVideoRetry } from '@/lib/useVideoRetry';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/format';
 import { prefersReducedMotion, SLOW_MO_FACTOR } from '@/motion/springs';
-import { comingWords, soundDelayOf, useLannerStore, VOICE_SPEEDS, type VoiceSpeed } from '@/store/useLannerStore';
+import { comingOf, soundDelayOf, useLannerStore, VOICE_SPEEDS, type VoiceSpeed } from '@/store/useLannerStore';
 import { useLatePicture } from '@/lib/useLatePicture';
 import type { MediaItem } from '@/transport';
 
@@ -51,6 +52,33 @@ interface VideoPlayerProps {
   frameRef?: Ref<HTMLDivElement>;
 }
 
+/**
+ * Waiting for a photo or a video to come: the chat's ring that closes with how far it is, or the same
+ * ring turning while that isn't known. At 100 the file is here and what is left is the player's.
+ */
+export function Waiting({ messageId, what }: { messageId: string; what: 'photo' | 'video' }) {
+  const at = useLannerStore((s) => comingOf(s, messageId));
+  return (
+    <span className="grid h-15 w-15 place-items-center rounded-full bg-[#1b211f] text-white">
+      {typeof at === 'number' && at < 100 ? (
+        <Ring id={messageId} way="in" size={56} className="far-light" />
+      ) : (
+        <span role="status" className="grid place-items-center">
+          <span
+            aria-hidden="true"
+            className="far-ring far-light animate-spin motion-reduce:animate-none"
+            style={{ '--done': 25, width: 56, height: 56 } as CSSProperties}
+          >
+            <i />
+            <i />
+          </span>
+          <span className="sr-only">Loading the {what}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** A video with our own controls. They go away while it plays and nobody moves. */
 export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -70,7 +98,6 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
   const [volume, setVolume] = useState(savedVolume);
   const [muted, setMuted] = useState(false);
   const [waiting, setWaiting] = useState(false);
-  const far = useLannerStore((s) => comingWords(s, item.messageId));
   /** Paused by hand: loading it again doesn't start it. */
   const rests = useRef(false);
   const start = useCallback(() => {
@@ -92,6 +119,7 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
   const delay = useLannerStore(soundDelayOf);
   useLatePicture(ref, lateRef, gif || !on ? 0 : delay);
   const shown = awake || !playing || failed !== false;
+  const waitShown = waiting && playing;
 
   const toggle = useCallback(() => {
     const video = ref.current;
@@ -217,7 +245,7 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
       const time = ref.current?.currentTime ?? 0;
       if (e.code === 'Space') {
         // A button in focus is pressed by it
-        if (target.closest('button, a')) return;
+        if (target.closest('button, a, [data-caption]')) return;
         toggle();
       } else if (e.code === 'KeyK') toggle();
       else if (e.code === 'KeyJ') seek(time - 10);
@@ -317,12 +345,11 @@ export function VideoPlayer({ video: item, on, frameRef }: VideoPlayerProps) {
           </span>
           {!gif && (
             <span
-              role={waiting ? 'status' : undefined}
-              className="pointer-events-none absolute inset-0 m-auto flex h-16 w-16 items-center justify-center rounded-full bg-black/60 text-[12px] transition-opacity"
-              // Only a wait that lasts is worth a word
-              style={{ opacity: waiting && playing ? 1 : 0, transitionDelay: waiting ? '400ms' : '0ms' }}
+              className="pointer-events-none absolute inset-0 m-auto h-15 w-15"
+              // Only a wait that lasts is shown. It goes at once: never together with the play mark
+              style={{ opacity: waitShown ? 1 : 0, transition: waitShown ? 'opacity 150ms ease 400ms' : 'none' }}
             >
-              {waiting && `Loading${far}`}
+              {waitShown && <Waiting messageId={item.messageId} what="video" />}
             </span>
           )}
         </>
